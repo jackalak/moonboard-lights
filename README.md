@@ -36,7 +36,6 @@ Android 10 (API 29) or newer.
    - **From GitHub:** open the [latest release](https://github.com/jackalak/moonboard-lights/releases/latest)
      and tap **BoardLights.apk** under *Assets*. Direct link:
      <https://github.com/jackalak/moonboard-lights/releases/latest/download/BoardLights.apk>.
-     While this repo is private, you have to be signed in to GitHub with access to it.
    - **At the wall:** join the D-Link Wi-Fi, open <http://192.168.0.10> in Chrome and tap
      **Download the app**. The Pi always has the newest build.
 2. **Open the downloaded file.** Use Chrome or the Files app, not a link inside Messenger or
