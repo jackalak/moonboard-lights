@@ -357,6 +357,7 @@ public class MainActivity extends Activity {
         legend = new TextView(this);
         legend.setGravity(Gravity.CENTER_HORIZONTAL);
         legend.setPadding(0, dp(2), 0, dp(2));
+        if (phone) legend.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         boardCol.addView(legend);
         LinearLayout nav = row();
         nav.setGravity(Gravity.CENTER);
@@ -678,8 +679,9 @@ public class MainActivity extends Activity {
         if (phone) {
             body.setOrientation(LinearLayout.VERTICAL);
             if (editing) {
-                body.addView(boardPane, new LinearLayout.LayoutParams(-1, 0, wall ? 0.8f : 1.3f));
-                body.addView(scroll(editPane), new LinearLayout.LayoutParams(-1, 0, 1f));
+                // The board gets all the room the (short) editor doesn't need.
+                body.addView(boardPane, new LinearLayout.LayoutParams(-1, 0, 1f));
+                body.addView(scroll(editPane), new LinearLayout.LayoutParams(-1, -2));
             } else if (showingProblem) {
                 body.addView(boardPane, new LinearLayout.LayoutParams(-1, -1));
             } else {
@@ -710,7 +712,11 @@ public class MainActivity extends Activity {
         p.setOrientation(LinearLayout.VERTICAL);
         p.setPadding(dp(12), dp(8), dp(12), dp(8));
         TextView help = new TextView(this);
-        help.setText("Tap a hold to add it, tap again to change it: start, hand, finish, then off.\n"
+        if (phone) {
+            // Phones: short and small, so the board can be bigger. The legend has the colours.
+            help.setText("Tap a hold: start \u2192 hand \u2192 finish \u2192 off. Pinch to zoom.");
+            help.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        } else help.setText("Tap a hold to add it, tap again to change it: start, hand, finish, then off.\n"
                 + "On the wall, blue means the hold above the LED (2024, 2017: circles in the app) and green "
                 + "means the hold beside it (2016 to the left, 2019 to the right: squares). Moonboard B "
                 + "shows light / full / dark shades for start / hand / finish; Moonboard A can only show "
@@ -731,15 +737,22 @@ public class MainActivity extends Activity {
         LinearLayout b = row();
         b.addView(button("Save", v -> saveDraft()));
         b.addView(button("Light it", v -> light(draft, true)));
-        p.addView(b);
-        b = row();
-        b.addView(button("Clear holds", v -> {
+        if (!phone) {
+            p.addView(b);
+            b = row();
+        }
+        b.addView(button(phone ? "Clear" : "Clear holds", v -> {
             draft.start.clear();
             draft.moves.clear();
             draft.end.clear();
             board.invalidate();
         }));
         b.addView(button("Cancel", v -> stopEditing()));
+        if (phone) {
+            // All four buttons on one row, sharing the width.
+            for (int i = 0; i < b.getChildCount(); i++)
+                b.getChildAt(i).setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        }
         p.addView(b);
         return p;
     }
@@ -948,7 +961,9 @@ public class MainActivity extends Activity {
             for (String set : sets) {
                 if (set == null) continue;
                 boolean above = Board.isAbove(set);
-                String what = above ? "Blue = hold above" : wall ? "Green = hold beside (2016 left, 2019 right)"
+                String what = phone ? (above ? "Blue = above" : wall ? "Green = beside" : "Green = "
+                        + (Board.side(set) == 'A' ? "left" : "right"))
+                        : above ? "Blue = hold above" : wall ? "Green = hold beside (2016 left, 2019 right)"
                         : "Green = hold to the " + (Board.side(set) == 'A' ? "left" : "right");
                 if (lg.length() > 0) lg.append("\n");
                 lg.append(what).append(":  ");
@@ -967,9 +982,9 @@ public class MainActivity extends Activity {
             if (wall) {
                 lg.append("\n");
                 append(lg, "\u25CF", new ForegroundColorSpan(0xFFEB2828));
-                lg.append(" Red = both holds (above and beside) are used");
+                lg.append(phone ? " Red = both" : " Red = both holds (above and beside) are used");
             }
-            lg.append("\nMoonboard A lights plain blue / green; B shows the shades.");
+            if (!phone) lg.append("\nMoonboard A lights plain blue / green; B shows the shades.");
         }
         legend.setText(lg);
         sideLegend.setText(sl);
