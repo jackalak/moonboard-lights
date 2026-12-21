@@ -157,6 +157,7 @@ clears the board.
 | `release-1.1` | 3.0 (code 21) | Mixed wall: an LED whose hold above and hold beside are both in the problem lights red |
 | `release-1.2` | 3.1 (code 22) | Phones: the top buttons are on two rows so none are cut off. A Galaxy Fold opened up uses the tablet layout |
 | `release-1.3` | 3.5 (code 26) | Phones: shorter directions and legend so the board is bigger while setting a problem. Mixed wall: a line from each 2016/2019 hold to the LED it shares; row numbers no longer cut off. Grid: a pinch no longer counts as a tap; tap the zoom note to fit |
+| `release-1.4` | 3.6 (code 27) | Tablet and Fold: the short directions and legend too, editor buttons on one row, bigger board while setting a problem |
 
 Only the latest version is offered for download, as the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest) and on the
