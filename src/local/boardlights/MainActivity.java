@@ -695,8 +695,14 @@ public class MainActivity extends Activity {
             body.addView(other, new LinearLayout.LayoutParams(0, -1, 1f));
             body.addView(boardPane, new LinearLayout.LayoutParams(0, -1, wall ? 2.2f : 1.1f));
         } else {
-            body.addView(boardPane, new LinearLayout.LayoutParams(-1, 0, wall ? 2.8f : 1.8f));
-            body.addView(other, new LinearLayout.LayoutParams(-1, 0, 1f));
+            if (editing) {
+                // The editor is short now: the board gets all the height it doesn't need.
+                body.addView(boardPane, new LinearLayout.LayoutParams(-1, 0, 1f));
+                body.addView(other, new LinearLayout.LayoutParams(-1, -2));
+            } else {
+                body.addView(boardPane, new LinearLayout.LayoutParams(-1, 0, wall ? 2.8f : 1.8f));
+                body.addView(other, new LinearLayout.LayoutParams(-1, 0, 1f));
+            }
         }
     }
 
@@ -712,15 +718,9 @@ public class MainActivity extends Activity {
         p.setOrientation(LinearLayout.VERTICAL);
         p.setPadding(dp(12), dp(8), dp(12), dp(8));
         TextView help = new TextView(this);
-        if (phone) {
-            // Phones: short and small, so the board can be bigger. The legend has the colours.
-            help.setText("Tap a hold: start \u2192 hand \u2192 finish \u2192 off. Pinch to zoom.");
-            help.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        } else help.setText("Tap a hold to add it, tap again to change it: start, hand, finish, then off.\n"
-                + "On the wall, blue means the hold above the LED (2024, 2017: circles in the app) and green "
-                + "means the hold beside it (2016 to the left, 2019 to the right: squares). Moonboard B "
-                + "shows light / full / dark shades for start / hand / finish; Moonboard A can only show "
-                + "plain blue or green. If a problem uses both holds of one LED, it lights red.");
+        // Short, so the board can be bigger. The legend under the board has the colours.
+        help.setText("Tap a hold: start \u2192 hand \u2192 finish \u2192 off. Pinch to zoom.");
+        if (phone) help.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         p.addView(help);
         editName = new EditText(this);
         editName.setHint("Problem name");
@@ -737,10 +737,6 @@ public class MainActivity extends Activity {
         LinearLayout b = row();
         b.addView(button("Save", v -> saveDraft()));
         b.addView(button("Light it", v -> light(draft, true)));
-        if (!phone) {
-            p.addView(b);
-            b = row();
-        }
         b.addView(button(phone ? "Clear" : "Clear holds", v -> {
             draft.start.clear();
             draft.moves.clear();
@@ -961,10 +957,8 @@ public class MainActivity extends Activity {
             for (String set : sets) {
                 if (set == null) continue;
                 boolean above = Board.isAbove(set);
-                String what = phone ? (above ? "Blue = above" : wall ? "Green = beside" : "Green = "
-                        + (Board.side(set) == 'A' ? "left" : "right"))
-                        : above ? "Blue = hold above" : wall ? "Green = hold beside (2016 left, 2019 right)"
-                        : "Green = hold to the " + (Board.side(set) == 'A' ? "left" : "right");
+                String what = above ? "Blue = above" : wall ? "Green = beside"
+                        : "Green = " + (Board.side(set) == 'A' ? "left" : "right");
                 if (lg.length() > 0) lg.append("\n");
                 lg.append(what).append(":  ");
                 if (sl.length() > 0) sl.append("\n\n");
@@ -982,9 +976,8 @@ public class MainActivity extends Activity {
             if (wall) {
                 lg.append("\n");
                 append(lg, "\u25CF", new ForegroundColorSpan(0xFFEB2828));
-                lg.append(phone ? " Red = both" : " Red = both holds (above and beside) are used");
+                lg.append(" Red = both");
             }
-            if (!phone) lg.append("\nMoonboard A lights plain blue / green; B shows the shades.");
         }
         legend.setText(lg);
         sideLegend.setText(sl);
