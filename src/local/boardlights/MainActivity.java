@@ -156,7 +156,22 @@ public class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
+        // Folding or unfolding a phone like the Galaxy Fold switches between the phone
+        // and tablet layouts: build the screen again.
+        if (isPhoneSize(c) != phone) {
+            saveFilterPrefs();
+            recreate();
+            return;
+        }
         arrangeBody();
+    }
+
+    /**
+     * Phone layout on small screens; tablet layout when the screen is big both ways
+     * (tablets, and a Fold opened up, whose inner screen is just under 600 dp on its short side).
+     */
+    private static boolean isPhoneSize(Configuration c) {
+        return Math.min(c.screenWidthDp, c.screenHeightDp) < 520;
     }
 
     // ------------------------------------------------------------------------- UI
@@ -174,7 +189,7 @@ public class MainActivity extends Activity {
     private boolean editing;
 
     private void buildUi() {
-        phone = getResources().getConfiguration().smallestScreenWidthDp < 600;
+        phone = isPhoneSize(getResources().getConfiguration());
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.rgb(245, 245, 247));
@@ -184,7 +199,7 @@ public class MainActivity extends Activity {
         setupSpinner = spinner(SETUP_LABELS, prefs.getInt("setup", 3));
         top.addView(setupSpinner, new LinearLayout.LayoutParams(0, -2, 1));
         filterButton = button("Filters", v -> showFilters());
-        Button newButton = button(phone ? "+" : "+ New", v -> startEditing(null));
+        Button newButton = button("+ New", v -> startEditing(null));
         newButton.setTypeface(Typeface.DEFAULT_BOLD);
         top.addView(newButton);
         top.addView(filterButton);
@@ -199,14 +214,27 @@ public class MainActivity extends Activity {
                     d.dismiss();
                 })
                 .show()));
-        Button party = button(phone ? "\uD83C\uDF89" : "\uD83C\uDF89 Party", v -> startParty());
+        Button party = button("\uD83C\uDF89 Party", v -> startParty());
         top.addView(party);
         chipA = chip("A");
         chipB = chip("B");
         top.addView(chipA);
         top.addView(chipB);
         top.addView(button("\u22EE", this::showMenu));
-        root.addView(top);
+        if (phone) {
+            // Phones: two rows, so nothing is cut off. Board, A, B and the menu on top;
+            // New, Filters, Sort and Party below, sharing the width.
+            LinearLayout second = row();
+            for (int i = 1; i <= 4; i++) {
+                View v = top.getChildAt(1);
+                top.removeView(v);
+                second.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            root.addView(top);
+            root.addView(second);
+        } else {
+            root.addView(top);
+        }
 
         // Search row.
         LinearLayout tools = row();
