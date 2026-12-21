@@ -12,7 +12,8 @@ boards over Bluetooth, the same way the official MoonBoard app does. For private
   searched and limited to the hold sets on our wall.
 - **Your own problems:** set them with **+ New**, then save, edit or delete them. They work on
   single boards and across the mixed wall.
-- **Colours on the wall:** blue = the hold above the LED, green = the hold beside it. Moonboard B
+- **Colours on the wall:** blue = the hold above the LED, green = the hold beside it, red (mixed
+  wall) = both of them. Moonboard B
   shows light / full / dark shades for start / hand / finish. A switch in Filters gives the
   standard MoonBoard colours on a single board.
 - **Both boards at once:** a phone can connect to A and B at the same time. Moonboard A is let go
@@ -64,6 +65,9 @@ clears the board.
 - **Moonboard B (the Pi):** also knows `U/V/W` (light / full / dark blue) and `X/Y/Z`
   (light / full / dark green). It takes bigger pieces once the link allows them.
 
-## Release 1
+## Releases
 
-Tag `release-1` is app version 2.9 (version code 20).
+| Tag | App version | What changed |
+|---|---|---|
+| `release-1` | 2.9 (code 20) | First release |
+| `release-1.1` | 3.0 (code 21) | Mixed wall: an LED whose hold above and hold beside are both in the problem lights red |

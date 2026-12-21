@@ -9,7 +9,7 @@ BT=$SDK/build-tools/35.0.0
 JAR=$SDK/platforms/android-34/android.jar
 rm -rf build && mkdir -p build/classes build/dex
 "$BT/aapt2" link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml -A assets \
-  --min-sdk-version 29 --target-sdk-version 34 --version-code 20 --version-name 2.9 -0 gz
+  --min-sdk-version 29 --target-sdk-version 34 --version-code 21 --version-name 3.0 -0 gz
 javac --release 8 -classpath "$JAR" -Xlint:-options \
   -d build/classes $(find src -name '*.java')
 "$BT/d8" --min-api 29 --release --lib "$JAR" --output build/dex $(find build/classes -name '*.class')

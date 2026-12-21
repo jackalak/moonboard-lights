@@ -686,7 +686,7 @@ public class MainActivity extends Activity {
                 + "On the wall, blue means the hold above the LED (2024, 2017: circles in the app) and green "
                 + "means the hold beside it (2016 to the left, 2019 to the right: squares). Moonboard B "
                 + "shows light / full / dark shades for start / hand / finish; Moonboard A can only show "
-                + "plain blue or green.");
+                + "plain blue or green. If a problem uses both holds of one LED, it lights red.");
         p.addView(help);
         editName = new EditText(this);
         editName.setHint("Problem name");
@@ -936,6 +936,11 @@ public class MainActivity extends Activity {
                     sl.append(" ").append(roles[r]);
                 }
             }
+            if (wall) {
+                lg.append("\n");
+                append(lg, "\u25CF", new ForegroundColorSpan(0xFFEB2828));
+                lg.append(" Red = both holds (above and beside) are used");
+            }
             lg.append("\nMoonboard A lights plain blue / green; B shows the shades.");
         }
         legend.setText(lg);
@@ -1104,8 +1109,8 @@ public class MainActivity extends Activity {
         if (adding) {
             String clash = ledClash(h);
             if (clash != null) {
-                toast(pretty(h) + " uses the same LED as " + pretty(clash)
-                        + ", which is already in this problem. Only one of them can light.");
+                toast(pretty(h) + " and " + pretty(clash)
+                        + " share one LED. It lights red for both.");
             }
         }
         if (draft.start.remove(h)) {
@@ -1143,7 +1148,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (draft.start.isEmpty() || draft.end.isEmpty()) {
-            toast("It needs at least one start hold (green) and one finish hold (red)");
+            toast("It needs at least one start hold and one finish hold");
             return;
         }
         draft.name = name;

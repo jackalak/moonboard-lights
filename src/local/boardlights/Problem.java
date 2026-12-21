@@ -97,18 +97,52 @@ public class Problem {
         roles.add(start);
         roles.add(moves);
         roles.add(end);
+        boolean mixed = Board.MIXED.equals(defaultSet);
+        // Mixed wall: an LED whose hold above and hold beside are both used lights red, once.
+        java.util.Set<Integer> both = mixed ? sharedLeds(side, defaultSet) : java.util.Collections.<Integer>emptySet();
+        java.util.Set<Integer> sentRed = new java.util.HashSet<>();
         for (int role = 0; role < 3; role++) {
             for (String h : roles.get(role)) {
                 String set = Board.setOf(h, defaultSet);
                 if (Board.side(set) != side) continue;
+                int led = Board.ledIndex(Board.holdOf(h));
+                if (both.contains(led)) {
+                    if (!sentRed.add(led)) continue;
+                    if (holds.length() > 0) holds.append(',');
+                    holds.append('E').append(led);
+                    continue;
+                }
                 if (holds.length() > 0) holds.append(',');
-                holds.append(Board.marker(set, role, Board.MIXED.equals(defaultSet))).append(Board.ledIndex(Board.holdOf(h)));
+                holds.append(Board.marker(set, role, mixed)).append(led);
                 if (Board.isShifted(set)) flagged = true;
             }
         }
         if (flagged && Board.SHIFT_FLAG != null) b.append(Board.SHIFT_FLAG);
         b.append("l#").append(holds).append('#');
         return b.toString();
+    }
+
+    /** LEDs on a side used by both the hold above and the hold beside (mixed wall). */
+    java.util.Set<Integer> sharedLeds(char side, String defaultSet) {
+        java.util.Map<Integer, String> setAt = new java.util.HashMap<>();
+        java.util.Set<Integer> both = new java.util.HashSet<>();
+        for (List<String> l : java.util.Arrays.asList(start, moves, end)) {
+            for (String h : l) {
+                String set = Board.setOf(h, defaultSet);
+                if (Board.side(set) != side) continue;
+                int led = Board.ledIndex(Board.holdOf(h));
+                String other = setAt.put(led, set);
+                if (other != null && !other.equals(set)) both.add(led);
+            }
+        }
+        return both;
+    }
+
+    /** Whether this hold shares its LED with another hold in the problem (it lights red). */
+    boolean litRed(String token, String defaultSet) {
+        if (!Board.MIXED.equals(defaultSet)) return false;
+        char side = Board.side(Board.setOf(token, defaultSet));
+        return sharedLeds(side, defaultSet).contains(Board.ledIndex(Board.holdOf(token)));
     }
 
     /** True if any hold is on that side. */

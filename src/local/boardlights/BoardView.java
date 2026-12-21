@@ -309,6 +309,8 @@ public class BoardView extends View {
             String set = Board.setOf(token, setup);
             String h = Board.holdOf(token);
             int color = Board.color(set, role, mixed());
+            // Both holds of one LED are used: it lights red, so draw them red too.
+            if (problem != null && problem.litRed(token, setup)) color = 0xFFEB2828;
             boolean shifted = mixed() && Board.isShifted(set);
             float radius = cell * (shifted ? 0.36f : 0.42f);
             float x = ox + cell * u(set, Board.col(h)), y = oy + cell * v(set, Board.row(h));
