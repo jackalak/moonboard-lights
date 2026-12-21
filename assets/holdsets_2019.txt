@@ -1,0 +1,198 @@
+A1	18	Hold Set B
+B1	19	Original School Holds
+C1	19	Original School Holds
+D1	17	Hold Set A
+E1	18	Hold Set B
+F1	19	Original School Holds
+G1	18	Hold Set B
+H1	17	Hold Set A
+I1	19	Original School Holds
+J1	17	Hold Set A
+K1	19	Original School Holds
+A2	17	Hold Set A
+B2	18	Hold Set B
+C2	18	Hold Set B
+D2	19	Original School Holds
+E2	19	Original School Holds
+F2	18	Hold Set B
+G2	17	Hold Set A
+H2	18	Hold Set B
+I2	17	Hold Set A
+J2	18	Hold Set B
+K2	18	Hold Set B
+A3	18	Hold Set B
+B3	17	Hold Set A
+C3	23	Wooden Holds C
+D3	17	Hold Set A
+E3	18	Hold Set B
+F3	17	Hold Set A
+G3	19	Original School Holds
+H3	18	Hold Set B
+I3	17	Hold Set A
+J3	23	Wooden Holds C
+K3	19	Original School Holds
+A4	17	Hold Set A
+B4	19	Original School Holds
+C4	19	Original School Holds
+D4	17	Hold Set A
+E4	21	Wooden Holds
+F4	18	Hold Set B
+G4	19	Original School Holds
+H4	17	Hold Set A
+I4	21	Wooden Holds
+J4	18	Hold Set B
+K4	17	Hold Set A
+A5	23	Wooden Holds C
+B5	17	Hold Set A
+C5	18	Hold Set B
+D5	22	Wooden Holds B
+E5	18	Hold Set B
+F5	19	Original School Holds
+G5	23	Wooden Holds C
+H5	18	Hold Set B
+I5	19	Original School Holds
+J5	23	Wooden Holds C
+K5	19	Original School Holds
+A6	17	Hold Set A
+B6	22	Wooden Holds B
+C6	21	Wooden Holds
+D6	19	Original School Holds
+E6	22	Wooden Holds B
+F6	18	Hold Set B
+G6	17	Hold Set A
+H6	23	Wooden Holds C
+I6	21	Wooden Holds
+J6	17	Hold Set A
+K6	21	Wooden Holds
+A7	21	Wooden Holds
+B7	17	Hold Set A
+C7	19	Original School Holds
+D7	21	Wooden Holds
+E7	17	Hold Set A
+F7	21	Wooden Holds
+G7	19	Original School Holds
+H7	19	Original School Holds
+I7	21	Wooden Holds
+J7	19	Original School Holds
+K7	22	Wooden Holds B
+A8	18	Hold Set B
+B8	22	Wooden Holds B
+C8	18	Hold Set B
+D8	19	Original School Holds
+E8	23	Wooden Holds C
+F8	17	Hold Set A
+G8	22	Wooden Holds B
+H8	21	Wooden Holds
+I8	17	Hold Set A
+J8	18	Hold Set B
+K8	18	Hold Set B
+A9	17	Hold Set A
+B9	21	Wooden Holds
+C9	21	Wooden Holds
+D9	23	Wooden Holds C
+E9	18	Hold Set B
+F9	21	Wooden Holds
+G9	18	Hold Set B
+H9	22	Wooden Holds B
+I9	23	Wooden Holds C
+J9	23	Wooden Holds C
+K9	18	Hold Set B
+A10	22	Wooden Holds B
+B10	19	Original School Holds
+C10	21	Wooden Holds
+D10	17	Hold Set A
+E10	23	Wooden Holds C
+F10	22	Wooden Holds B
+G10	18	Hold Set B
+H10	23	Wooden Holds C
+I10	21	Wooden Holds
+J10	19	Original School Holds
+K10	17	Hold Set A
+A11	22	Wooden Holds B
+B11	18	Hold Set B
+C11	21	Wooden Holds
+D11	23	Wooden Holds C
+E11	18	Hold Set B
+F11	21	Wooden Holds
+G11	19	Original School Holds
+H11	23	Wooden Holds C
+I11	21	Wooden Holds
+J11	22	Wooden Holds B
+K11	19	Original School Holds
+A12	19	Original School Holds
+B12	21	Wooden Holds
+C12	17	Hold Set A
+D12	22	Wooden Holds B
+E12	17	Hold Set A
+F12	23	Wooden Holds C
+G12	22	Wooden Holds B
+H12	17	Hold Set A
+I12	21	Wooden Holds
+J12	21	Wooden Holds
+K12	21	Wooden Holds
+A13	22	Wooden Holds B
+B13	21	Wooden Holds
+C13	18	Hold Set B
+D13	19	Original School Holds
+E13	22	Wooden Holds B
+F13	21	Wooden Holds
+G13	23	Wooden Holds C
+H13	23	Wooden Holds C
+I13	17	Hold Set A
+J13	21	Wooden Holds
+K13	19	Original School Holds
+A14	17	Hold Set A
+B14	23	Wooden Holds C
+C14	22	Wooden Holds B
+D14	21	Wooden Holds
+E14	19	Original School Holds
+F14	23	Wooden Holds C
+G14	21	Wooden Holds
+H14	19	Original School Holds
+I14	22	Wooden Holds B
+J14	17	Hold Set A
+K14	22	Wooden Holds B
+A15	23	Wooden Holds C
+B15	19	Original School Holds
+C15	23	Wooden Holds C
+D15	18	Hold Set B
+E15	23	Wooden Holds C
+F15	23	Wooden Holds C
+G15	18	Hold Set B
+H15	22	Wooden Holds B
+I15	18	Hold Set B
+J15	22	Wooden Holds B
+K15	17	Hold Set A
+A16	18	Hold Set B
+B16	17	Hold Set A
+C16	22	Wooden Holds B
+D16	19	Original School Holds
+E16	21	Wooden Holds
+F16	17	Hold Set A
+G16	21	Wooden Holds
+H16	17	Hold Set A
+I16	18	Hold Set B
+J16	19	Original School Holds
+K16	21	Wooden Holds
+A17	19	Original School Holds
+B17	18	Hold Set B
+C17	22	Wooden Holds B
+D17	19	Original School Holds
+E17	17	Hold Set A
+F17	17	Hold Set A
+G17	18	Hold Set B
+H17	19	Original School Holds
+I17	23	Wooden Holds C
+J17	18	Hold Set B
+K17	17	Hold Set A
+A18	18	Hold Set B
+B18	22	Wooden Holds B
+C18	18	Hold Set B
+D18	17	Hold Set A
+E18	21	Wooden Holds
+F18	19	Original School Holds
+G18	21	Wooden Holds
+H18	18	Hold Set B
+I18	17	Hold Set A
+J18	22	Wooden Holds B
+K18	19	Original School Holds

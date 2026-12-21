@@ -1,0 +1,198 @@
+A1	5	Hold Set D
+B1	8	Wooden Holds
+C1	8	Wooden Holds
+D1	7	Hold Set F
+E1	8	Wooden Holds
+F1	6	Hold Set E
+G1	6	Hold Set E
+H1	8	Wooden Holds
+I1	5	Hold Set D
+J1	8	Wooden Holds
+K1	7	Hold Set F
+A2	8	Wooden Holds
+B2	7	Hold Set F
+C2	6	Hold Set E
+D2	8	Wooden Holds
+E2	8	Wooden Holds
+F2	10	Wooden Holds C
+G2	8	Wooden Holds
+H2	7	Hold Set F
+I2	8	Wooden Holds
+J2	9	Wooden Holds B
+K2	6	Hold Set E
+A3	7	Hold Set F
+B3	6	Hold Set E
+C3	6	Hold Set E
+D3	8	Wooden Holds
+E3	8	Wooden Holds
+F3	5	Hold Set D
+G3	7	Hold Set F
+H3	10	Wooden Holds C
+I3	6	Hold Set E
+J3	6	Hold Set E
+K3	8	Wooden Holds
+A4	9	Wooden Holds B
+B4	5	Hold Set D
+C4	10	Wooden Holds C
+D4	6	Hold Set E
+E4	7	Hold Set F
+F4	5	Hold Set D
+G4	5	Hold Set D
+H4	10	Wooden Holds C
+I4	6	Hold Set E
+J4	8	Wooden Holds
+K4	7	Hold Set F
+A5	5	Hold Set D
+B5	6	Hold Set E
+C5	7	Hold Set F
+D5	10	Wooden Holds C
+E5	7	Hold Set F
+F5	7	Hold Set F
+G5	6	Hold Set E
+H5	6	Hold Set E
+I5	10	Wooden Holds C
+J5	7	Hold Set F
+K5	5	Hold Set D
+A6	8	Wooden Holds
+B6	5	Hold Set D
+C6	9	Wooden Holds B
+D6	5	Hold Set D
+E6	7	Hold Set F
+F6	10	Wooden Holds C
+G6	7	Hold Set F
+H6	9	Wooden Holds B
+I6	10	Wooden Holds C
+J6	7	Hold Set F
+K6	10	Wooden Holds C
+A7	9	Wooden Holds B
+B7	8	Wooden Holds
+C7	9	Wooden Holds B
+D7	5	Hold Set D
+E7	8	Wooden Holds
+F7	5	Hold Set D
+G7	7	Hold Set F
+H7	7	Hold Set F
+I7	7	Hold Set F
+J7	8	Wooden Holds
+K7	6	Hold Set E
+A8	6	Hold Set E
+B8	5	Hold Set D
+C8	7	Hold Set F
+D8	8	Wooden Holds
+E8	7	Hold Set F
+F8	6	Hold Set E
+G8	7	Hold Set F
+H8	8	Wooden Holds
+I8	5	Hold Set D
+J8	10	Wooden Holds C
+K8	10	Wooden Holds C
+A9	7	Hold Set F
+B9	5	Hold Set D
+C9	8	Wooden Holds
+D9	7	Hold Set F
+E9	6	Hold Set E
+F9	9	Wooden Holds B
+G9	10	Wooden Holds C
+H9	5	Hold Set D
+I9	5	Hold Set D
+J9	5	Hold Set D
+K9	8	Wooden Holds
+A10	5	Hold Set D
+B10	6	Hold Set E
+C10	5	Hold Set D
+D10	10	Wooden Holds C
+E10	6	Hold Set E
+F10	7	Hold Set F
+G10	10	Wooden Holds C
+H10	6	Hold Set E
+I10	6	Hold Set E
+J10	6	Hold Set E
+K10	7	Hold Set F
+A11	7	Hold Set F
+B11	10	Wooden Holds C
+C11	5	Hold Set D
+D11	9	Wooden Holds B
+E11	7	Hold Set F
+F11	10	Wooden Holds C
+G11	9	Wooden Holds B
+H11	9	Wooden Holds B
+I11	6	Hold Set E
+J11	7	Hold Set F
+K11	6	Hold Set E
+A12	9	Wooden Holds B
+B12	5	Hold Set D
+C12	7	Hold Set F
+D12	5	Hold Set D
+E12	9	Wooden Holds B
+F12	7	Hold Set F
+G12	5	Hold Set D
+H12	6	Hold Set E
+I12	10	Wooden Holds C
+J12	10	Wooden Holds C
+K12	6	Hold Set E
+A13	8	Wooden Holds
+B13	6	Hold Set E
+C13	5	Hold Set D
+D13	8	Wooden Holds
+E13	10	Wooden Holds C
+F13	7	Hold Set F
+G13	6	Hold Set E
+H13	7	Hold Set F
+I13	9	Wooden Holds B
+J13	9	Wooden Holds B
+K13	5	Hold Set D
+A14	5	Hold Set D
+B14	10	Wooden Holds C
+C14	6	Hold Set E
+D14	7	Hold Set F
+E14	6	Hold Set E
+F14	6	Hold Set E
+G14	9	Wooden Holds B
+H14	6	Hold Set E
+I14	5	Hold Set D
+J14	10	Wooden Holds C
+K14	5	Hold Set D
+A15	10	Wooden Holds C
+B15	7	Hold Set F
+C15	7	Hold Set F
+D15	6	Hold Set E
+E15	8	Wooden Holds
+F15	5	Hold Set D
+G15	6	Hold Set E
+H15	7	Hold Set F
+I15	9	Wooden Holds B
+J15	5	Hold Set D
+K15	9	Wooden Holds B
+A16	6	Hold Set E
+B16	8	Wooden Holds
+C16	7	Hold Set F
+D16	9	Wooden Holds B
+E16	10	Wooden Holds C
+F16	6	Hold Set E
+G16	9	Wooden Holds B
+H16	9	Wooden Holds B
+I16	8	Wooden Holds
+J16	7	Hold Set F
+K16	7	Hold Set F
+A17	6	Hold Set E
+B17	9	Wooden Holds B
+C17	5	Hold Set D
+D17	8	Wooden Holds
+E17	6	Hold Set E
+F17	7	Hold Set F
+G17	5	Hold Set D
+H17	8	Wooden Holds
+I17	5	Hold Set D
+J17	10	Wooden Holds C
+K17	5	Hold Set D
+A18	9	Wooden Holds B
+B18	5	Hold Set D
+C18	6	Hold Set E
+D18	8	Wooden Holds
+E18	8	Wooden Holds
+F18	5	Hold Set D
+G18	5	Hold Set D
+H18	6	Hold Set E
+I18	5	Hold Set D
+J18	9	Wooden Holds B
+K18	6	Hold Set E

@@ -1,0 +1,198 @@
+A1	13	Hold Set C
+B1	11	Hold Set A
+C1	12	Hold Set B
+D1	14	Original School Holds
+E1	13	Hold Set C
+F1	12	Hold Set B
+G1	14	Original School Holds
+H1	11	Hold Set A
+I1	13	Hold Set C
+J1	14	Original School Holds
+K1	11	Hold Set A
+A2	12	Hold Set B
+B2	11	Hold Set A
+C2	14	Original School Holds
+D2	13	Hold Set C
+E2	14	Original School Holds
+F2	11	Hold Set A
+G2	13	Hold Set C
+H2	14	Original School Holds
+I2	12	Hold Set B
+J2	13	Hold Set C
+K2	13	Hold Set C
+A3	11	Hold Set A
+B3	13	Hold Set C
+C3	14	Original School Holds
+D3	12	Hold Set B
+E3	13	Hold Set C
+F3	12	Hold Set B
+G3	11	Hold Set A
+H3	12	Hold Set B
+I3	13	Hold Set C
+J3	14	Original School Holds
+K3	11	Hold Set A
+A4	13	Hold Set C
+B4	11	Hold Set A
+C4	14	Original School Holds
+D4	13	Hold Set C
+E4	12	Hold Set B
+F4	11	Hold Set A
+G4	12	Hold Set B
+H4	14	Original School Holds
+I4	12	Hold Set B
+J4	11	Hold Set A
+K4	13	Hold Set C
+A5	12	Hold Set B
+B5	16	Wooden Holds
+C5	14	Original School Holds
+D5	12	Hold Set B
+E5	16	Wooden Holds
+F5	11	Hold Set A
+G5	16	Wooden Holds
+H5	13	Hold Set C
+I5	11	Hold Set A
+J5	16	Wooden Holds
+K5	14	Original School Holds
+A6	13	Hold Set C
+B6	14	Original School Holds
+C6	16	Wooden Holds
+D6	12	Hold Set B
+E6	11	Hold Set A
+F6	13	Hold Set C
+G6	11	Hold Set A
+H6	14	Original School Holds
+I6	16	Wooden Holds
+J6	12	Hold Set B
+K6	13	Hold Set C
+A7	16	Wooden Holds
+B7	14	Original School Holds
+C7	12	Hold Set B
+D7	16	Wooden Holds
+E7	13	Hold Set C
+F7	12	Hold Set B
+G7	11	Hold Set A
+H7	16	Wooden Holds
+I7	13	Hold Set C
+J7	11	Hold Set A
+K7	16	Wooden Holds
+A8	12	Hold Set B
+B8	11	Hold Set A
+C8	14	Original School Holds
+D8	13	Hold Set C
+E8	11	Hold Set A
+F8	13	Hold Set C
+G8	12	Hold Set B
+H8	13	Hold Set C
+I8	11	Hold Set A
+J8	14	Original School Holds
+K8	12	Hold Set B
+A9	14	Original School Holds
+B9	12	Hold Set B
+C9	16	Wooden Holds
+D9	11	Hold Set A
+E9	16	Wooden Holds
+F9	13	Hold Set C
+G9	16	Wooden Holds
+H9	11	Hold Set A
+I9	16	Wooden Holds
+J9	13	Hold Set C
+K9	12	Hold Set B
+A10	16	Wooden Holds
+B10	12	Hold Set B
+C10	11	Hold Set A
+D10	13	Hold Set C
+E10	13	Hold Set C
+F10	14	Original School Holds
+G10	12	Hold Set B
+H10	11	Hold Set A
+I10	13	Hold Set C
+J10	14	Original School Holds
+K10	16	Wooden Holds
+A11	11	Hold Set A
+B11	13	Hold Set C
+C11	16	Wooden Holds
+D11	14	Original School Holds
+E11	11	Hold Set A
+F11	14	Original School Holds
+G11	13	Hold Set C
+H11	12	Hold Set B
+I11	16	Wooden Holds
+J11	13	Hold Set C
+K11	12	Hold Set B
+A12	13	Hold Set C
+B12	16	Wooden Holds
+C12	13	Hold Set C
+D12	12	Hold Set B
+E12	16	Wooden Holds
+F12	12	Hold Set B
+G12	16	Wooden Holds
+H12	13	Hold Set C
+I12	11	Hold Set A
+J12	16	Wooden Holds
+K12	14	Original School Holds
+A13	14	Original School Holds
+B13	12	Hold Set B
+C13	11	Hold Set A
+D13	16	Wooden Holds
+E13	13	Hold Set C
+F13	14	Original School Holds
+G13	12	Hold Set B
+H13	16	Wooden Holds
+I13	13	Hold Set C
+J13	12	Hold Set B
+K13	11	Hold Set A
+A14	13	Hold Set C
+B14	11	Hold Set A
+C14	13	Hold Set C
+D14	13	Hold Set C
+E14	12	Hold Set B
+F14	14	Original School Holds
+G14	11	Hold Set A
+H14	12	Hold Set B
+I14	14	Original School Holds
+J14	13	Hold Set C
+K14	13	Hold Set C
+A15	11	Hold Set A
+B15	16	Wooden Holds
+C15	14	Original School Holds
+D15	12	Hold Set B
+E15	16	Wooden Holds
+F15	13	Hold Set C
+G15	16	Wooden Holds
+H15	12	Hold Set B
+I15	13	Hold Set C
+J15	16	Wooden Holds
+K15	11	Hold Set A
+A16	11	Hold Set A
+B16	14	Original School Holds
+C16	13	Hold Set C
+D16	16	Wooden Holds
+E16	13	Hold Set C
+F16	14	Original School Holds
+G16	12	Hold Set B
+H16	16	Wooden Holds
+I16	11	Hold Set A
+J16	13	Hold Set C
+K16	12	Hold Set B
+A17	13	Hold Set C
+B17	14	Original School Holds
+C17	12	Hold Set B
+D17	11	Hold Set A
+E17	13	Hold Set C
+F17	13	Hold Set C
+G17	11	Hold Set A
+H17	12	Hold Set B
+I17	14	Original School Holds
+J17	13	Hold Set C
+K17	11	Hold Set A
+A18	11	Hold Set A
+B18	13	Hold Set C
+C18	16	Wooden Holds
+D18	12	Hold Set B
+E18	13	Hold Set C
+F18	12	Hold Set B
+G18	14	Original School Holds
+H18	11	Hold Set A
+I18	16	Wooden Holds
+J18	13	Hold Set C
+K18	14	Original School Holds
