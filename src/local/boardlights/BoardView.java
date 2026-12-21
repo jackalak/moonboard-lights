@@ -120,6 +120,11 @@ public class BoardView extends View {
 
             @Override
             public boolean onSingleTapUp(MotionEvent e) {
+                // The zoom note at the bottom: tap it to see the whole board again.
+                if (zoom > 1f && e.getY() > getHeight() - hintHeight()) {
+                    resetZoom();
+                    return true;
+                }
                 // Setting a problem: every tap counts, straight away.
                 if (editing) tapAt((e.getX() - panX) / zoom, (e.getY() - panY) / zoom);
                 return true;
@@ -167,6 +172,11 @@ public class BoardView extends View {
         panX = 0f;
         panY = 0f;
         invalidate();
+    }
+
+    /** Height of the tappable zoom note at the bottom of the view. */
+    private float hintHeight() {
+        return getResources().getDisplayMetrics().density * 32;
     }
 
     private void clampPan() {
@@ -229,7 +239,9 @@ public class BoardView extends View {
         canvas.restore();
         if (zoom > 1f) {
             labelPaint.setTextSize(getResources().getDisplayMetrics().density * 12);
-            canvas.drawText(String.format(java.util.Locale.ROOT, "%.1fx  (double-tap to fit)", zoom),
+            // Setting a problem has no double-tap (quick taps on two holds must both count).
+            canvas.drawText(String.format(java.util.Locale.ROOT, editing
+                            ? "%.1fx  (tap here or pinch to fit)" : "%.1fx  (tap here or double-tap to fit)", zoom),
                     getWidth() / 2f, getHeight() - labelPaint.getTextSize() * 0.6f, labelPaint);
         }
     }
@@ -337,18 +349,26 @@ public class BoardView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (!editing) {
-            // Viewing: zoom and pan too, but let taps through.
-            scaler.onTouchEvent(e);
-            if (!scaler.isInProgress()) gestures.onTouchEvent(e);
-            if (e.getPointerCount() > 1 || zoom > 1f) getParent().requestDisallowInterceptTouchEvent(true);
-            return true;
-        }
         scaler.onTouchEvent(e);
-        if (!scaler.isInProgress()) gestures.onTouchEvent(e);
-        getParent().requestDisallowInterceptTouchEvent(true);
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            multiTouch = false;
+        } else if (action == MotionEvent.ACTION_POINTER_DOWN && !multiTouch) {
+            // A second finger: this is a pinch, not a tap, double-tap or drag. Cancel the tap
+            // detector so lifting the fingers afterwards doesn't count as a tap on a hold.
+            multiTouch = true;
+            MotionEvent cancel = MotionEvent.obtain(e);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            gestures.onTouchEvent(cancel);
+            cancel.recycle();
+        }
+        if (!multiTouch) gestures.onTouchEvent(e);
+        if (editing || e.getPointerCount() > 1 || zoom > 1f) getParent().requestDisallowInterceptTouchEvent(true);
         return true;
     }
+
+    /** True from a second finger going down until every finger is up. */
+    private boolean multiTouch;
 
     /** A tap at a point in unzoomed view coordinates. */
     private void tapAt(float x, float y) {
