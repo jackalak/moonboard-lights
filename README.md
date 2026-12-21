@@ -52,6 +52,64 @@ Android 10 (API 29) or newer.
 Android says the app "conflicts with an existing package", that copy was signed with a different
 key: uninstall it first (this deletes its saved problems).
 
+## How to use it
+
+### The top bar
+| Button | What it does |
+|---|---|
+| Board menu | Pick the board: **2016 (A)**, **2017 (B)**, **2019 (B)**, **2024 (A)** or **Mixed wall** (both sides together). |
+| **+ New** | Set a new problem of your own. |
+| **Filters** | Show (all, benchmarks only, not benchmarks, my problems), angle (40°/25°), grade range, sort, **Holds on our wall…**, and standard MoonBoard colours. A dot on the button means a filter is on. |
+| **Sort** | Most repeats, best rated, newest, grade easiest/hardest first, or name. |
+| **🎉 Party** | Random colours on both boards for 5 seconds, then the last problem comes back. |
+| **A**, **B** | Green when that board is connected. |
+| **⋮** | Light on tap, connect/disconnect the boards, share Moonboard A with other phones, import problems, export my problems. |
+
+On phones the top bar is two rows. The search box under it finds problems by name or setter.
+Filters, sort and search are remembered when you close the app.
+
+### Lighting a problem
+1. Pick the board, then tap a problem in the list. It shows on the grid with its grade, stars,
+   repeats and setter.
+2. Tap **Light it** (or turn on **⋮ → Light on tap** to light every problem you tap).
+3. **Prev** / **Next** step through the list. On phones, **☰ List** goes back to the list.
+4. Pinch to zoom on the grid, drag to move around, double-tap to zoom in or out.
+
+### Colours on the wall
+Each LED sits between two holds, so the colour tells you which hold it means:
+- **Blue:** the hold **above** the LED (2024 on A, 2017 on B; circles in the app).
+- **Green:** the hold **beside** the LED (2016 to the left on A, 2019 to the right on B; squares
+  in the app).
+- **Red (mixed wall):** both holds of that LED are in the problem.
+- Moonboard B shows light / full / dark shades for start / hand / finish. Moonboard A can only show
+  plain blue or green.
+- For the standard MoonBoard colours (green start, blue hand, red finish) on a single board, turn
+  them on in **Filters**.
+
+### Your own problems
+1. Tap **+ New**. To use both sides of the wall, pick **Mixed wall** first.
+2. Tap holds on the grid. Each tap changes the hold: **start → hand → finish → off**. Zoom in if
+   the holds are small for your thumbs.
+3. Give it a name, grade and angle. **Light it** tries it on the wall, **Clear holds** starts over,
+   **Save** keeps it, and **Cancel** leaves without saving.
+4. Find your problems with **Filters → Show → My problems**. Long-press one to **Edit** or
+   **Delete** it.
+5. Long-press any MoonBoard problem to **copy it into a new problem of yours** or **copy it onto
+   the mixed wall**.
+6. **⋮ → Export my problems** saves them to a file. **Import problems** loads that file on another
+   phone.
+
+### Which holds we have
+**Filters → Holds on our wall…** sets which hold sets are on each board. Problems that need holds
+we don't have are hidden. The defaults: 2024 blue holds only, 2017 everything except the wooden
+holds, 2016 and 2019 all holds.
+
+### Connecting
+The app finds Moonboard A and B by itself when Bluetooth is on; no pairing in Android settings.
+Several phones can use Moonboard B at once. Moonboard A takes one phone at a time, so the app lets
+go of it a few seconds after each problem lights (turn off **⋮ → Share Moonboard A with other
+phones** to keep it). If a board's dot stays grey, use **⋮ → Boards: connect / disconnect**.
+
 ## Build
 
 No Gradle: `build.sh` calls the Android SDK tools directly.
