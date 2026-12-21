@@ -24,6 +24,34 @@ boards over Bluetooth, the same way the official MoonBoard app does. For private
 
 Android 10 (API 29) or newer.
 
+## Screenshots
+
+| A problem on the phone | Setting a problem on the mixed wall (A and B side by side) |
+|---|---|
+| <img src="docs/screenshot-phone.jpg" width="300" alt="A 2024 problem on the phone: the grid over a photo of the board, with the holds ringed"> | <img src="docs/mixed-wall-preview.jpg" width="420" alt="The mixed wall: 2024 with the 2016 holds on the left, 2017 with the 2019 holds on the right"> |
+
+## Install the app
+
+1. **Download the APK** on the phone or tablet:
+   - **From GitHub:** open the [latest release](https://github.com/jackalak/moonboard-lights/releases/latest)
+     and tap **BoardLights.apk** under *Assets*. Direct link:
+     <https://github.com/jackalak/moonboard-lights/releases/latest/download/BoardLights.apk>.
+     While this repo is private, you have to be signed in to GitHub with access to it.
+   - **At the wall:** join the D-Link Wi-Fi, open <http://192.168.0.10> in Chrome and tap
+     **Download the app**. The Pi always has the newest build.
+2. **Open the downloaded file.** Use Chrome or the Files app, not a link inside Messenger or
+   another app's built-in browser (those often won't download APKs).
+3. **Allow the install.** Android asks to allow installs from that app (Chrome or Files): tap
+   **Settings**, turn on **Allow from this source**, go back and tap **Install**. If Play Protect
+   warns about an unknown app, tap **More details → Install anyway**. It's not in the Play Store,
+   which is why the warning appears.
+4. **Open Board Lights and allow Bluetooth** ("Nearby devices") when asked. Turn on Bluetooth.
+   The A and B dots at the top turn green when each board is connected.
+
+**Updating:** install the new APK over the old one the same way. Saved problems are kept. If
+Android says the app "conflicts with an existing package", that copy was signed with a different
+key: uninstall it first (this deletes its saved problems).
+
 ## Build
 
 No Gradle: `build.sh` calls the Android SDK tools directly.
@@ -71,3 +99,5 @@ clears the board.
 |---|---|---|
 | `release-1` | 2.9 (code 20) | First release |
 | `release-1.1` | 3.0 (code 21) | Mixed wall: an LED whose hold above and hold beside are both in the problem lights red |
+
+Each release on GitHub has the APK attached as `BoardLights.apk`.
