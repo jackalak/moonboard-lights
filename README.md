@@ -33,9 +33,8 @@ Android 10 (API 29) or newer.
 ## Install the app
 
 1. **Download the APK** on the phone or tablet:
-   - **From GitHub:** open the [latest release](https://github.com/jackalak/moonboard-lights/releases/latest)
-     and tap **BoardLights.apk** under *Assets*. Direct link:
-     <https://github.com/jackalak/moonboard-lights/releases/latest/download/BoardLights.apk>.
+   - **From GitHub:** open the **[latest release](https://github.com/jackalak/moonboard-lights/releases/latest)**
+     and tap the `.apk` file under *Assets*.
    - **At the wall:** join the D-Link Wi-Fi, open <http://192.168.0.10> in Chrome and tap
      **Download the app**. The Pi always has the newest build.
 2. **Open the downloaded file.** Use Chrome or the Files app, not a link inside Messenger or
@@ -159,6 +158,6 @@ clears the board.
 | `release-1.2` | 3.1 (code 22) | Phones: the top buttons are on two rows so none are cut off. A Galaxy Fold opened up uses the tablet layout |
 | `release-1.3` | 3.5 (code 26) | Phones: shorter directions and legend so the board is bigger while setting a problem. Mixed wall: a line from each 2016/2019 hold to the LED it shares; row numbers no longer cut off. Grid: a pinch no longer counts as a tap; tap the zoom note to fit |
 
-Only the latest version is offered for download, as `BoardLights.apk` on the
+Only the latest version is offered for download, as the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest) and on the
 Pi's page. Older versions can be built from their tags.
