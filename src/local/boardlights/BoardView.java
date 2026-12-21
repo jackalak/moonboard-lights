@@ -79,6 +79,8 @@ public class BoardView extends View {
     // Wall: label column, left board, a gap, right board, half a hole spare.
     private static final float LABEL = 1f;
     private static final float GAP = 0.7f;
+    /** Mixed wall: room left of board A for the row numbers (0.7) and the 2016 holds (0.6). */
+    private static final float MIX_LEFT = 1.3f;
 
     // Pinch zoom and drag (screen = base * zoom + pan).
     private float zoom = 1f, panX = 0f, panY = 0f;
@@ -199,7 +201,7 @@ public class BoardView extends View {
     }
 
     private float unitsWide() {
-        return mixed() ? LABEL * 0.8f + 11 + GAP + 11 + 0.6f : LABEL + 11;
+        return mixed() ? MIX_LEFT + 11 + GAP + 11 + 0.6f : LABEL + 11;
     }
 
     private float unitsHigh() {
@@ -214,7 +216,7 @@ public class BoardView extends View {
     /** Left edge (in units) of the board a set sits on. */
     private float boardLeft(String set) {
         if (!mixed()) return LABEL;
-        return Board.side(set) == 'A' ? LABEL * 0.8f : LABEL * 0.8f + 11 + GAP;
+        return Board.side(set) == 'A' ? MIX_LEFT : MIX_LEFT + 11 + GAP;
     }
 
     /** Centre of a hold, in units. */
@@ -276,7 +278,7 @@ public class BoardView extends View {
             canvas.restore();
         }
 
-        labelPaint.setTextSize(cell * (mixed() ? 0.5f : 0.42f));
+        labelPaint.setTextSize(cell * (mixed() ? 0.45f : 0.42f));
         float textDy = labelPaint.getTextSize() * 0.35f;
         for (String set : sets) {
             if (mixed() && Board.isShifted(set)) continue;
@@ -286,13 +288,13 @@ public class BoardView extends View {
             }
         }
         for (int r = 1; r <= Board.ROWS; r++) {
-            canvas.drawText(String.valueOf(r), ox + cell * (mixed() ? 0.2f : LABEL / 2f),
+            canvas.drawText(String.valueOf(r), ox + cell * (mixed() ? 0.35f : LABEL / 2f),
                     oy + cell * (Board.ROWS - r + 0.5f) + textDy, labelPaint);
         }
         if (mixed()) {
             labelPaint.setTextSize(cell * 0.55f);
-            canvas.drawText("A: 2024 + 2016", ox + cell * (LABEL * 0.8f + 5.5f), oy - cell * 0.3f, labelPaint);
-            canvas.drawText("B: 2017 + 2019", ox + cell * (LABEL * 0.8f + 11 + GAP + 5.5f), oy - cell * 0.3f, labelPaint);
+            canvas.drawText("A: 2024 + 2016", ox + cell * (MIX_LEFT + 5.5f), oy - cell * 0.3f, labelPaint);
+            canvas.drawText("B: 2017 + 2019", ox + cell * (MIX_LEFT + 11 + GAP + 5.5f), oy - cell * 0.3f, labelPaint);
         }
 
         // Every hold position, so you can see where to tap.
