@@ -92,10 +92,34 @@ public class BleLink {
     }
 
     public void setRelease(boolean on) {
+        if (release == on) return;
         release = on;
+        main.removeCallbacks(releaseNow);
+        if (on) {
+            if (ready) main.postDelayed(releaseNow, RELEASE_MS);
+        } else {
+            wake();         // stay connected from now on
+        }
+    }
+
+    /**
+     * The app is out of sight: don't keep trying to reach a box that is out of range. A working
+     * connection stays. Back in sight, a lost one is picked up again.
+     */
+    public void setPaused(boolean on) {
+        paused = on;
+        if (!on && wantConnected && gatt == null && device != null) {
+            retries = 0;
+            openGatt();
+        }
     }
     private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
     private String lastMessage;
+    private boolean lastDelivered;      // the box has all of lastMessage
+    private String sending;             // the message whose pieces are going out
+    private int sendTries;
+    private long lostAt;                // when a working connection dropped (uptime), or 0
+    private boolean paused;
     private final Map<String, BluetoothDevice> found = new LinkedHashMap<>();
     private final Map<String, String> foundNames = new LinkedHashMap<>();
     private final Map<String, Integer> foundRssi = new java.util.HashMap<>();
@@ -169,15 +193,15 @@ public class BleLink {
         }
         this.scanDone = done;
         scanAll = everything;
-        if (!isBluetoothOn()) {
-            status("Bluetooth is off", false);
-            return;
-        }
-        BluetoothLeScanner s = adapter.getBluetoothLeScanner();
-        if (s == null) return;
         found.clear();
         foundNames.clear();
         foundRssi.clear();
+        BluetoothLeScanner s = isBluetoothOn() ? adapter.getBluetoothLeScanner() : null;
+        if (s == null) {
+            status("Bluetooth is off", false);
+            scanOver();
+            return;
+        }
         scanning = true;
         if (!ready) status("Looking for boards...", false);
         ScanSettings settings = new ScanSettings.Builder()
@@ -197,9 +221,11 @@ public class BleLink {
             // Permission taken away, or Bluetooth switched off this instant.
             scanning = false;
             status("Can't scan for boards (check the Nearby devices permission)", ready);
+            scanOver();
             return;
         }
-        main.postDelayed(this::finishScan, SCAN_MS);
+        main.removeCallbacks(finishScan);
+        main.postDelayed(finishScan, SCAN_MS);
     }
 
     private final ScanCallback scanCallback = new ScanCallback() {
@@ -231,23 +257,33 @@ public class BleLink {
         @Override
         public void onScanFailed(int errorCode) {
             main.post(() -> {
+                if (!scanning) return;
                 scanning = false;
+                main.removeCallbacks(finishScan);
                 status("Scan failed (" + errorCode + "). Turn Bluetooth off and on.", ready);
+                scanOver();
             });
         }
     };
 
-    private void finishScan() {
+    private final Runnable finishScan = this::finishScanNow;
+
+    private void finishScanNow() {
         if (!scanning) return;
         scanning = false;
         BluetoothLeScanner s = adapter.getBluetoothLeScanner();
         if (s != null) {
             try {
                 s.stopScan(scanCallback);
-            } catch (IllegalStateException ignored) {
-                // Bluetooth was switched off meanwhile.
+            } catch (RuntimeException ignored) {
+                // Bluetooth was switched off, or its permission taken away, meanwhile.
             }
         }
+        scanOver();
+    }
+
+    /** Gives whoever asked for the scan what it found, also when it couldn't run. */
+    private void scanOver() {
         ScanDone done = scanDone;
         scanDone = null;
         if (done == null) return;
@@ -277,6 +313,7 @@ public class BleLink {
     }
 
     public void connect(BluetoothDevice d, String name) {
+        main.removeCallbacks(finishThenGo);     // wanted again after all
         closeGatt();
         standby = false;
         device = d;
@@ -293,10 +330,64 @@ public class BleLink {
         } catch (RuntimeException e) {
             gatt = null;
         }
-        if (gatt == null) status("Can't connect to " + deviceName, false);
+        if (gatt == null) {
+            status("Can't connect to " + deviceName, false);
+            return;
+        }
+        main.removeCallbacks(setupStuck);
+    }
+
+    /** Connected, but the box's services never came: start again. */
+    private final Runnable setupStuck = () -> {
+        if (gatt == null || ready) return;
+        android.util.Log.w("BoardLights", deviceName + ": setup got stuck, reconnecting");
+        lost();
+    };
+
+    /** The connection is gone or no use: close it and, if it's still wanted, try again in a while. */
+    private void lost() {
+        if (ready) lostAt = android.os.SystemClock.uptimeMillis();
+        closeGatt();
+        if (wantConnected && release && retries >= 2) {
+            wantConnected = false;
+            standby = true;
+            status("Busy: another phone may be connected", false);
+        } else if (wantConnected) {
+            retries++;
+            status("Lost " + deviceName + ", reconnecting...", false);
+            main.postDelayed(() -> {
+                if (wantConnected && gatt == null && !paused) openGatt();
+            }, Math.min(10000, 1000L * retries));
+        } else {
+            status("Not connected", false);
+        }
+    }
+
+    private long finishBy;
+
+    /** Send what is still going out (a second and a half at most), then disconnect. */
+    public void finishAndDisconnect() {
+        if (!isReady() || isIdle()) {
+            // Idle: the last piece has been confirmed.
+            disconnect();
+            return;
+        }
+        finishBy = android.os.SystemClock.uptimeMillis() + 1500;
+        main.postDelayed(finishThenGo, 50);
+    }
+
+    private final Runnable finishThenGo = this::finishThenGoNow;
+
+    private void finishThenGoNow() {
+        if (isReady() && !isIdle() && android.os.SystemClock.uptimeMillis() < finishBy) {
+            main.postDelayed(finishThenGo, 50);
+        } else {
+            disconnect();
+        }
     }
 
     public void disconnect() {
+        main.removeCallbacks(finishThenGo);
         wantConnected = false;
         standby = false;
         closeGatt();
@@ -309,8 +400,10 @@ public class BleLink {
         writeFails = 0;
         main.removeCallbacks(writeStuck);
         main.removeCallbacks(finishSetup);
+        main.removeCallbacks(setupStuck);
         queue.clear();
         pending = null;
+        sending = null;
         rx = null;
         if (gatt != null) {
             try {
@@ -347,22 +440,10 @@ public class BleLink {
                 if (g != gatt) return;
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     status("Connected, setting up...", false);
-                    g.discoverServices();
+                    main.postDelayed(setupStuck, 12000);
+                    if (!g.discoverServices()) lost();
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                    closeGatt();
-                    if (wantConnected && release && retries >= 2) {
-                        wantConnected = false;
-                        standby = true;
-                        status("Busy: another phone may be connected", false);
-                    } else if (wantConnected) {
-                        retries++;
-                        status("Lost " + deviceName + ", reconnecting...", false);
-                        main.postDelayed(() -> {
-                            if (wantConnected && gatt == null) openGatt();
-                        }, Math.min(10000, 1000L * retries));
-                    } else {
-                        status("Not connected", false);
-                    }
+                    lost();
                 }
             });
         }
@@ -371,6 +452,10 @@ public class BleLink {
         public void onServicesDiscovered(BluetoothGatt g, int st) {
             main.post(() -> {
                 if (g != gatt) return;
+                if (st != BluetoothGatt.GATT_SUCCESS) {
+                    lost();         // a weak link, not a wrong box: try again
+                    return;
+                }
                 BluetoothGattCharacteristic c = null;
                 for (UUID[] prof : PROFILES) {
                     BluetoothGattService svc = g.getService(prof[0]);
@@ -416,6 +501,13 @@ public class BleLink {
                 if (g != gatt) return;
                 main.removeCallbacks(writeStuck);
                 writing = false;
+                if (st != BluetoothGatt.GATT_SUCCESS && sending != null && pending == null && sendTries < 3) {
+                    // A piece got lost, so the box has a message with a hole in it: all of it again.
+                    android.util.Log.w("BoardLights", deviceName + ": a piece failed (" + st + "), sending again");
+                    queue.clear();
+                    enqueue(sending);
+                    sendTries++;
+                }
                 pump();
             }, 5);
         }
@@ -429,8 +521,12 @@ public class BleLink {
         ready = true;
         retries = 0;
         status("Connected to " + deviceName, true);
-        // Relight the last problem after a reconnect.
-        if (lastMessage != null) send(lastMessage);
+        main.removeCallbacks(setupStuck);
+        // Light the last problem if the box hasn't had all of it, or the connection only
+        // dropped for a moment. After longer, someone else may be climbing on this board.
+        boolean blip = lostAt > 0 && android.os.SystemClock.uptimeMillis() - lostAt < 15000;
+        lostAt = 0;
+        if (lastMessage != null && (!lastDelivered || blip)) send(lastMessage);
         else if (release) main.postDelayed(releaseNow, RELEASE_MS);
     }
 
@@ -439,6 +535,7 @@ public class BleLink {
     /** Send one problem message; a newer message replaces anything not yet sent. */
     public boolean send(String message) {
         lastMessage = message;
+        lastDelivered = false;
         if (!ready || rx == null) {
             if (standby && device != null) {
                 // Connect just for this; the message goes out once set up.
@@ -482,6 +579,12 @@ public class BleLink {
         return true;
     }
 
+    /** All lights off, and nothing to come back to. */
+    public void clear() {
+        lastMessage = null;
+        if (isReady()) transmit("l##");
+    }
+
     /** Light the last problem again, or clear the board if there wasn't one. */
     public void resendLast() {
         if (lastMessage != null) send(lastMessage);
@@ -498,6 +601,13 @@ public class BleLink {
             pending = message;      // the newest replaces any other still waiting
             return;
         }
+        sending = message;
+        sendTries = 0;
+        enqueue(message);
+        pump();
+    }
+
+    private void enqueue(String message) {
         byte[] all = message.getBytes(StandardCharsets.US_ASCII);
         for (int i = 0; i < all.length; i += chunk) {
             int n = Math.min(chunk, all.length - i);
@@ -505,12 +615,15 @@ public class BleLink {
             System.arraycopy(all, i, part, 0, n);
             queue.add(part);
         }
-        pump();
     }
 
     private final Runnable pumpAgain = this::pump;
 
     private void pump() {
+        if (!writing && queue.isEmpty() && sending != null) {
+            if (sending.equals(lastMessage)) lastDelivered = true;
+            sending = null;
+        }
         if (!writing && queue.isEmpty() && pending != null) {
             String next = pending;
             pending = null;
@@ -532,8 +645,7 @@ public class BleLink {
         } else if (++writeFails > 100) {
             // Three seconds of refusals: the link is dead. Start it afresh.
             android.util.Log.w("BoardLights", deviceName + ": writes refused, reconnecting");
-            closeGatt();
-            if (wantConnected) openGatt();
+            lost();
         } else {
             // The stack is busy; try again shortly.
             main.removeCallbacks(pumpAgain);

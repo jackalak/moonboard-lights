@@ -37,7 +37,11 @@ public final class ProblemStore {
     /** Built-in problems for a board: the downloaded list if any, else the one shipped in the app. */
     static List<Problem> loadBuiltIn(Context ctx, String setup) throws IOException {
         File f = updatedFile(ctx, setup);
-        if (f.exists() && f.length() > 100) {
+        android.content.SharedPreferences prefs = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE);
+        // A new version of the app can come with a newer list than the one downloaded before it.
+        boolean newer = prefs.getString("listBuilt_" + setup, "").compareTo(Updater.SHIPPED) > 0;
+        if (f.exists() != newer) forgetUpdate(ctx, setup);
+        else if (f.exists()) {
             try (InputStream in = new GZIPInputStream(new FileInputStream(f), 65536)) {
                 List<Problem> l = read(in, false);
                 if (!l.isEmpty()) return l;
@@ -45,11 +49,18 @@ public final class ProblemStore {
                 // A broken download: fall back to the list in the app.
                 android.util.Log.w("BoardLights", "bad updated list for " + setup, e);
             }
+            forgetUpdate(ctx, setup);       // so that it is downloaded again
         }
         try (InputStream in = new GZIPInputStream(
                 ctx.getAssets().open("problems_" + setup + ".tsv.gz"), 65536)) {
             return read(in, false);
         }
+    }
+
+    private static void forgetUpdate(Context ctx, String setup) {
+        updatedFile(ctx, setup).delete();
+        ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit()
+                .remove("listBuilt_" + setup).remove("listChecked_" + setup).apply();
     }
 
     static File mineFile(Context ctx, String setup) {
@@ -60,8 +71,10 @@ public final class ProblemStore {
     static synchronized List<Problem> loadMine(Context ctx, String setup) throws IOException {
         File f = mineFile(ctx, setup);
         if (!f.exists()) return new ArrayList<>();
+        healed = false;
+        List<Problem> l;
         try (InputStream in = new FileInputStream(f)) {
-            List<Problem> l = read(in, true);
+            l = read(in, true);
             for (Problem p : l) {
                 // Problems from before version 4 have no id yet. Theirs is made from what they
                 // are, so it comes out the same every time and on every device: a random one
@@ -72,10 +85,53 @@ public final class ProblemStore {
                     p.id = UUID.randomUUID().toString();     // the backup refuses other ids
                 }
                 if (p.modified <= 0) p.modified = 1;
+                p.modified = sane(p.modified);
             }
-            return l;
         }
+        l = withoutTwins(l);
+        if (healed) {
+            try {
+                saveMine(ctx, setup, l);
+            } catch (IOException e) {
+                android.util.Log.w("BoardLights", "times not written back", e);    // next time, then
+            }
+        }
+        return l;
     }
+
+    /**
+     * Two problems with one id (an old version could import a file twice) would be deleted and
+     * changed as one by the backup: exact twins are dropped, others get an id of their own that
+     * comes out the same every time.
+     */
+    private static List<Problem> withoutTwins(List<Problem> l) {
+        Map<String, Problem> seen = new HashMap<>();
+        List<Problem> out = new ArrayList<>(l.size());
+        for (Problem p : l) {
+            Problem twin = seen.get(p.id);
+            if (twin != null) {
+                if (twin.toTsv().equals(p.toTsv())) continue;
+                String base = p.id.length() > 50 ? p.id.substring(0, 50) : p.id;
+                p.id = base + "-" + Integer.toHexString(p.toTsv().hashCode());
+                if (seen.containsKey(p.id)) continue;
+            }
+            seen.put(p.id, p);
+            out.add(p);
+        }
+        return out;
+    }
+
+    /** A change time from the future (the clock was wrong when it was made) counts as now. */
+    static long sane(long modified) {
+        long now = System.currentTimeMillis();
+        if (modified <= now + 24L * 3600 * 1000) return modified;
+        healed = true;
+        return now;
+    }
+
+    // Set when a time was put right. A file with such a time is written again straight away:
+    // otherwise it would count as changed "now" at every start, and win from newer changes.
+    private static volatile boolean healed;
 
     /** The ids the backup server takes. */
     static boolean goodId(String id) {
@@ -172,9 +228,17 @@ public final class ProblemStore {
         Map<Long, Send> out = new HashMap<>();
         File f = sendsFile(ctx, setup);
         if (!f.exists()) return out;
+        healed = false;
         try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
             String line;
             while ((line = r.readLine()) != null) parseSend(line, out);
+        }
+        if (healed) {
+            try {
+                saveSends(ctx, setup, out);
+            } catch (IOException e) {
+                android.util.Log.w("BoardLights", "times not written back", e);    // next time, then
+            }
         }
         return out;
     }
@@ -197,7 +261,7 @@ public final class ProblemStore {
         s.tries = f.length > 2 ? num(f[2]) > 99 ? 99 : (int) num(f[2]) : 0;
         if (f.length > 3) s.name = f[3];
         if (f.length > 4) s.grade = f[4];
-        s.modified = f.length > 5 ? num(f[5]) : 0;
+        s.modified = f.length > 5 ? sane(num(f[5])) : 0;
         s.removed = f.length > 6 && "1".equals(f[6]);
         Send old = into.get(key);
         if (old == null || s.modified > old.modified) into.put(key, s);
@@ -240,9 +304,17 @@ public final class ProblemStore {
         Map<Long, Long> out = new HashMap<>();
         File f = favsFile(ctx, setup);
         if (!f.exists()) return out;
+        healed = false;
         try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
             String line;
             while ((line = r.readLine()) != null) parseFav(line, out);
+        }
+        if (healed) {
+            try {
+                saveFavs(ctx, setup, out);
+            } catch (IOException e) {
+                android.util.Log.w("BoardLights", "times not written back", e);    // next time, then
+            }
         }
         return out;
     }
@@ -257,7 +329,7 @@ public final class ProblemStore {
         } catch (NumberFormatException e) {
             return false;
         }
-        long mod = Math.max(1, num(f[1]));
+        long mod = Math.max(1, sane(num(f[1])));
         Long old = into.get(key);
         if (old == null || mod > Math.abs(old)) into.put(key, "1".equals(f[2]) ? mod : -mod);
         return true;
@@ -281,7 +353,14 @@ public final class ProblemStore {
 
     // ------------------------------------------------------------------ merging
     // What the backup sends back is merged into what we have: for each id the copy changed
-    // last wins, and anything of ours the backup didn't send back stays.
+    // last wins, and anything of ours the backup didn't send back stays. Changed at the same
+    // moment: the deleted one wins, else the one whose text sorts last (as on the server).
+
+    private static boolean newer(long mod, boolean gone, String text, long oldMod, boolean oldGone, String oldText) {
+        if (mod != oldMod) return mod > oldMod;
+        if (gone != oldGone) return gone;
+        return text.compareTo(oldText) > 0;
+    }
 
     /** Returns true if anything changed. */
     static boolean mergeMine(List<Problem> mine, List<Problem> from) {
@@ -295,9 +374,12 @@ public final class ProblemStore {
                 at.put(p.id, mine.size());
                 mine.add(p);
                 changed = true;
-            } else if (p.modified > mine.get(i).modified) {
-                mine.set(i, p);
-                changed = true;
+            } else {
+                Problem old = mine.get(i);
+                if (newer(p.modified, p.deleted, p.toTsv(), old.modified, old.deleted, old.toTsv())) {
+                    mine.set(i, p);
+                    changed = true;
+                }
             }
         }
         return changed;
@@ -306,8 +388,8 @@ public final class ProblemStore {
     static boolean mergeSends(Map<Long, Send> sends, Map<Long, Send> from) {
         boolean changed = false;
         for (Map.Entry<Long, Send> e : from.entrySet()) {
-            Send old = sends.get(e.getKey());
-            if (old == null || e.getValue().modified > old.modified) {
+            Send old = sends.get(e.getKey()), s = e.getValue();
+            if (old == null || newer(s.modified, s.removed, sendLine(0, s), old.modified, old.removed, sendLine(0, old))) {
                 sends.put(e.getKey(), e.getValue());
                 changed = true;
             }
@@ -319,7 +401,7 @@ public final class ProblemStore {
         boolean changed = false;
         for (Map.Entry<Long, Long> e : from.entrySet()) {
             Long old = favs.get(e.getKey());
-            if (old == null || Math.abs(e.getValue()) > Math.abs(old)) {
+            if (old == null || newer(Math.abs(e.getValue()), e.getValue() < 0, "", Math.abs(old), old < 0, "")) {
                 favs.put(e.getKey(), e.getValue());
                 changed = true;
             }

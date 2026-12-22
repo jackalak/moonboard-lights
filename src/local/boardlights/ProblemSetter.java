@@ -72,6 +72,8 @@ public final class ProblemSetter {
         public double score;
         /** The biggest move, in holes. */
         public float crux;
+        /** The grade the model itself gives the problem (0 = 5+ ... 18 = 8C+), or -1 if not asked. */
+        public float guess = -1;
 
         public static String name(int pos) {
             return String.valueOf((char) ('A' + pos / ROWS)) + (pos % ROWS + 1);
@@ -128,9 +130,127 @@ public final class ProblemSetter {
         return out;
     }
 
-    /** How good a try is: what the model thinks of it, less 0.02 for each cm its biggest move is off the target. */
-    public static double rank(double score, double cruxCm, int grade, int reach) {
-        return score - 0.02 * Math.abs(cruxCm - targetCm(grade, reach));
+    /**
+     * Several tries, shared out over threads (each with its own decoder on the same weights),
+     * and each try's grade guessed by the model.
+     */
+    public static List<Result> several(final SetterModel shared, java.util.concurrent.ExecutorService pool, int threads,
+                                       final int board, final int rows, final boolean[] onWall, final int grade,
+                                       final int angle, final int length, final float temperature, final int reach,
+                                       int tries, Random rnd) throws InterruptedException, java.util.concurrent.ExecutionException {
+        List<java.util.concurrent.Future<List<Result>>> parts = new ArrayList<>();
+        for (int t = 0; t < threads; t++) {
+            final int share = tries / threads + (t < tries % threads ? 1 : 0);
+            final long seed = rnd.nextLong();
+            if (share == 0) continue;
+            parts.add(pool.submit(() -> {
+                ProblemSetter ps = new ProblemSetter(new SetterModel(shared));
+                List<Result> l = ps.several(board, rows, onWall, grade, angle, length, temperature, reach, share, new Random(seed));
+                for (Result r : l) r.guess = ps.guessGrade(board, r.start, r.moves, r.end, angle);
+                return l;
+            }));
+        }
+        List<Result> out = new ArrayList<>();
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        try {
+            for (java.util.concurrent.Future<List<Result>> f : parts) {
+                for (Result r : f.get()) if (seen.add(r.signature())) out.add(r);
+            }
+        } finally {
+            // Stopped half-way: the other threads needn't finish either.
+            for (java.util.concurrent.Future<List<Result>> f : parts) f.cancel(true);
+        }
+        return out;
+    }
+
+    /**
+     * How good a try is: what the model thinks of it, less 0.02 for each cm its biggest move is
+     * off the target, less a quarter for each grade the model's own guess is off the one asked for.
+     */
+    public static double rank(double score, double cruxCm, float guess, int grade, int reach) {
+        return score - 0.02 * Math.abs(cruxCm - targetCm(grade, reach))
+                - (guess < 0 ? 0 : 0.25 * Math.abs(guess - grade));
+    }
+
+    // -------------------------------------------------------------- the grade of a problem
+    //
+    // The model writes problems for a grade, so it can also be asked the other way round: under
+    // which grade is this problem the most likely one to be written? On 583 popular problems it
+    // was not trained on, the answer was 0.9 grades off on average, and within two grades for
+    // 89 in 100 (always answering the middle grade: 2.0 off).
+
+    /** How common each grade is among the popular problems of each board (per thousand). */
+    private static final int[][] COMMON = {
+        {10, 7, 5, 8, 471, 144, 86, 88, 62, 48, 30, 24, 12, 5, 1, 0, 0, 0, 0},      // 2010 (too few to count: as 2016)
+        {10, 7, 5, 8, 471, 144, 86, 88, 62, 48, 30, 24, 12, 5, 1, 0, 0, 0, 0},      // 2016
+        {115, 47, 383, 119, 78, 66, 48, 62, 30, 24, 11, 11, 4, 1, 0, 0, 0, 0, 0},   // 2017
+        {86, 35, 338, 112, 94, 81, 54, 79, 42, 28, 20, 18, 8, 3, 1, 0, 0, 0, 0},    // 2019
+        {66, 35, 23, 21, 328, 124, 74, 100, 62, 52, 29, 40, 26, 10, 7, 1, 0, 0, 0}, // 2024
+        {0, 0, 549, 164, 86, 61, 42, 41, 23, 14, 7, 5, 5, 2, 1, 0, 0, 0, 0},        // Mini 2020
+        {0, 0, 477, 117, 90, 76, 50, 52, 34, 35, 30, 23, 12, 4, 0, 0, 0, 0, 0}      // Mini 2025
+    };
+
+    /**
+     * The grade the model would give a problem on one board: 0 (5+) to 18 (8C+), with a
+     * fraction; -1 if it can't say (no start or finish, or too many holds).
+     */
+    public float guessGrade(int board, List<Integer> start, List<Integer> moves, List<Integer> end, int angle) {
+        int n = start.size() + moves.size() + end.size();
+        if (board < 0 || board >= BOARDS.length || start.isEmpty() || end.isEmpty()
+                || start.size() > 2 || end.size() > 2 || n > model.maxLen - 9) return -1;
+        final int base = model.pos0 + board * COLS * ROWS;
+        int[] seq = new int[n + 3];
+        int k = 0;
+        for (int s = 0; s < 3; s++) {
+            List<Integer> l = new ArrayList<>(s == 0 ? start : s == 1 ? moves : end);
+            // Bottom to top, left to right: the order the model was trained with.
+            java.util.Collections.sort(l, (p, q) -> p % ROWS != q % ROWS ? p % ROWS - q % ROWS : p / ROWS - q / ROWS);
+            for (int p : l) seq[k++] = base + p;
+            seq[k++] = s == 0 ? SEP_M : s == 1 ? SEP_E : EOS;
+        }
+        // Every other grade is enough: the odds change smoothly from grade to grade.
+        double[] log = new double[10];
+        double max = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < log.length; i++) {
+            int g = 2 * i;
+            double common = COMMON[board][g] + (g > 0 ? COMMON[board][g - 1] / 2.0 : 0) + (g < 18 ? COMMON[board][g + 1] / 2.0 : 0);
+            log[i] = Double.NEGATIVE_INFINITY;
+            if (g > 16) continue;                       // almost nothing to go by up there
+            log[i] = Math.log(common + 2) + likelihood(board, g, angle, base, seq);
+            max = Math.max(max, log[i]);
+        }
+        double sum = 0, mean = 0;
+        for (int i = 0; i < log.length; i++) {
+            double p = Math.exp(log[i] - max);
+            sum += p;
+            mean += p * 2 * i;
+        }
+        return (float) (mean / sum);
+    }
+
+    /** Log-probability of writing these holds for a grade. */
+    private double likelihood(int board, int grade, int angle, int base, int[] seq) {
+        model.reset();
+        model.step(BOARD0 + board);
+        model.step(GRADE0 + grade);
+        model.step(ANGLE0 + (angle == 40 ? 0 : angle == 25 ? 1 : 2));
+        model.step(QUAL0 + 3);
+        model.step(LEN0 + 3);
+        model.step(SEP_S);
+        double total = 0;
+        float[] s = new float[COLS * ROWS + 4];
+        for (int i = 0; i < seq.length; i++) {
+            float max = Float.NEGATIVE_INFINITY;
+            for (int j = 0; j < s.length; j++) {
+                s[j] = model.score(j < COLS * ROWS ? base + j : SEP_S + j - COLS * ROWS);
+                max = Math.max(max, s[j]);
+            }
+            double sum = 0;
+            for (float v : s) sum += Math.exp(v - max);
+            total += model.score(seq[i]) - max - Math.log(sum);
+            if (i < seq.length - 1) model.step(seq[i]);
+        }
+        return total;
     }
 
     /** One problem, or null if the model painted itself into a corner (rare). */
@@ -347,6 +467,7 @@ public final class ProblemSetter {
         public final List<WallHold> feet = new ArrayList<>();
         public double score;
         public float crux;       // biggest move, in holes
+        public float guess = -1; // the model's grade for the two problems it was made from, averaged
 
         List<WallHold> all() {
             List<WallHold> a = new ArrayList<>(start);
@@ -493,9 +614,10 @@ public final class ProblemSetter {
                         if (fromHigh < 1 || w.moves.size() - fromHigh < 1 || n > MAX_HOLDS || n < 5) continue;
                         w.measure();
                         w.score = (lo.score + hi.score) / 2;
+                        w.guess = lo.guess < 0 || hi.guess < 0 ? -1 : (lo.guess + hi.guess) / 2;
                         if (closest == null || w.crux < closest.crux) closest = w;
                         if (w.crux > cap) continue;
-                        double rank = rank(w.score, w.crux * HOLE_CM, grade, reach);
+                        double rank = rank(w.score, w.crux * HOLE_CM, w.guess, grade, reach);
                         if (rank > bestRank) {
                             bestRank = rank;
                             best = w;
@@ -518,8 +640,9 @@ public final class ProblemSetter {
     //
     // Every hold can be a hand hold too, so a foot hold is only ever put where grabbing it
     // would not help: no hand hold above it may be nearer to it than to the hold it is
-    // reached from (with a quarter of a hole to spare), and it is never right next to another
-    // hold of the problem. If no hold on the wall passes, none is added.
+    // reached from (with a quarter of a hole to spare), it may not open an easier way round to
+    // any hold (see opensShortcut), and it is never right next to another hold of the problem.
+    // If no hold on the wall passes, none is added.
 
     private static final float FOOT_SIDE = 3.5f;
 
@@ -596,7 +719,7 @@ public final class ProblemSetter {
                     if (above && h[2] != 0 && from[i] >= 0 && d < move[i] + 0.25f) bad = true;   // a shortcut for the hands
                 }
                 for (int c : chosen) bad |= dist(s, spots.get(c)) < 1.4f;
-                if (bad) continue;
+                if (bad || opensShortcut(p, spots, chosen, k)) continue;
                 ok[count] = k;
                 cost[count] = Math.abs(dy - need[4]) + 0.6f * dx;
                 least = Math.min(least, cost[count]);
@@ -608,6 +731,49 @@ public final class ProblemSetter {
             if (!good.isEmpty()) chosen.add(good.get(rnd.nextInt(good.size())));
         }
         return chosen;
+    }
+
+    /**
+     * Whether one more foot hold would give the hands an easier way to any hold of the problem:
+     * a way with a shorter biggest move, or one that is less work in all (the sum of the moves
+     * squared), such as one round the hardest move. Looks at every way up, not just at the next hold.
+     */
+    private static boolean opensShortcut(List<float[]> holds, List<float[]> spots, List<Integer> chosen, int extra) {
+        List<float[]> with = new ArrayList<>(holds);
+        for (int c : chosen) with.add(foot(spots.get(c)));
+        with.add(foot(spots.get(extra)));
+        for (int kind = 0; kind < 2; kind++) {
+            float[] before = easiest(holds, kind == 0), after = easiest(with, kind == 0);
+            for (int i = 0; i < holds.size(); i++) if (after[i] < before[i] - 1e-3f) return true;
+        }
+        return false;
+    }
+
+    private static float[] foot(float[] spot) {
+        return new float[]{spot[0], spot[1], 1};
+    }
+
+    /**
+     * For each hold, the easiest way there from a start hold over the holds of the problem: its
+     * biggest move (biggest = true), or its moves squared and added up. Holds are {x, y, kind}.
+     */
+    static float[] easiest(List<float[]> holds, boolean biggest) {
+        int n = holds.size();
+        float[] cost = new float[n];
+        boolean[] done = new boolean[n];
+        for (int i = 0; i < n; i++) cost[i] = holds.get(i)[2] == 0 ? 0 : Float.MAX_VALUE;
+        for (int round = 0; round < n; round++) {
+            int u = -1;
+            for (int i = 0; i < n; i++) if (!done[i] && (u < 0 || cost[i] < cost[u])) u = i;
+            if (cost[u] == Float.MAX_VALUE) break;
+            done[u] = true;
+            for (int v = 0; v < n; v++) {
+                if (done[v]) continue;
+                float step = dist(holds.get(u), holds.get(v));
+                cost[v] = Math.min(cost[v], biggest ? Math.max(cost[u], step) : cost[u] + step * step);
+            }
+        }
+        return cost;
     }
 
     private static float dist(float[] a, float[] b) {

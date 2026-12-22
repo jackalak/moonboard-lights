@@ -40,6 +40,7 @@ public class BoardView extends View {
     private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shiftDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint hintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint photoPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
@@ -63,6 +64,13 @@ public class BoardView extends View {
             java.util.Collections.newSetFromMap(new java.util.WeakHashMap<BoardView, Boolean>());
     private static final java.util.concurrent.ExecutorService LOADER =
             java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    /** Let the pictures go (they load again when a board is drawn). */
+    static void freePictures() {
+        synchronized (PICTURES) {
+            PICTURES.clear();
+        }
+    }
 
     /** A photo of a board (or the cut-out holds of an offset set) from the assets; null while it loads. */
     private Bitmap photo(final String name) {
@@ -230,11 +238,15 @@ public class BoardView extends View {
             }
         };
         gestures = new GestureDetector(context, gestureListener);
+        // A slow press on a hold is a tap too.
+        gestures.setIsLongpressEnabled(false);
         boardPaint.setColor(Color.rgb(38, 38, 42));
         panelPaint.setColor(Color.rgb(232, 184, 40));       // MoonBoard yellow
         dotPaint.setColor(Color.rgb(120, 92, 14));
         shiftDotPaint.setColor(Color.rgb(150, 110, 40));
-        labelPaint.setColor(Color.rgb(200, 200, 205));
+        labelPaint.setColor(Color.rgb(90, 90, 95));
+        hintPaint.setColor(Color.WHITE);
+        hintPaint.setTextAlign(Paint.Align.CENTER);
         labelPaint.setTextAlign(Paint.Align.CENTER);
         ringPaint.setStyle(Paint.Style.STROKE);
         fillPaint.setStyle(Paint.Style.FILL);
@@ -328,11 +340,16 @@ public class BoardView extends View {
         drawBoard(canvas);
         canvas.restore();
         if (zoom > 1f) {
-            labelPaint.setTextSize(getResources().getDisplayMetrics().density * 12);
+            float px = getResources().getDisplayMetrics().density;
+            hintPaint.setTextSize(px * 12);
             // Setting a problem has no double-tap (quick taps on two holds must both count).
-            canvas.drawText(String.format(java.util.Locale.ROOT, editing
-                            ? "%.1fx  (tap here or pinch to fit)" : "%.1fx  (tap here or double-tap to fit)", zoom),
-                    getWidth() / 2f, getHeight() - labelPaint.getTextSize() * 0.6f, labelPaint);
+            String hint = String.format(java.util.Locale.ROOT, editing
+                    ? "%.1fx  (tap here or pinch to fit)" : "%.1fx  (tap here or double-tap to fit)", zoom);
+            float half = hintPaint.measureText(hint) / 2f + px * 10, mid = getWidth() / 2f;
+            tmp.set(mid - half, getHeight() - px * 24, mid + half, getHeight() - px * 2);
+            fillPaint.setColor(0xB0000000);
+            canvas.drawRoundRect(tmp, px * 11, px * 11, fillPaint);
+            canvas.drawText(hint, mid, getHeight() - px * 9, hintPaint);
         }
     }
 
@@ -349,13 +366,10 @@ public class BoardView extends View {
             if (Board.isShifted(set) && mixed()) continue;
             // Under a photo the panel takes the photo's yellow, so its edges don't show.
             panelPaint.setColor(Board.photoName(set) != null ? Color.rgb(238, 223, 80) : Color.rgb(232, 184, 40));
-            // On the mixed wall the two panels meet in the middle; each has room on its outer
-            // side for the offset set's holds.
-            float l = ox + cell * (boardLeft(set) - (!mixed() ? 0.1f : Board.side(set) == 'A' ? 0.6f : 0f));
-            float r = ox + cell * (boardLeft(set) + 11 + (!mixed() ? 0.1f : Board.side(set) == 'B' ? 0.6f : 0f));
-            tmp.set(l, oy, r, oy + cell * (rows + 0.6f));
-            if (mixed()) canvas.drawRect(tmp, panelPaint);
-            else canvas.drawRoundRect(tmp, cell * 0.25f, cell * 0.25f, panelPaint);
+            drawPanel(canvas, set, rows, panelPaint);
+            // A photo covers the grid: no use drawing the dots under it.
+            String photo = Board.photoName(set);
+            if (photo != null && photo(photo) != null) continue;
             float dot = cell * 0.07f;
             for (int c = 0; c < Board.COLS; c++) {
                 for (int row = 1; row <= rows; row++) {
@@ -414,10 +428,25 @@ public class BoardView extends View {
             return;
         }
         if (problem != null) {
+            // The LEDs that two holds share (they light red), looked up once for the whole draw.
+            sharedA = mixed() ? problem.sharedLeds('A', setup) : NONE;
+            sharedB = mixed() ? problem.sharedLeds('B', setup) : NONE;
             drawHolds(canvas, problem.start, 0);
             drawHolds(canvas, problem.moves, 1);
             drawHolds(canvas, problem.end, 2);
         }
+    }
+
+    /**
+     * The background of a board. On the mixed wall the two panels meet in the middle; each has
+     * room on its outer side for the offset set's holds.
+     */
+    private void drawPanel(Canvas canvas, String set, int rows, Paint paint) {
+        float l = ox + cell * (boardLeft(set) - (!mixed() ? 0.1f : Board.side(set) == 'A' ? 0.6f : 0f));
+        float r = ox + cell * (boardLeft(set) + 11 + (!mixed() ? 0.1f : Board.side(set) == 'B' ? 0.6f : 0f));
+        tmp.set(l, oy, r, oy + cell * (rows + 0.6f));
+        if (mixed()) canvas.drawRect(tmp, paint);
+        else canvas.drawRoundRect(tmp, cell * 0.25f, cell * 0.25f, paint);
     }
 
     /** A message letter: the board dimmed, with the lit LEDs glowing. */
@@ -425,9 +454,7 @@ public class BoardView extends View {
         fillPaint.setColor(0xB0000000);
         for (String set : sets) {
             if (mixed() && Board.isShifted(set)) continue;
-            float l = ox + cell * (boardLeft(set) - 0.1f);
-            tmp.set(l, oy, l + cell * 11.2f, oy + cell * (rows + 0.6f));
-            canvas.drawRoundRect(tmp, cell * 0.25f, cell * 0.25f, fillPaint);
+            drawPanel(canvas, set, rows, fillPaint);
             for (int c = 0; c < Board.COLS; c++) {
                 for (int r = 1; r <= rows; r++) {
                     int i = c * rows + (r - 1);
@@ -442,6 +469,9 @@ public class BoardView extends View {
         }
     }
 
+    private static final java.util.Set<Integer> NONE = java.util.Collections.<Integer>emptySet();
+    private java.util.Set<Integer> sharedA = NONE, sharedB = NONE;
+
     private void drawHolds(Canvas canvas, List<String> holds, int role) {
         final int rows = rows();
         for (String token : holds) {
@@ -450,7 +480,7 @@ public class BoardView extends View {
             if (Board.row(h) > rows) continue;
             int color = Board.color(set, role, mixed());
             // Both holds of one LED are used: it lights red, so draw them red too.
-            if (problem != null && problem.litRed(token, setup)) color = 0xFFEB2828;
+            if ((Board.side(set) == 'A' ? sharedA : sharedB).contains(Board.ledIndex(h, Board.ROWS))) color = 0xFFEB2828;
             boolean shifted = mixed() && Board.isShifted(set);
             float radius = cell * (shifted ? 0.36f : 0.42f);
             float x = ox + cell * u(set, Board.col(h)), y = oy + cell * v(set, Board.row(h));
@@ -498,18 +528,24 @@ public class BoardView extends View {
     /** True from a second finger going down until every finger is up. */
     private boolean multiTouch;
 
+    private boolean uses(String token) {
+        return problem != null && (problem.start.contains(token) || problem.moves.contains(token) || problem.end.contains(token));
+    }
+
     /** A tap at a point in unzoomed view coordinates. */
     private void tapAt(float x, float y) {
         if (!editing || tapListener == null || cell <= 0) return;
         float tu = (x - ox) / cell, tv = (y - oy) / cell;
         String[] sets = mixed() ? Board.WALL_SETS : new String[]{setup};
         String best = null;
-        float bestD = mixed() ? 0.36f * 0.36f : 0.7f * 0.7f;
+        // On the mixed wall the two sets are 0.7 of a hold apart: the nearest hold wins.
+        float bestD = mixed() ? 0.55f * 0.55f : 0.7f * 0.7f;
         for (String set : sets) {
             for (int c = 0; c < Board.COLS; c++) {
                 for (int r = 1, rows = rows(); r <= rows; r++) {
                     String h = Board.name(c, r);
-                    if (!Board.hasHold(set, h)) continue;
+                    // A hold that isn't on the wall can still be taken out of a problem that has it.
+                    if (!Board.hasHold(set, h) && !uses(mixed() ? Board.canonicalToken(set + ":" + h) : h)) continue;
                     float du = u(set, c) - tu, dv = v(set, r) - tv;
                     float d = du * du + dv * dv;
                     if (d < bestD) {

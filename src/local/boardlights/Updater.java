@@ -138,11 +138,6 @@ public final class Updater {
         }
     }
 
-    /**
-     * Downloads a snapshot and writes the board's problem file from it.
-     *
-     * @return how many problems the new list has
-     */
     /** Clears away what an update left behind if the app was closed in the middle of one. */
     public static void sweep(Context ctx) {
         File[] old = ctx.getCacheDir().listFiles();
@@ -151,7 +146,20 @@ public final class Updater {
         if (old != null) for (File f : old) if (f.getName().endsWith(".tsv.gz.new")) f.delete();
     }
 
-    public static int install(Context ctx, String setup, Snapshot snap, Progress progress) throws IOException {
+    /** The list was fetched but can't be used: trying the same one again won't help. */
+    public static final class BadList extends IOException {
+        BadList(String why) {
+            super(why);
+        }
+    }
+
+    /**
+     * Downloads a snapshot and writes the board's problem file from it.
+     *
+     * @param had how many problems the list in use has
+     * @return how many problems the new list has
+     */
+    public static int install(Context ctx, String setup, Snapshot snap, int had, Progress progress) throws IOException {
         File db = new File(ctx.getCacheDir(), "snapshot_" + setup + ".db");
         File tmp = new File(ctx.getFilesDir(), "problems_" + setup + ".tsv.gz.new");
         try {
@@ -175,7 +183,10 @@ public final class Updater {
             }
             progress.say("Reading the new problems\u2026");
             int count = convert(db, setup, tmp);
-            if (count < 20) throw new IOException("The new list looks wrong (" + count + " problems); kept the old one");
+            // Lists grow; one that lost a third of its problems is broken.
+            if (count < 20 || count < had * 2 / 3) {
+                throw new BadList("The new list looks wrong (only " + count + " problems); kept the old one");
+            }
             File target = ProblemStore.updatedFile(ctx, setup);
             if (!tmp.renameTo(target)) throw new IOException("Couldn't save the new list");
             return count;
@@ -247,7 +258,7 @@ public final class Updater {
                 }
             }
         } catch (android.database.SQLException x) {
-            throw new IOException("The problem lists changed format. Update Board Lights to read them.");
+            throw new BadList("The problem lists changed format. Update Board Lights to read them.");
         } finally {
             if (db != null) db.close();
         }

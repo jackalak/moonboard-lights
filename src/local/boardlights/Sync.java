@@ -34,18 +34,24 @@ public final class Sync {
     public static String discover(int waitMs) {
         try (DatagramSocket s = new DatagramSocket()) {
             s.setBroadcast(true);
-            s.setSoTimeout(waitMs);
+            s.setSoTimeout(Math.max(100, waitMs / 4));
             byte[] q = HELLO.getBytes(StandardCharsets.US_ASCII);
-            s.send(new DatagramPacket(q, q.length, InetAddress.getByName("255.255.255.255"), PORT));
             byte[] buf = new byte[128];
             DatagramPacket p = new DatagramPacket(buf, buf.length);
-            s.receive(p);
+            // Asked a few times over: a single packet easily gets lost on Wi-Fi.
+            for (int tries = 0; ; tries++) {
+                s.send(new DatagramPacket(q, q.length, InetAddress.getByName("255.255.255.255"), PORT));
+                try {
+                    s.receive(p);
+                    break;
+                } catch (SocketTimeoutException e) {
+                    if (tries >= 3) return null;
+                }
+            }
             String answer = new String(buf, 0, p.getLength(), StandardCharsets.US_ASCII).trim();
             if (!answer.startsWith("boardlights-backup ")) return null;
             int port = Integer.parseInt(answer.substring(19).trim());
             return "http://" + p.getAddress().getHostAddress() + ":" + port;
-        } catch (SocketTimeoutException e) {
-            return null;
         } catch (IOException | RuntimeException e) {
             return null;
         }

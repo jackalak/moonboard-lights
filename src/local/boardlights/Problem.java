@@ -22,6 +22,8 @@ public class Problem {
     public final List<String> moves = new ArrayList<>(8);
     public final List<String> end = new ArrayList<>(2);
     private long key;
+    private String rankOf;     // the grade that rank is for
+    private int rank;
 
     /** Stars like "★★★★☆", rounded to the nearest whole star; empty when unrated. */
     public String starText() {
@@ -34,7 +36,12 @@ public class Problem {
 
     /** Index used to sort and filter by grade: 5+ = 0 ... 8C+ = 18. */
     public int gradeRank() {
-        return Grades.rank(grade);
+        // Remembered: sorting a long list by grade asks for it a few million times.
+        if (rankOf != grade) {
+            rank = Grades.rank(grade);
+            rankOf = grade;
+        }
+        return rank;
     }
 
     public int holdCount() {

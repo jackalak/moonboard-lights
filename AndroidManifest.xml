@@ -27,6 +27,7 @@
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|density|uiMode"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustPan"
             android:exported="true">
             <intent-filter>
@@ -34,5 +35,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Testing aids, only for adb: other apps don't have this permission. -->
+        <activity-alias
+            android:name=".Test"
+            android:targetActivity=".MainActivity"
+            android:permission="android.permission.DUMP"
+            android:exported="true" />
     </application>
 </manifest>

@@ -11,3 +11,8 @@ data/*.tsv.gz
 # Signing key: keep it out of git, but back it up
 *.keystore
 *.jks
+
+# Working files of tools/train_setter.py, and Python leftovers
+data/*.pt
+data/*.test
+__pycache__/

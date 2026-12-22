@@ -31,6 +31,15 @@ PREFIX = 5
 T = 32
 
 
+def beside(path):
+    """Where the working files go: data/ rather than assets/, or they'd end up in the app."""
+    if os.path.dirname(os.path.abspath(path)) != os.path.abspath(ASSETS):
+        return path
+    folder = os.path.join(os.path.dirname(os.path.abspath(ASSETS)), 'data')
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, os.path.basename(path))
+
+
 def pos_token(b, hold):
     c = ord(hold[0]) - 65
     r = int(hold[1:])
@@ -138,7 +147,7 @@ def export(model, path, tests):
         w(f, model.ln.weight)
         w(f, model.ln.bias)
     # Reference outputs, to check the Java code gives the same numbers.
-    with open(path + '.test', 'w') as f:
+    with open(beside(path) + '.test', 'w') as f:
         model.eval()
         with torch.no_grad():
             for seq in tests:
@@ -221,8 +230,8 @@ def main():
                 print(f'step {step} {time.time() - t0:.0f}s lr {lr:.5f} train {float(loss):.3f} val {vl:.3f}', flush=True)
                 if vl < best:
                     best = vl
-                    torch.save(model.state_dict(), a.out + '.pt')
-    model.load_state_dict(torch.load(a.out + '.pt'))
+                    torch.save(model.state_dict(), beside(a.out) + '.pt')
+    model.load_state_dict(torch.load(beside(a.out) + '.pt'))
     export(model, a.out, val[:20])
     print('saved', a.out, os.path.getsize(a.out) // 1024, 'KB, best val', best, flush=True)
 

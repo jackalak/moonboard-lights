@@ -70,6 +70,35 @@ public final class SetterModel {
         score = new float[d];
     }
 
+    /** Another decoder with the same weights (not copied), so several threads can each run one. */
+    public SetterModel(SetterModel m) {
+        vocab = m.vocab;
+        d = m.d;
+        layers = m.layers;
+        heads = m.heads;
+        maxLen = m.maxLen;
+        pos0 = m.pos0;
+        emb = m.emb;
+        posEmb = m.posEmb;
+        ln1w = m.ln1w; ln1b = m.ln1b;
+        qkvW = m.qkvW; qkvB = m.qkvB;
+        projW = m.projW; projB = m.projB;
+        ln2w = m.ln2w; ln2b = m.ln2b;
+        fcW = m.fcW; fcB = m.fcB;
+        fc2W = m.fc2W; fc2B = m.fc2B;
+        lnW = m.lnW;
+        lnB = m.lnB;
+        keys = new float[layers][maxLen * d];
+        values = new float[layers][maxLen * d];
+        x = new float[d];
+        a = new float[d];
+        q3 = new float[3 * d];
+        att = new float[maxLen];
+        mlp = new float[4 * d];
+        out = new float[d];
+        score = new float[d];
+    }
+
     private static int readInt(DataInputStream in) throws IOException {
         return Integer.reverseBytes(in.readInt());
     }
@@ -115,9 +144,18 @@ public final class SetterModel {
     /** outv[r] = W[r] . in + b[r], W stored row by row as [rows][cols]. */
     private static void linear(float[] w, float[] b, float[] in, float[] outv, int rows, int cols) {
         for (int r = 0, o = 0; r < rows; r++, o += cols) {
-            float s = b[r];
-            for (int c = 0; c < cols; c++) s += w[o + c] * in[c];
-            outv[r] = s;
+            // Four sums side by side: the processor can overlap them, one long sum it can't.
+            float s0 = b[r], s1 = 0, s2 = 0, s3 = 0;
+            int c = 0;
+            for (; c + 3 < cols; c += 4) {
+                int i = o + c;
+                s0 += w[i] * in[c];
+                s1 += w[i + 1] * in[c + 1];
+                s2 += w[i + 2] * in[c + 2];
+                s3 += w[i + 3] * in[c + 3];
+            }
+            for (; c < cols; c++) s0 += w[o + c] * in[c];
+            outv[r] = s0 + s1 + s2 + s3;
         }
     }
 

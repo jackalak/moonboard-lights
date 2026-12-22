@@ -71,10 +71,13 @@ means connected. Tap a dot, or the yellow line under the buttons, to connect.
 3. **◀ ▶** step through the list. On phones, **☰** goes back to the list.
 4. Pinch the board to zoom, drag to move around, double-tap to zoom in or out.
 5. **🎲 Random** picks a problem from the list for you.
+6. Tap the text above the board for more: copy the problem, log a send, or edit and delete one of
+   yours.
 
 **Filters** has: show (all, benchmarks only, not benchmarks, my problems, favourites, my sends, my AI climbs),
 angle, grade range, sort order and **Hide problems I've sent**. A dot on the button means a filter
-is on. The search box finds problems by name or setter. All of it is remembered.
+is on. The search box finds problems by name or setter. All of it is remembered. Your favourites
+and sends show whatever the angle and the hold sets on the wall.
 
 ### Sends, favourites and the logbook
 - **✓** logs the problem as sent and asks how many goes it took. Tap it again to remove the send.
@@ -86,12 +89,16 @@ is on. The search box finds problems by name or setter. All of it is remembered.
 ### Your own problems
 1. Tap **+ New**. At home, pick **Mixed wall** first to use both sides of the wall.
 2. Tap holds on the board. Each tap changes the hold: **start → hand → finish → off**.
-3. Give it a name, grade and angle. **Light it** tries it on the wall, **Clear** starts over,
-   **Save** keeps it, **Cancel** leaves without saving.
+3. Give it a name, grade and angle. **Light it** tries it on the wall, **↶** takes back the last
+   change, **Clear** starts over, **Save** keeps it, **Cancel** leaves (it asks first if there is
+   something to lose). **Guess** (single boards) has the AI setter's network say what grade the
+   holds look like.
 4. Find your problems with **Filters → Show → My problems**. Hold a finger on one to **Edit** or
-   **Delete** it.
+   **Delete** it. A send or a heart goes along when you change a problem.
 5. Hold a finger on any problem to **copy it into a new problem of yours** or (at home) **copy it
    onto the mixed wall**.
+
+A problem you haven't saved is still there if Android closes the app in the meantime.
 
 ### The AI setter
 **✨ AI problem** sets a problem for you. Choose:
@@ -109,23 +116,25 @@ is on. The search box finds problems by name or setter. All of it is remembered.
 - **Add foot holds where the feet would have nothing** (on by default). The setter works out
   hand holds, and on a MoonBoard the feet use the same holds. Where a hand hold has no hold of
   the problem 4 to 9 rows below it to stand on, or the start has nothing below it, one hold is
-  added for the feet (three at most) and the note above the board names it. It lights like any
-  hand hold, so it is only put where grabbing it would not help: no hold above it is nearer to
-  it than to the hold it is normally reached from, and it is never right next to another hold
-  of the problem. If no hold on the wall passes, none is added.
+  added for the feet (three at most, on top of the number of holds you chose) and the note above
+  the board names it. It lights like any hand hold, so it is only put where grabbing it would not
+  help. The app works out the easiest way up to every hold, counting the foot holds as hand
+  holds too, and drops any that would make a way with shorter moves; it is also never right next
+  to another hold of the problem. If no hold on the wall passes, none is added.
 
 The problem opens in the editor with a made-up name. Change any hold, then **Save** to keep it
-(it is saved as yours, with "Board Lights AI" as the setter), or **Another** for a new one.
+(it is saved as yours, with "Board Lights AI" as the setter), or **Another** for a new one; **↶**
+brings the one before back.
 **Filters → Show → My AI climbs** lists the ones you kept.
-
-The result opens in the editor: change any hold, tap **Another** for a different one, or **Save**.
 
 How it works: a small neural network (about 2.9 MB, inside the app, no internet) was trained on
 the problems of all seven boards. It picks holds one at a time. The app only lets it use holds
 that are on your wall, and it knows the holds are 20 cm apart: every hold has to be within reach
-of a lower hold, and of several candidates it keeps the one whose biggest move is closest to what
-you asked for. It doesn't copy problems that already exist. It can't feel how good a hold is, so
-treat the grade as a guess and adjust.
+of a lower hold. It makes a dozen candidates and keeps the best, going by its biggest move and by
+the grade the network itself would give it. On 583 popular problems it had never seen, that grade
+was 0.9 grades off on average, and within two grades for 89 in 100. If the one it kept still looks
+like another grade, the note says so. It doesn't copy problems that already exist. It can't feel
+how good a hold is, so treat the grade as a guess and adjust.
 
 ### Messages
 **💬 Message**: type some words (or tap a ready-made one), choose the colour and speed, and tap
@@ -191,11 +200,15 @@ python3 tools/backup_server.py --data ~/boardlights-backup --apk BoardLights.apk
 
 - It listens on port 8765. The app finds it on the home network by itself.
 - `--apk` also offers that file for download at `http://<the computer>:8765/BoardLights.apk`.
-- **Online copy:** if the data folder is a git repository with a remote, every change is committed
-  and pushed a minute later. A private GitHub repository is free:
+- **Online copy:** if the data folder is a git repository with a remote, changes are committed and
+  pushed once things have been quiet for a minute (five minutes at most), and tried again later if
+  that fails. A private GitHub repository is free:
   `cd ~/boardlights-backup && git init -b main && git remote add origin <your private repo>`.
 - For each problem, send and favourite it keeps the copy that was changed last. A deletion is kept
-  as a marked line, so it reaches the other devices too.
+  as a marked line, so it reaches the other devices too. If two were changed at the same moment,
+  every device and the server pick the same one. A change dated in the future (a wrong clock)
+  counts as made now.
+- Before it writes to a data file with damage in it, it keeps a copy with `.bad` after the name.
 - **There is no password.** Anyone on the same network can read the problems and add to them. Run
   it only on a network you trust.
 
@@ -266,13 +279,14 @@ connected with them.
 The app can draw itself at any screen size into a picture file:
 
 ```bash
-adb shell am start -n local.boardlights/.MainActivity --es shot phone --ei w 360 --ei h 760 --es do problem
+adb shell am start -n local.boardlights/.Test --es shot phone --ei w 360 --ei h 760 --es do problem
 ```
 
 `w` and `h` are the screen size in dp; `--es board home:2024` or `gym:mini2025` picks the board;
 `do` is `problem`, `edit`, `ai:<board or mix2>`, `message`, `sync` or `update`; `--ez save true`
 saves the problem in the editor first; `--ei show N` picks the Show filter. The picture
-goes to `Android/data/local.boardlights/files/` on the device.
+goes to `Android/data/local.boardlights/files/` on the device. `.Test` only answers to `adb`: it
+asks for a permission that other apps can't have.
 
 ## Bluetooth messages
 
@@ -301,6 +315,7 @@ clears the board.
 | `release-1.5` | 4.0 (code 28) | Version 4: any MoonBoard anywhere (2010, 2016, 2017, 2019, 2024, Mini 2020, Mini 2025), drawn hold pictures for every hold set, an AI problem setter with a reach setting, messages on the board, sends, favourites and a logbook, newer problem lists downloaded by the app, backup to a computer at home, and layouts for every screen size |
 | `release-1.6` | 4.1 (code 29) | Our two boards touch, so the mixed wall is drawn with no gap and the AI takes the grid as carrying on across them. The board photos are back wherever they show the hold sets on the wall. AI problems on the mixed wall always use both boards. A "My AI climbs" filter for the AI problems you saved, and many more made-up names. Shorter board list |
 | `release-1.7` | 4.2 (code 30) | The AI setter adds holds for the feet where the hands would have nothing to stand on, only where grabbing them is no shortcut. Marked 2016 and 2019 holds are plain squares, without the line to their LED |
+| `release-1.8` | 4.3 (code 31) | A check of the whole app. AI setter: foot holds can no longer open an easier way up (in 4.2 about 3 in 100 problems with foot holds had one), the grade is checked by the network itself, it uses several processor cores, and Cancel really stops it. Setting problems: undo, a grade guess, nothing unsaved is lost without asking or when Android closes the app, and easier tapping on the mixed wall. Lights: a problem that was cut off is sent again, and nothing stays lit from a message or the other board. Backup: every board with changes is backed up, not only the one on screen, and wrong clocks can't wipe anything. New problem lists that look broken are refused |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases
