@@ -2251,9 +2251,10 @@ public class MainActivity extends Activity {
 
     /** What was asked of the AI setter, so "Another" can ask again. */
     private static final class AiParams {
-        String target;          // a board, or "mix1" (one board, both sets) / "mix2" (across both boards)
+        String target;          // a board, or "mix2" (the mixed wall, across both boards)
         int grade, angle, length, reach;
         float temperature;
+        boolean feet = true;    // add foot holds where the hands have nothing to stand on
     }
 
     private static final String[] AI_TARGETS = {"mix2", "2016", "2017", "2019", "2024"};
@@ -2323,6 +2324,15 @@ public class MainActivity extends Activity {
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         note.setPadding(dp(6), dp(4), dp(6), 0);
         p.addView(note);
+        final android.widget.CheckBox feet = new android.widget.CheckBox(this);
+        feet.setText("Add foot holds where the feet would have nothing");
+        feet.setChecked(prefs.getBoolean("aiFeet", true));
+        p.addView(feet);
+        TextView feetNote = new TextView(this);
+        feetNote.setText("A foot hold is only put where grabbing it with a hand wouldn't make a move shorter.");
+        feetNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        feetNote.setPadding(dp(6), 0, dp(6), 0);
+        p.addView(feetNote);
         ScrollView sv = new ScrollView(this);
         sv.addView(p);
         new AlertDialog.Builder(this)
@@ -2336,6 +2346,8 @@ public class MainActivity extends Activity {
                     a.length = AI_LENGTH_CODES[length.getSelectedItemPosition()];
                     a.temperature = AI_TEMPERATURES[style.getSelectedItemPosition()];
                     a.reach = reach.getProgress() + 1;
+                    a.feet = feet.isChecked();
+                    prefs.edit().putBoolean("aiFeet", a.feet).apply();
                     SharedPreferences.Editor e = prefs.edit().putInt("aiGrade", a.grade)
                             .putInt("aiAngle", angle.getSelectedItemPosition())
                             .putInt("aiLength", length.getSelectedItemPosition())
@@ -2389,7 +2401,9 @@ public class MainActivity extends Activity {
                 for (Problem p : known) if (p.angle == a.angle || mix) have.add(p.key());
                 double bestRank = -1e9;
                 float crux = 0;
+                List<String> feet = new ArrayList<>();
                 if (!mix) {
+                    ProblemSetter.Result bestResult = null;
                     int rows = Board.rows(a.target);
                     for (int round = 0; round < 2 && made == null; round++) {
                         for (ProblemSetter.Result r : setter.several(ProblemSetter.boardIndex(a.target), rows,
@@ -2402,8 +2416,18 @@ public class MainActivity extends Activity {
                                 bestRank = k;
                                 made = p;
                                 crux = r.crux;
+                                bestResult = r;
                             }
                         }
+                    }
+                    if (made != null && a.feet) {
+                        ProblemSetter.addFeet(bestResult, walls.get(a.target), rows, rnd);
+                        for (int pos : bestResult.feet) {
+                            String h = Board.canonical(ProblemSetter.Result.name(pos));
+                            made.moves.add(h);
+                            feet.add(h);
+                        }
+                        made.holdsChanged();
                     }
                 } else {
                     // The mixed wall: every problem uses both boards. The bottom of a problem on
@@ -2430,12 +2454,22 @@ public class MainActivity extends Activity {
                         for (ProblemSetter.WallHold h : best.moves) made.moves.add(Board.canonicalToken(h.token()));
                         for (ProblemSetter.WallHold h : best.end) made.end.add(Board.canonicalToken(h.token()));
                         crux = best.crux;
+                        if (a.feet) {
+                            ProblemSetter.addFeet(best, walls, rnd);
+                            for (ProblemSetter.WallHold h : best.feet) {
+                                made.moves.add(Board.canonicalToken(h.token()));
+                                feet.add(h.set + " " + ProblemSetter.Result.name(h.pos));
+                            }
+                            made.holdsChanged();
+                        }
                     }
                 }
                 android.util.Log.i("BoardLights", "AI setter took " + (SystemClock.uptimeMillis() - t0) + " ms");
                 if (made != null) {
-                    note += String.format(Locale.ROOT, "AI problem \u00B7 %s \u00B7 biggest move %.0f cm\nChange any hold, then Save.",
-                            Grades.FONT[a.grade], crux * ProblemSetter.HOLE_CM);
+                    note += String.format(Locale.ROOT, "AI problem \u00B7 %s \u00B7 biggest move %.0f cm\n%sChange any hold, then Save.",
+                            Grades.FONT[a.grade], crux * ProblemSetter.HOLE_CM,
+                            feet.isEmpty() ? "" : "For the feet: " + android.text.TextUtils.join(", ", feet) + ". ");
+                    android.util.Log.i("BoardLights", "AI feet " + feet);
                 }
             } catch (Exception | OutOfMemoryError e) {
                 error = "The AI setter couldn't start: " + e.getMessage();

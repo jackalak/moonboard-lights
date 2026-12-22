@@ -106,6 +106,14 @@ is on. The search box finds problems by name or setter. All of it is remembered.
   move of benchmark problems at that grade; 1 is for short reaches and 11 for long ones. The
   dialog shows the distance in centimetres.
 
+- **Add foot holds where the feet would have nothing** (on by default). The setter works out
+  hand holds, and on a MoonBoard the feet use the same holds. Where a hand hold has no hold of
+  the problem 4 to 9 rows below it to stand on, or the start has nothing below it, one hold is
+  added for the feet (three at most) and the note above the board names it. It lights like any
+  hand hold, so it is only put where grabbing it would not help: no hold above it is nearer to
+  it than to the hold it is normally reached from, and it is never right next to another hold
+  of the problem. If no hold on the wall passes, none is added.
+
 The problem opens in the editor with a made-up name. Change any hold, then **Save** to keep it
 (it is saved as yours, with "Board Lights AI" as the setter), or **Another** for a new one.
 **Filters → Show → My AI climbs** lists the ones you kept.
@@ -292,7 +300,8 @@ clears the board.
 | `release-1.4` | 3.6 (code 27) | Tablet and Fold: the short directions and legend too, editor buttons on one row, bigger board while setting a problem |
 | `release-1.5` | 4.0 (code 28) | Version 4: any MoonBoard anywhere (2010, 2016, 2017, 2019, 2024, Mini 2020, Mini 2025), drawn hold pictures for every hold set, an AI problem setter with a reach setting, messages on the board, sends, favourites and a logbook, newer problem lists downloaded by the app, backup to a computer at home, and layouts for every screen size |
 | `release-1.6` | 4.1 (code 29) | Our two boards touch, so the mixed wall is drawn with no gap and the AI takes the grid as carrying on across them. The board photos are back wherever they show the hold sets on the wall. AI problems on the mixed wall always use both boards. A "My AI climbs" filter for the AI problems you saved, and many more made-up names. Shorter board list |
+| `release-1.7` | 4.2 (code 30) | The AI setter adds holds for the feet where the hands would have nothing to stand on, only where grabbing them is no shortcut. Marked 2016 and 2019 holds are plain squares, without the line to their LED |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases
-before it (4.0, `release-1.5` and 3.6, `release-1.4`) keep their `.apk` too; older versions can be built from their tags.
+before it, back to 3.6 (`release-1.4`), keep their `.apk` too; older versions can be built from their tags.

@@ -15,8 +15,11 @@ import java.util.Random;
  * from it, no next hold is ever further than a little over the target, and of several tries
  * the one nearest the target is kept.
  *
- * On the mixed wall a problem can use both hold sets of one board (the second set sits half a
- * hole off), or start on one board and finish on the other.
+ * On the mixed wall a problem starts on one board and finishes on the other, using both hold
+ * sets of each (the second set sits half a hole off).
+ *
+ * Feet: see addFeet. The model sets hand holds; a last step adds a hold for the feet wherever
+ * the hands would have nothing to stand on, placed so that grabbing it is no help.
  *
  * Plain Java (no Android), so it can be tested on a computer.
  */
@@ -63,6 +66,8 @@ public final class ProblemSetter {
     /** What came out: holds as grid positions (column * 18 + row - 1), and how sure the model was. */
     public static final class Result {
         public final List<Integer> start = new ArrayList<>(), moves = new ArrayList<>(), end = new ArrayList<>();
+        /** Holds added for the feet (see addFeet); not counted in the biggest move. */
+        public final List<Integer> feet = new ArrayList<>();
         /** Average log-probability per choice: nearer 0 = more like the problems people set. */
         public double score;
         /** The biggest move, in holes. */
@@ -338,6 +343,8 @@ public final class ProblemSetter {
     /** A problem on the mixed wall. */
     public static final class WallProblem {
         public final List<WallHold> start = new ArrayList<>(), moves = new ArrayList<>(), end = new ArrayList<>();
+        /** Holds added for the feet (see addFeet); not counted in the biggest move. */
+        public final List<WallHold> feet = new ArrayList<>();
         public double score;
         public float crux;       // biggest move, in holes
 
@@ -498,6 +505,175 @@ public final class ProblemSetter {
             }
         }
         return best != null ? best : closest;
+    }
+
+    // ------------------------------------------------------------------- feet
+    //
+    // The model sets hand holds, and the reach is measured between hands. On a MoonBoard the
+    // same holds are the footholds: in the benchmarks, nine hand holds in ten have another hold
+    // of the problem 4 to 9 rows below them and within 3.5 columns, which is where the feet
+    // are when that hold is taken. This step finds the hand holds of a new problem that have
+    // nothing there (and a start with nothing below it: our wall has no screw-on footholds)
+    // and adds a hold for the feet.
+    //
+    // Every hold can be a hand hold too, so a foot hold is only ever put where grabbing it
+    // would not help: no hand hold above it may be nearer to it than to the hold it is
+    // reached from (with a quarter of a hole to spare), and it is never right next to another
+    // hold of the problem. If no hold on the wall passes, none is added.
+
+    private static final float FOOT_SIDE = 3.5f;
+
+    /**
+     * @param holds the problem's holds: {x, y, kind} in holes; kind 0 = start hold
+     * @param spots the other holds on the wall: {x, y}
+     * @param max   the most to add
+     * @return which spots to add for the feet (indexes into spots), lowest need first
+     */
+    static List<Integer> pickFeet(List<float[]> holds, List<float[]> spots, int max, Random rnd) {
+        final List<float[]> p = new ArrayList<>(holds);
+        java.util.Collections.sort(p, (a, b) -> a[1] != b[1] ? Float.compare(a[1], b[1]) : Float.compare(a[0], b[0]));
+        final int n = p.size();
+        // For each hold: the hold below it that it is reached from, and how far that is.
+        int[] from = new int[n];
+        float[] move = new float[n];
+        for (int i = 0; i < n; i++) {
+            from[i] = -1;
+            float best = Float.MAX_VALUE;
+            for (int j = 0; j < i; j++) {
+                float d = dist(p.get(i), p.get(j));
+                if (d < best) {
+                    best = d;
+                    from[i] = j;
+                }
+            }
+            move[i] = best;
+        }
+        List<Integer> chosen = new ArrayList<>();
+        // What needs a foot hold: {x, y of the hands, nearest, furthest, best rows below}.
+        List<float[]> needs = new ArrayList<>();
+        float startY = -1, startX = 0;
+        int starts = 0;
+        for (float[] h : p) {
+            if (h[2] != 0) continue;
+            startY = Math.max(startY, h[1]);
+            startX += h[0];
+            starts++;
+        }
+        if (starts > 0) {
+            startX /= starts;
+            boolean has = false;
+            for (float[] h : p) has |= startY - h[1] >= 2 && Math.abs(h[0] - startX) <= FOOT_SIDE;
+            if (!has && startY >= 3.5f) needs.add(new float[]{startX, startY, 2.5f, 6f, 4f});
+        }
+        for (int i = 0; i < n; i++) {
+            float[] h = p.get(i);
+            if (h[2] == 0 || from[i] < 0 || h[1] < 7.5f) continue;     // low down, the feet are at the bottom
+            needs.add(new float[]{(h[0] + p.get(from[i])[0]) / 2, h[1], 4f, 8f, 5f, 1});
+        }
+        for (float[] need : needs) {
+            if (chosen.size() >= max) break;
+            if (need.length > 5) {
+                // A hand hold: is there already somewhere to stand?
+                boolean footed = false;
+                for (float[] f : p) footed |= stands(need, f);
+                for (int c : chosen) footed |= stands(need, spots.get(c));
+                if (footed) continue;
+            }
+            int[] ok = new int[spots.size()];
+            float[] cost = new float[spots.size()];
+            int count = 0;
+            float least = Float.MAX_VALUE;
+            for (int k = 0; k < spots.size(); k++) {
+                float[] s = spots.get(k);
+                float dy = need[1] - s[1], dx = Math.abs(s[0] - need[0]);
+                if (dy < need[2] || dy > need[3] || dx > 3f || chosen.contains(k)) continue;
+                boolean bad = false;
+                for (int i = 0; i < n && !bad; i++) {
+                    float[] h = p.get(i);
+                    float d = dist(s, h);
+                    if (d < 1.4f) bad = true;                               // right next to a hold
+                    boolean above = h[1] > s[1] || (h[1] == s[1] && h[0] > s[0]);
+                    if (above && h[2] != 0 && from[i] >= 0 && d < move[i] + 0.25f) bad = true;   // a shortcut for the hands
+                }
+                for (int c : chosen) bad |= dist(s, spots.get(c)) < 1.4f;
+                if (bad) continue;
+                ok[count] = k;
+                cost[count] = Math.abs(dy - need[4]) + 0.6f * dx;
+                least = Math.min(least, cost[count]);
+                count++;
+            }
+            // One of the best few, so the same problem doesn't always get the same foot hold.
+            List<Integer> good = new ArrayList<>();
+            for (int k = 0; k < count; k++) if (cost[k] <= least + 0.75f) good.add(ok[k]);
+            if (!good.isEmpty()) chosen.add(good.get(rnd.nextInt(good.size())));
+        }
+        return chosen;
+    }
+
+    private static float dist(float[] a, float[] b) {
+        float dx = a[0] - b[0], dy = a[1] - b[1];
+        return (float) Math.sqrt(dx * dx + dy * dy);
+    }
+
+    /** Whether a hold is somewhere to stand for the hands at need = {x, y, ...}. */
+    private static boolean stands(float[] need, float[] hold) {
+        float dy = need[1] - hold[1];
+        return dy >= 3.5f && dy <= 9f && Math.abs(hold[0] - need[0]) <= FOOT_SIDE;
+    }
+
+    /** Adds foot holds to a problem on one board (into r.feet) where its hands have nothing to stand on. */
+    public static void addFeet(Result r, boolean[] onWall, int rows, Random rnd) {
+        r.feet.clear();
+        List<float[]> holds = new ArrayList<>();
+        boolean[] used = new boolean[COLS * ROWS];
+        int kind = 0;
+        for (List<Integer> l : java.util.Arrays.asList(r.start, r.moves, r.end)) {
+            for (int pos : l) {
+                holds.add(new float[]{pos / ROWS, pos % ROWS + 1, kind});
+                used[pos] = true;
+            }
+            kind++;
+        }
+        List<float[]> spots = new ArrayList<>();
+        List<Integer> ids = new ArrayList<>();
+        for (int pos = 0; pos < COLS * ROWS; pos++) {
+            if (!onWall[pos] || used[pos] || pos % ROWS + 1 > rows) continue;
+            spots.add(new float[]{pos / ROWS, pos % ROWS + 1});
+            ids.add(pos);
+        }
+        for (int k : pickFeet(holds, spots, 3, rnd)) r.feet.add(ids.get(k));
+    }
+
+    /** The same on the mixed wall (into w.feet): any of the four hold sets, never on an LED the problem uses. */
+    public static void addFeet(WallProblem w, java.util.Map<String, boolean[]> walls, Random rnd) {
+        w.feet.clear();
+        List<float[]> holds = new ArrayList<>();
+        java.util.Set<Integer> leds = new java.util.HashSet<>();
+        int kind = 0;
+        for (List<WallHold> l : java.util.Arrays.asList(w.start, w.moves, w.end)) {
+            for (WallHold h : l) {
+                float[] pt = h.point();
+                holds.add(new float[]{pt[0], pt[1], kind});
+                leds.add((sideB(h.set) ? 1000 : 0) + h.pos);
+            }
+            kind++;
+        }
+        List<float[]> spots = new ArrayList<>();
+        List<WallHold> ids = new ArrayList<>();
+        for (String set : new String[]{"2024", "2016", "2017", "2019"}) {
+            boolean[] on = walls.get(set);
+            if (on == null) continue;
+            for (int pos = 0; pos < COLS * ROWS; pos++) {
+                if (!on[pos] || leds.contains((sideB(set) ? 1000 : 0) + pos)) continue;
+                WallHold h = new WallHold(set, pos);
+                spots.add(h.point());
+                ids.add(h);
+            }
+        }
+        for (int k : pickFeet(holds, spots, 3, rnd)) {
+            WallHold h = ids.get(k);
+            if (leds.add((sideB(h.set) ? 1000 : 0) + h.pos)) w.feet.add(h);
+        }
     }
 
     // ------------------------------------------------------------------ names

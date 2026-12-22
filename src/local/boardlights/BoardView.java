@@ -454,22 +454,6 @@ public class BoardView extends View {
             boolean shifted = mixed() && Board.isShifted(set);
             float radius = cell * (shifted ? 0.36f : 0.42f);
             float x = ox + cell * u(set, Board.col(h)), y = oy + cell * v(set, Board.row(h));
-            if (shifted) {
-                // Show which LED this hold uses: a short line to its hole on the main grid
-                // (half a hole up and to the right on A, up and to the left on B).
-                String main = Board.side(set) == 'A' ? "2024" : "2017";
-                float lx = ox + cell * u(main, Board.col(h)), ly = oy + cell * v(main, Board.row(h));
-                outlinePaint.setStyle(Paint.Style.STROKE);
-                outlinePaint.setColor(0xCC000000);
-                outlinePaint.setStrokeWidth(cell * 0.16f);
-                canvas.drawLine(x, y, lx, ly, outlinePaint);
-                ringPaint.setColor(color);
-                ringPaint.setStrokeWidth(cell * 0.07f);
-                canvas.drawLine(x, y, lx, ly, ringPaint);
-                fillPaint.setColor(color | 0xFF000000);
-                canvas.drawCircle(lx, ly, cell * 0.1f, outlinePaint);
-                canvas.drawCircle(lx, ly, cell * 0.1f, fillPaint);
-            }
             ringPaint.setColor(color);
             ringPaint.setStrokeWidth(cell * 0.12f);
             fillPaint.setColor((color & 0x00ffffff) | 0x40000000);
