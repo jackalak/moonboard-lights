@@ -27,9 +27,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Talks to the MoonBoard LED box (the Pi's "Moonboard B") the way the
- * MoonBoard app does: Nordic UART service, text written to the RX
- * characteristic in 20-byte pieces. No pairing.
+ * Talks to a MoonBoard LED box (the official ones, and the Pi's "Moonboard B") the way the
+ * MoonBoard app does: text written to the box's serial characteristic in 20-byte pieces.
+ * No pairing.
  */
 public class BleLink {
     public interface Listener {
@@ -98,6 +98,22 @@ public class BleLink {
     private String lastMessage;
     private final Map<String, BluetoothDevice> found = new LinkedHashMap<>();
     private final Map<String, String> foundNames = new LinkedHashMap<>();
+    private final Map<String, Integer> foundRssi = new java.util.HashMap<>();
+    private boolean scanAll;
+    private int writeFails;
+    private final Runnable writeStuck = () -> {
+        // The box never confirmed a piece: carry on rather than hang for good.
+        if (writing) {
+            writing = false;
+            pump();
+        }
+    };
+
+    /** Signal strength of a controller in the last scan (dBm; higher is nearer), or -999. */
+    public int rssi(String address) {
+        Integer r = foundRssi.get(address);
+        return r == null ? -999 : r;
+    }
 
     public BleLink(Context ctx, Listener listener) {
         this.ctx = ctx.getApplicationContext();
@@ -118,22 +134,50 @@ public class BleLink {
         return device == null ? null : device.getAddress();
     }
 
+    public String deviceName() {
+        return deviceName;
+    }
+
+    /** Connected, connecting, or let go for other phones but ready to light. */
+    public boolean isSet() {
+        return device != null && (wantConnected || standby);
+    }
+
+    /** Forget the problem to relight after a reconnect. */
+    public void forgetLast() {
+        lastMessage = null;
+    }
+
     // ---------------------------------------------------------------- scanning
 
     /** Look for boards for a few seconds; connect to the one found, or ask if there are several. */
     private ScanDone scanDone;
 
-    /** Look for controllers for a few seconds and report them all. */
+    /** Look for MoonBoard controllers for a few seconds and report them all, nearest first. */
     public void scan(ScanDone done) {
+        scan(done, false);
+    }
+
+    /**
+     * @param everything report every named Bluetooth device, for a box that doesn't say it's a MoonBoard
+     */
+    public void scan(ScanDone done, boolean everything) {
+        if (scanning) {
+            // One scan at a time: this caller gets the results of the scan under way.
+            if (done != null) this.scanDone = done;
+            return;
+        }
         this.scanDone = done;
+        scanAll = everything;
         if (!isBluetoothOn()) {
             status("Bluetooth is off", false);
             return;
         }
         BluetoothLeScanner s = adapter.getBluetoothLeScanner();
-        if (s == null || scanning) return;
+        if (s == null) return;
         found.clear();
         foundNames.clear();
+        foundRssi.clear();
         scanning = true;
         if (!ready) status("Looking for boards...", false);
         ScanSettings settings = new ScanSettings.Builder()
@@ -147,7 +191,14 @@ public class BleLink {
             filters.add(new android.bluetooth.le.ScanFilter.Builder().setDeviceName(n).build());
         }
         android.util.Log.i("BoardLights", "scan start");
-        s.startScan(filters, settings, scanCallback);
+        try {
+            s.startScan(everything ? null : filters, settings, scanCallback);
+        } catch (RuntimeException e) {
+            // Permission taken away, or Bluetooth switched off this instant.
+            scanning = false;
+            status("Can't scan for boards (check the Nearby devices permission)", ready);
+            return;
+        }
         main.postDelayed(this::finishScan, SCAN_MS);
     }
 
@@ -163,13 +214,16 @@ public class BleLink {
                     if (rec.getServiceUuids().contains(new ParcelUuid(prof[0]))) uart = true;
                 }
             }
-            boolean moon = name != null && name.toLowerCase().contains("moonboard");
-            if (!moon && !uart) return;
+            boolean moon = name != null && name.toLowerCase(java.util.Locale.ROOT).contains("moonboard");
+            if (!moon && !uart && !(scanAll && name != null)) return;
             String addr = r.getDevice().getAddress();
-            android.util.Log.i("BoardLights", "found " + name + " " + addr);
             String shown = name != null ? name : addr;
+            final int rssi = r.getRssi();
             main.post(() -> {
+                if (!found.containsKey(addr)) android.util.Log.i("BoardLights", "found " + name + " " + addr);
                 found.put(addr, r.getDevice());
+                Integer old = foundRssi.get(addr);
+                if (old == null || rssi > old) foundRssi.put(addr, rssi);
                 if (name != null || !foundNames.containsKey(addr)) foundNames.put(addr, shown);
             });
         }
@@ -196,7 +250,18 @@ public class BleLink {
         }
         ScanDone done = scanDone;
         scanDone = null;
-        if (done != null) done.onScanDone(new ArrayList<>(found.values()), new ArrayList<>(foundNames.values()));
+        if (done == null) return;
+        // Nearest (strongest signal) first.
+        List<String> order = new ArrayList<>(found.keySet());
+        java.util.Collections.sort(order, (a, b) -> rssi(b) - rssi(a));
+        List<BluetoothDevice> devices = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (String addr : order) {
+            devices.add(found.get(addr));
+            String n = foundNames.get(addr);
+            names.add(n == null ? addr : n);
+        }
+        done.onScanDone(devices, names);
     }
 
     // -------------------------------------------------------------- connecting
@@ -223,7 +288,12 @@ public class BleLink {
 
     private void openGatt() {
         status("Connecting to " + deviceName + "...", false);
-        gatt = device.connectGatt(ctx, false, gattCallback, BluetoothDevice.TRANSPORT_LE);
+        try {
+            gatt = device.connectGatt(ctx, false, gattCallback, BluetoothDevice.TRANSPORT_LE);
+        } catch (RuntimeException e) {
+            gatt = null;
+        }
+        if (gatt == null) status("Can't connect to " + deviceName, false);
     }
 
     public void disconnect() {
@@ -236,13 +306,38 @@ public class BleLink {
     private void closeGatt() {
         ready = false;
         writing = false;
+        writeFails = 0;
+        main.removeCallbacks(writeStuck);
+        main.removeCallbacks(finishSetup);
         queue.clear();
+        pending = null;
         rx = null;
         if (gatt != null) {
-            gatt.disconnect();
-            gatt.close();
+            try {
+                gatt.disconnect();
+                gatt.close();
+            } catch (RuntimeException e) {
+                // Bluetooth went away under us; nothing left to close.
+            }
             gatt = null;
         }
+    }
+
+    /** Stop everything (the screen is going away). */
+    public void shutdown() {
+        wantConnected = false;
+        standby = false;
+        main.removeCallbacksAndMessages(null);
+        if (scanning) {
+            scanning = false;
+            try {
+                BluetoothLeScanner s = adapter.getBluetoothLeScanner();
+                if (s != null) s.stopScan(scanCallback);
+            } catch (RuntimeException ignored) {
+                // Bluetooth is off
+            }
+        }
+        closeGatt();
     }
 
     private final BluetoothGattCallback gattCallback = new BluetoothGattCallback() {
@@ -318,6 +413,8 @@ public class BleLink {
         public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int st) {
             // Short gap between pieces, as the official app leaves.
             main.postDelayed(() -> {
+                if (g != gatt) return;
+                main.removeCallbacks(writeStuck);
                 writing = false;
                 pump();
             }, 5);
@@ -360,7 +457,7 @@ public class BleLink {
 
     /** Ready, and nothing still being sent. */
     public boolean isIdle() {
-        return isReady() && !writing && queue.isEmpty();
+        return isReady() && !writing && queue.isEmpty() && pending == null;
     }
 
     /** If let go for other phones, connect again. */
@@ -391,9 +488,16 @@ public class BleLink {
         else if (isReady()) transmit("l##");
     }
 
+    // A message that arrived while another was part-way out. The one going out is finished
+    // first: a box that got half a message and then a new one would show neither properly.
+    private String pending;
+
     private void transmit(String message) {
         main.removeCallbacks(releaseNow);
-        queue.clear();
+        if (writing || !queue.isEmpty()) {
+            pending = message;      // the newest replaces any other still waiting
+            return;
+        }
         byte[] all = message.getBytes(StandardCharsets.US_ASCII);
         for (int i = 0; i < all.length; i += chunk) {
             int n = Math.min(chunk, all.length - i);
@@ -404,7 +508,15 @@ public class BleLink {
         pump();
     }
 
+    private final Runnable pumpAgain = this::pump;
+
     private void pump() {
+        if (!writing && queue.isEmpty() && pending != null) {
+            String next = pending;
+            pending = null;
+            transmit(next);
+            return;
+        }
         if (!writing && queue.isEmpty() && release) {
             main.removeCallbacks(releaseNow);
             main.postDelayed(releaseNow, RELEASE_MS);
@@ -414,9 +526,18 @@ public class BleLink {
         if (gatt.writeCharacteristic(rx)) {
             queue.poll();
             writing = true;
+            writeFails = 0;
+            main.removeCallbacks(writeStuck);
+            main.postDelayed(writeStuck, 3000);
+        } else if (++writeFails > 100) {
+            // Three seconds of refusals: the link is dead. Start it afresh.
+            android.util.Log.w("BoardLights", deviceName + ": writes refused, reconnecting");
+            closeGatt();
+            if (wantConnected) openGatt();
         } else {
             // The stack is busy; try again shortly.
-            main.postDelayed(this::pump, 30);
+            main.removeCallbacks(pumpAgain);
+            main.postDelayed(pumpAgain, 30);
         }
     }
 

@@ -1,0 +1,470 @@
+package local.boardlights;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * Sets problems with the on-device model (SetterModel): asks it for one hold at a time and only
+ * lets it pick holds that are on the wall, so every result is a real, climbable-looking problem:
+ * one or two start holds low down, hand holds going up, and a finish on the top row.
+ *
+ * Reach: holds are 20 cm apart. The "biggest move" of a problem is, going up the wall, the
+ * furthest any hold is from the nearest hold below it. REACH_CM holds what that is in the
+ * benchmarks of each grade; the reach setting (1 short ... 6 usual ... 11 long) picks a target
+ * from it, no next hold is ever further than a little over the target, and of several tries
+ * the one nearest the target is kept.
+ *
+ * On the mixed wall a problem can use both hold sets of one board (the second set sits half a
+ * hole off), or start on one board and finish on the other.
+ *
+ * Plain Java (no Android), so it can be tested on a computer.
+ */
+public final class ProblemSetter {
+    /** Board order the model was trained with. */
+    public static final String[] BOARDS = {"2010", "2016", "2017", "2019", "2024", "mini2020", "mini2025"};
+    private static final int SEP_S = 1, SEP_M = 2, SEP_E = 3, EOS = 4;
+    private static final int BOARD0 = 5, GRADE0 = 12, ANGLE0 = 31, QUAL0 = 34, LEN0 = 39;
+    private static final int COLS = 11, ROWS = 18;
+    /** Most holds in one problem (the model saw up to 23). */
+    private static final int MAX_HOLDS = 16;
+    /** Holds are this far apart, in cm. */
+    public static final float HOLE_CM = 20f;
+
+    // Biggest move in the benchmark problems of each grade (5+ ... 8A+ and harder), in cm:
+    // short (5 in 100 are shorter), usual (the middle one), long (5 in 100 are longer).
+    // Measured from the benchmarks of the 2016, 2017, 2019 and 2024 boards.
+    private static final int[][] REACH_CM = {
+        {72, 89, 108}, {72, 100, 120}, {72, 100, 128}, {76, 100, 140}, {76, 100, 144}, {80, 100, 142},
+        {82, 100, 144}, {84, 102, 145}, {84, 108, 156}, {85, 108, 156}, {87, 108, 158}, {88, 113, 166},
+        {96, 117, 166}, {100, 117, 168}, {103, 131, 177}, {103, 131, 177}, {103, 131, 177}, {103, 131, 177},
+        {103, 131, 177}
+    };
+
+    /** The biggest move to aim for, in cm, at a grade (0 = 5+) and reach setting (1-11, 6 = usual). */
+    public static float targetCm(int grade, int reach) {
+        int[] t = REACH_CM[Math.max(0, Math.min(REACH_CM.length - 1, grade))];
+        int r = Math.max(1, Math.min(11, reach));
+        // Shorter than any benchmark at 1, longer than nearly all of them at 11.
+        float low = t[0] - 10, high = t[2] + 10;
+        return r <= 6 ? low + (t[1] - low) * (r - 1) / 5f : t[1] + (high - t[1]) * (r - 6) / 5f;
+    }
+
+    /**
+     * No move is allowed to be longer than this, in cm: a little over the target, and never
+     * more than a climber can span (about 150 cm between hands for someone of average height
+     * at the usual setting; 8 cm less or more per step of the reach setting).
+     */
+    public static float capCm(int grade, int reach) {
+        int r = Math.max(1, Math.min(11, reach));
+        return Math.min(targetCm(grade, reach) + 13, 150 + (r - 6) * 8);
+    }
+
+    /** What came out: holds as grid positions (column * 18 + row - 1), and how sure the model was. */
+    public static final class Result {
+        public final List<Integer> start = new ArrayList<>(), moves = new ArrayList<>(), end = new ArrayList<>();
+        /** Average log-probability per choice: nearer 0 = more like the problems people set. */
+        public double score;
+        /** The biggest move, in holes. */
+        public float crux;
+
+        public static String name(int pos) {
+            return String.valueOf((char) ('A' + pos / ROWS)) + (pos % ROWS + 1);
+        }
+
+        long signature() {
+            long h = 17;
+            for (int p : start) h = h * 1000003 + p + 1;
+            h = h * 31 + 7;
+            for (int p : moves) h = h * 1000003 + p + 1;
+            h = h * 31 + 7;
+            for (int p : end) h = h * 1000003 + p + 1;
+            return h;
+        }
+    }
+
+    private final SetterModel model;
+    private final float[] logits = new float[COLS * ROWS + 1];
+    private final int[] cand = new int[COLS * ROWS + 1];
+    private final float[] nudge = new float[COLS * ROWS + 1];
+
+    public ProblemSetter(SetterModel model) {
+        this.model = model;
+    }
+
+    public static int boardIndex(String setup) {
+        for (int i = 0; i < BOARDS.length; i++) if (BOARDS[i].equals(setup)) return i;
+        return -1;
+    }
+
+    /**
+     * Several tries on one board.
+     *
+     * @param board   index into BOARDS
+     * @param rows    rows on the board (18, or 12 on a Mini)
+     * @param onWall  for each position (column * 18 + row - 1): is there a hold on the wall
+     * @param grade   0 (5+) to 18 (8C+)
+     * @param angle   40 or 25
+     * @param length  0 few holds, 1 medium, 2 many, 3 any
+     * @param temperature 0.7 safe ... 1.3 wild
+     * @param reach   1 (short moves) ... 6 (usual for the grade) ... 11 (long moves)
+     * @param tries   how many to make
+     */
+    public List<Result> several(int board, int rows, boolean[] onWall, int grade, int angle, int length,
+                                float temperature, int reach, int tries, Random rnd) {
+        List<Result> out = new ArrayList<>();
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        float cap = capCm(grade, reach) / HOLE_CM;
+        for (int i = 0; i < tries; i++) {
+            if (Thread.currentThread().isInterrupted()) break;
+            Result r = one(board, rows, onWall, grade, angle, length, temperature, cap, reach, rnd);
+            if (r != null && seen.add(r.signature())) out.add(r);
+        }
+        return out;
+    }
+
+    /** How good a try is: what the model thinks of it, less 0.02 for each cm its biggest move is off the target. */
+    public static double rank(double score, double cruxCm, int grade, int reach) {
+        return score - 0.02 * Math.abs(cruxCm - targetCm(grade, reach));
+    }
+
+    /** One problem, or null if the model painted itself into a corner (rare). */
+    public Result one(int board, int rows, boolean[] onWall, int grade, int angle, int length,
+                      float temperature, float cap, int reach, Random rnd) {
+        // Long-reach settings nudge the model toward far holds, short ones toward near holds.
+        final float pull = 0.12f * (Math.max(1, Math.min(11, reach)) - 6);
+        if (board < 0 || board >= BOARDS.length) return null;
+        final int base = model.pos0 + board * COLS * ROWS;
+        boolean topRowHasHold = false;
+        for (int c = 0; c < COLS; c++) topRowHasHold |= onWall[c * ROWS + rows - 1];
+        model.reset();
+        model.step(BOARD0 + board);
+        model.step(GRADE0 + Math.max(0, Math.min(18, grade)));
+        model.step(ANGLE0 + (angle == 40 ? 0 : angle == 25 ? 1 : 2));
+        // Ask for the kind of problem lots of people repeat; now and then, a benchmark.
+        model.step(QUAL0 + (rnd.nextInt(4) == 0 ? 4 : 3));
+        model.step(LEN0 + Math.max(0, Math.min(3, length)));
+        model.step(SEP_S);
+
+        Result out = new Result();
+        boolean[] used = new boolean[COLS * ROWS];
+        int segment = 0;          // 0 start holds, 1 hand holds, 2 finish holds
+        int last = -1;            // order of the last hold in this segment: row * 11 + column
+        int highestRow = 0;
+        double logp = 0;
+        int choices = 0;
+        for (int guard = 0; guard < model.maxLen - 7; guard++) {
+            int n = 0;
+            int total = out.start.size() + out.moves.size() + out.end.size();
+            List<Integer> here = segment == 0 ? out.start : segment == 1 ? out.moves : out.end;
+            boolean mayAdd = segment == 1 ? total < MAX_HOLDS - 1 : here.size() < 2;
+            if (mayAdd) {
+                for (int c = 0; c < COLS; c++) {
+                    for (int r = 1; r <= rows; r++) {
+                        int pos = c * ROWS + r - 1;
+                        if (!onWall[pos] || used[pos]) continue;
+                        if ((r - 1) * COLS + c <= last) continue;                 // holds come bottom to top
+                        if (segment == 0 && r > 6) continue;                      // start low
+                        if (segment == 2 && topRowHasHold && r != rows) continue; // finish on the top row
+                        if (segment == 2 && r < highestRow) continue;
+                        if (segment == 1 && r == rows && topRowHasHold) continue; // the top row is for finishing
+                        // Within reach of a hold already in the problem (two start holds, or
+                        // two finish holds, are for two hands, so they count too).
+                        float far = 0;
+                        if (total > 0) {
+                            far = nearest(out, c, r);
+                            if (far > cap || cruxWith(out, c, r) > cap) continue;
+                        }
+                        cand[n] = base + pos;
+                        nudge[n] = pull * far;
+                        logits[n++] = model.score(base + pos);
+                    }
+                }
+            }
+            // Moving on: after at least one start hold; any time from the hand holds; after a finish hold.
+            int next = segment == 0 ? SEP_M : segment == 1 ? SEP_E : EOS;
+            boolean mayMoveOn = segment == 1 || !here.isEmpty();
+            if (mayMoveOn) {
+                cand[n] = next;
+                nudge[n] = 0;
+                logits[n++] = model.score(next);
+            }
+            if (n == 0) return null;
+            int pick = sample(n, temperature, rnd);
+            logp += logProb(n, pick);
+            choices++;
+            int token = cand[pick];
+            model.step(token);
+            if (token == EOS) break;
+            if (token == next) {
+                segment++;
+                last = -1;
+                continue;
+            }
+            int pos = token - base;
+            used[pos] = true;
+            here.add(pos);
+            int row = pos % ROWS + 1;
+            last = (row - 1) * COLS + pos / ROWS;
+            highestRow = Math.max(highestRow, row);
+        }
+        if (out.start.isEmpty() || out.end.isEmpty()) return null;
+        out.score = logp / Math.max(1, choices);
+        List<float[]> pts = new ArrayList<>();
+        for (List<Integer> l : java.util.Arrays.asList(out.start, out.moves, out.end)) {
+            for (int p : l) pts.add(new float[]{p / ROWS, p % ROWS + 1});
+        }
+        out.crux = crux(pts);
+        return out;
+    }
+
+    /** The biggest move the problem would have with one more hold at this position, in holes. */
+    private static float cruxWith(Result r, int c, int row) {
+        List<float[]> pts = new ArrayList<>();
+        for (List<Integer> l : java.util.Arrays.asList(r.start, r.moves, r.end)) {
+            for (int p : l) pts.add(new float[]{p / ROWS, p % ROWS + 1});
+        }
+        pts.add(new float[]{c, row});
+        return crux(pts);
+    }
+
+    /** Distance, in holes, from a position to the nearest hold already in the problem. */
+    private static float nearest(Result r, int c, int row) {
+        float best = Float.MAX_VALUE;
+        for (List<Integer> l : java.util.Arrays.asList(r.start, r.moves, r.end)) {
+            for (int i = 0, n = l.size(); i < n; i++) {
+                int p = l.get(i);
+                float dc = c - p / ROWS, dr = row - (p % ROWS + 1);
+                best = Math.min(best, dc * dc + dr * dr);
+            }
+        }
+        return (float) Math.sqrt(best);
+    }
+
+    /**
+     * The biggest move of a problem, in holes: going up the wall, the furthest any hold is
+     * from the nearest hold below it. Each point is {x, y} in holes.
+     */
+    public static float crux(List<float[]> pts) {
+        List<float[]> p = new ArrayList<>(pts);
+        java.util.Collections.sort(p, (a, b) -> a[1] != b[1] ? Float.compare(a[1], b[1]) : Float.compare(a[0], b[0]));
+        float worst = 0;
+        for (int i = 1; i < p.size(); i++) {
+            float best = Float.MAX_VALUE;
+            for (int j = 0; j < i; j++) {
+                float dx = p.get(i)[0] - p.get(j)[0], dy = p.get(i)[1] - p.get(j)[1];
+                best = Math.min(best, dx * dx + dy * dy);
+            }
+            worst = Math.max(worst, best);
+        }
+        return (float) Math.sqrt(worst);
+    }
+
+    private int sample(int n, float temperature, Random rnd) {
+        float max = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < n; i++) max = Math.max(max, logits[i] + nudge[i]);
+        double sum = 0;
+        double[] p = new double[n];
+        for (int i = 0; i < n; i++) {
+            p[i] = Math.exp((logits[i] + nudge[i] - max) / temperature);
+            sum += p[i];
+        }
+        double x = rnd.nextDouble() * sum;
+        for (int i = 0; i < n; i++) {
+            x -= p[i];
+            if (x <= 0) return i;
+        }
+        return n - 1;
+    }
+
+    private double logProb(int n, int pick) {
+        float max = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < n; i++) max = Math.max(max, logits[i]);
+        double sum = 0;
+        for (int i = 0; i < n; i++) sum += Math.exp(logits[i] - max);
+        return logits[pick] - max - Math.log(sum);
+    }
+
+    // ------------------------------------------------------------- the mixed wall
+    //
+    // Positions in holes across the whole wall. Board A's column A is x = 0; board B starts
+    // BOARD_B_X further right (its column A is 44 cm from A's column K: two boards side by
+    // side, each with 22 cm of panel outside its outer columns). The second hold set on each
+    // board sits half a hole down, and half a hole left (2016) or right (2019).
+
+    public static final float BOARD_B_X = 12.2f;
+
+    public static boolean sideB(String set) {
+        return "2017".equals(set) || "2019".equals(set);
+    }
+
+    public static float wallX(String set, int col) {
+        return (sideB(set) ? BOARD_B_X : 0) + col + ("2016".equals(set) ? -0.5f : "2019".equals(set) ? 0.5f : 0f);
+    }
+
+    public static float wallY(String set, int row) {
+        return row - ("2016".equals(set) || "2019".equals(set) ? 0.5f : 0f);
+    }
+
+    /** The other hold set on the same board. */
+    public static String partner(String set) {
+        switch (set) {
+            case "2024": return "2016";
+            case "2016": return "2024";
+            case "2017": return "2019";
+            default: return "2017";
+        }
+    }
+
+    /** A hold on the wall: its set and position (column * 18 + row - 1). */
+    public static final class WallHold {
+        public final String set;
+        public final int pos;
+
+        WallHold(String set, int pos) {
+            this.set = set;
+            this.pos = pos;
+        }
+
+        public String token() {
+            return set + ":" + Result.name(pos);
+        }
+
+        float[] point() {
+            return new float[]{wallX(set, pos / ROWS), wallY(set, pos % ROWS + 1)};
+        }
+    }
+
+    /** A problem on the mixed wall. */
+    public static final class WallProblem {
+        public final List<WallHold> start = new ArrayList<>(), moves = new ArrayList<>(), end = new ArrayList<>();
+        public double score;
+        public float crux;       // biggest move, in holes
+
+        List<WallHold> all() {
+            List<WallHold> a = new ArrayList<>(start);
+            a.addAll(moves);
+            a.addAll(end);
+            return a;
+        }
+
+        void measure() {
+            List<float[]> pts = new ArrayList<>();
+            for (WallHold h : all()) pts.add(h.point());
+            crux = ProblemSetter.crux(pts);
+        }
+
+        /** True if two holds would light the same LED (same board, same position, different sets). */
+        boolean ledClash() {
+            java.util.Set<Integer> seen = new java.util.HashSet<>();
+            for (WallHold h : all()) if (!seen.add((sideB(h.set) ? 1000 : 0) + h.pos)) return true;
+            return false;
+        }
+    }
+
+    public static WallProblem onWall(Result r, String set) {
+        WallProblem w = new WallProblem();
+        for (int p : r.start) w.start.add(new WallHold(set, p));
+        for (int p : r.moves) w.moves.add(new WallHold(set, p));
+        for (int p : r.end) w.end.add(new WallHold(set, p));
+        w.score = r.score;
+        w.measure();
+        return w;
+    }
+
+    /**
+     * Mix in the board's other hold set: some holds are swapped for one of the (up to four)
+     * holds of the other set right next to them, as long as no move gets longer than the cap
+     * and no two holds end up on one LED.
+     */
+    public static WallProblem mixSets(Result r, String set, boolean[] partnerOnWall, float cap, Random rnd) {
+        WallProblem w = onWall(r, set);
+        String other = partner(set);
+        // The other set's hold with the same number is half a hole away diagonally; which
+        // diagonal depends on which of the two sets this is.
+        boolean mainSet = "2024".equals(set) || "2017".equals(set);
+        int dc = "2024".equals(set) || "2019".equals(set) ? 1 : -1;   // the column the far neighbours are in
+        int dr = mainSet ? 1 : -1;                                    // and the row
+        for (List<WallHold> seg : java.util.Arrays.asList(w.start, w.moves)) {
+            for (int i = 0; i < seg.size(); i++) {
+                if (rnd.nextInt(100) >= 40) continue;
+                WallHold old = seg.get(i);
+                int c = old.pos / ROWS, row = old.pos % ROWS + 1;
+                int[][] near = {{c, row}, {c + dc, row}, {c, row + dr}, {c + dc, row + dr}};
+                int from = rnd.nextInt(4);
+                for (int k = 0; k < 4; k++) {
+                    int[] n = near[(from + k) % 4];
+                    if (n[0] < 0 || n[0] >= COLS || n[1] < 1 || n[1] > ROWS) continue;
+                    if (seg == w.start && n[1] > 6) continue;
+                    int pos = n[0] * ROWS + n[1] - 1;
+                    if (!partnerOnWall[pos]) continue;
+                    seg.set(i, new WallHold(other, pos));
+                    w.measure();
+                    if (w.crux <= cap && !w.ledClash()) break;
+                    seg.set(i, old);
+                }
+            }
+        }
+        w.measure();
+        return w;
+    }
+
+    /**
+     * Start on one board and finish on the other: the bottom of one problem and the top of
+     * another, wherever the hold where they meet is within reach. Null if no pair fits.
+     */
+    public static WallProblem acrossBoards(List<Result> a, String setA, List<Result> b, String setB,
+                                           int grade, int reach) {
+        float cap = capCm(grade, reach) / HOLE_CM;
+        WallProblem best = null;
+        double bestRank = -1e9;
+        for (int dir = 0; dir < 2; dir++) {
+            List<Result> low = dir == 0 ? a : b, high = dir == 0 ? b : a;
+            String lowSet = dir == 0 ? setA : setB, highSet = dir == 0 ? setB : setA;
+            for (Result lo : low) {
+                for (Result hi : high) {
+                    for (int split = 5; split <= 13; split++) {
+                        WallProblem w = new WallProblem();
+                        for (int p : lo.start) w.start.add(new WallHold(lowSet, p));
+                        for (int p : lo.moves) if (p % ROWS + 1 <= split) w.moves.add(new WallHold(lowSet, p));
+                        int fromHigh = 0;
+                        for (int p : hi.moves) {
+                            if (p % ROWS + 1 > split) {
+                                w.moves.add(new WallHold(highSet, p));
+                                fromHigh++;
+                            }
+                        }
+                        for (int p : hi.end) w.end.add(new WallHold(highSet, p));
+                        int n = w.start.size() + w.moves.size() + w.end.size();
+                        // At least a move on each board, and not a ladder of twenty holds.
+                        if (fromHigh < 1 || w.moves.size() - fromHigh < 1 || n > MAX_HOLDS || n < 5) continue;
+                        w.measure();
+                        if (w.crux > cap) continue;
+                        w.score = (lo.score + hi.score) / 2;
+                        double rank = rank(w.score, w.crux * HOLE_CM, grade, reach);
+                        if (rank > bestRank) {
+                            bestRank = rank;
+                            best = w;
+                        }
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    // ------------------------------------------------------------------ names
+
+    private static final String[] FIRST = {
+        "Robot", "Silicon", "Electric", "Midnight", "Lucky", "Crimpy", "Burly", "Sneaky", "Spicy", "Wobbly",
+        "Golden", "Tiny", "Angry", "Lazy", "Turbo", "Frozen", "Cosmic", "Dusty", "Salty", "Feral", "Mellow", "Rowdy"
+    };
+    private static final String[] SECOND = {
+        "Gecko", "Pinch", "Dyno", "Moon", "Sloper", "Heel Hook", "Monkey", "Crimp", "Jug Haul", "Lunge", "Yeti",
+        "Send", "Deadpoint", "Flapper", "Pocket", "Campus", "Mantel", "Barn Door", "Toe Hook", "Whipper", "Beta", "Tendon"
+    };
+
+    public static String name(Random rnd) {
+        return FIRST[rnd.nextInt(FIRST.length)] + " " + SECOND[rnd.nextInt(SECOND.length)];
+    }
+}

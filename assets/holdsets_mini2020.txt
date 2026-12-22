@@ -1,0 +1,120 @@
+A2	24	Original School Holds
+B2	25	Wooden Holds
+C2	24	Original School Holds
+D2	24	Original School Holds
+E2	24	Original School Holds
+F2	24	Original School Holds
+H2	24	Original School Holds
+I2	24	Original School Holds
+J2	24	Original School Holds
+K2	24	Original School Holds
+A3	24	Original School Holds
+B3	24	Original School Holds
+C3	27	Wooden Holds C
+D3	27	Wooden Holds C
+E3	26	Wooden Holds B
+F3	25	Wooden Holds
+G3	24	Original School Holds
+H3	27	Wooden Holds C
+I3	24	Original School Holds
+J3	24	Original School Holds
+K3	25	Wooden Holds
+A4	25	Wooden Holds
+B4	26	Wooden Holds B
+C4	27	Wooden Holds C
+D4	24	Original School Holds
+E4	27	Wooden Holds C
+F4	27	Wooden Holds C
+G4	24	Original School Holds
+H4	27	Wooden Holds C
+I4	27	Wooden Holds C
+J4	24	Original School Holds
+K4	26	Wooden Holds B
+A5	25	Wooden Holds
+B5	24	Original School Holds
+C5	25	Wooden Holds
+D5	26	Wooden Holds B
+E5	25	Wooden Holds
+F5	25	Wooden Holds
+G5	26	Wooden Holds B
+H5	25	Wooden Holds
+I5	24	Original School Holds
+J5	27	Wooden Holds C
+K5	27	Wooden Holds C
+A6	27	Wooden Holds C
+B6	25	Wooden Holds
+C6	24	Original School Holds
+D6	27	Wooden Holds C
+E6	24	Original School Holds
+F6	27	Wooden Holds C
+G6	25	Wooden Holds
+H6	24	Original School Holds
+I6	25	Wooden Holds
+J6	26	Wooden Holds B
+K6	27	Wooden Holds C
+A7	24	Original School Holds
+B7	26	Wooden Holds B
+C7	26	Wooden Holds B
+D7	25	Wooden Holds
+E7	27	Wooden Holds C
+F7	25	Wooden Holds
+G7	27	Wooden Holds C
+H7	26	Wooden Holds B
+I7	25	Wooden Holds
+J7	24	Original School Holds
+K7	27	Wooden Holds C
+A8	26	Wooden Holds B
+B8	25	Wooden Holds
+C8	24	Original School Holds
+D8	24	Original School Holds
+E8	25	Wooden Holds
+F8	26	Wooden Holds B
+G8	24	Original School Holds
+H8	25	Wooden Holds
+I8	24	Original School Holds
+J8	25	Wooden Holds
+K8	25	Wooden Holds
+A9	27	Wooden Holds C
+B9	24	Original School Holds
+C9	25	Wooden Holds
+D9	26	Wooden Holds B
+E9	24	Original School Holds
+F9	27	Wooden Holds C
+G9	25	Wooden Holds
+H9	27	Wooden Holds C
+I9	25	Wooden Holds
+J9	27	Wooden Holds C
+K9	24	Original School Holds
+A10	24	Original School Holds
+B10	25	Wooden Holds
+C10	24	Original School Holds
+D10	25	Wooden Holds
+E10	26	Wooden Holds B
+F10	25	Wooden Holds
+G10	24	Original School Holds
+H10	27	Wooden Holds C
+I10	24	Original School Holds
+J10	25	Wooden Holds
+K10	27	Wooden Holds C
+A11	26	Wooden Holds B
+B11	26	Wooden Holds B
+C11	26	Wooden Holds B
+D11	26	Wooden Holds B
+E11	27	Wooden Holds C
+F11	24	Original School Holds
+G11	26	Wooden Holds B
+H11	26	Wooden Holds B
+I11	25	Wooden Holds
+J11	26	Wooden Holds B
+K11	25	Wooden Holds
+A12	24	Original School Holds
+B12	25	Wooden Holds
+C12	26	Wooden Holds B
+D12	26	Wooden Holds B
+E12	25	Wooden Holds
+F12	26	Wooden Holds B
+G12	24	Original School Holds
+H12	26	Wooden Holds B
+I12	25	Wooden Holds
+J12	24	Original School Holds
+K12	24	Original School Holds

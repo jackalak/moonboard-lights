@@ -1,15 +1,43 @@
 package local.boardlights;
 
-/** The 11 x 18 MoonBoard grid (columns A-K, rows 1-18 from the bottom). */
+/**
+ * The MoonBoard grid (columns A-K, rows 1-18 from the bottom; 1-12 on a Mini), the board types
+ * the app knows, and which hold sets are on the wall.
+ *
+ * Two places to climb: the home wall (two boards side by side, each with a second hold set half
+ * a hole off the LED grid, so the colours say which hold is meant) and any other MoonBoard
+ * ("gym": one board, one LED box, the normal green / blue / red).
+ */
 public final class Board {
     public static final int COLS = 11;
+    /** Rows on a full board; a Mini has 12 (see rows()). */
     public static final int ROWS = 18;
 
-    /** The four hold setups at home, and the asset file holding each one's problems. */
-    public static final String[] SETUPS = {"2016", "2017", "2019", "2024"};
+    /** Every board type, by the key used in file names, and its name. */
+    public static final String[] SETUPS = {"2016", "2017", "2019", "2024", "mini2020", "mini2025", "2010"};
     public static final String[] SETUP_NAMES = {
-        "MoonBoard 2016", "Masters 2017", "Masters 2019", "MoonBoard 2024"
+        "MoonBoard 2016", "MoonBoard Masters 2017", "MoonBoard Masters 2019", "MoonBoard 2024",
+        "Mini MoonBoard 2020", "Mini MoonBoard 2025", "MoonBoard 2010"
     };
+    /** The four hold setups on the home wall. */
+    public static final String[] HOME_SETUPS = {"2016", "2017", "2019", "2024"};
+
+    /** True when climbing on some other MoonBoard, not the home wall. */
+    public static volatile boolean gym;
+
+    public static boolean isSetup(String key) {
+        return java.util.Arrays.asList(SETUPS).contains(key);
+    }
+
+    public static String setupName(String key) {
+        for (int i = 0; i < SETUPS.length; i++) if (SETUPS[i].equals(key)) return SETUP_NAMES[i];
+        return MIXED.equals(key) ? "Mixed wall" : key;
+    }
+
+    /** Rows of holds on a board type: 12 on the Minis, 18 on the others and on the mixed wall. */
+    public static int rows(String setup) {
+        return setup != null && setup.startsWith("mini") ? 12 : ROWS;
+    }
 
     /** One shared String per hold, so 100,000 problems don't each keep their own copies. */
     private static final String[] NAMES = new String[COLS * (ROWS + 1)];
@@ -57,6 +85,11 @@ public final class Board {
     /** Single board only: green start, blue hand, red finish instead of the direction colours. */
     public static volatile boolean standardColors = false;
 
+    /** Green / blue / red: always on another board, and by choice on a single home board. */
+    public static boolean plainColors(boolean mixed) {
+        return gym || (standardColors && !mixed);
+    }
+
     /** The main grid set on each board (2024, 2017): its holds are above the LED. */
     public static boolean isAbove(String set) {
         return !isShifted(set);
@@ -70,39 +103,43 @@ public final class Board {
      * U/V/W light/full/dark blue, X/Y/Z light/full/dark green.
      */
     public static char marker(String set, int role, boolean mixed) {
-        if (standardColors && !mixed) return "SPE".charAt(role);
+        if (plainColors(mixed)) return "SPE".charAt(role);
         if (side(set) == 'A') return isAbove(set) ? 'P' : 'S';
         return (isAbove(set) ? "UVW" : "XYZ").charAt(role);
     }
 
     /** Colours for drawing a hold in the app (the shades show start / hand / finish). */
     public static int color(String set, int role, boolean mixed) {
-        if (standardColors && !mixed) return role == 0 ? 0xFF00C846 : role == 1 ? 0xFF2878FF : 0xFFEB2828;
+        if (plainColors(mixed)) return role == 0 ? 0xFF00C846 : role == 1 ? 0xFF2878FF : 0xFFEB2828;
         if (isAbove(set)) return role == 0 ? 0xFF8CC8FF : role == 1 ? 0xFF2878FF : 0xFF0A2A8C;
         return role == 0 ? 0xFFA0F0A0 : role == 1 ? 0xFF00C846 : 0xFF0A6420;
     }
 
-    /** 2016 has holds at only some grid points; the other sets fill the grid. */
-    private static final java.util.Set<String> HOLDS_2016 = new java.util.HashSet<>(
-            java.util.Arrays.asList("A5,A9,A10,A11,A12,A13,A14,A15,A16,A18,B3,B4,B6,B7,B8,B9,B10,B11,B12,B13,B15,B16,B18,C5,C6,C7,C8,C9,C10,C11,C12,C13,C14,C15,C16,C18,D3,D5,D6,D7,D8,D9,D10,D11,D12,D13,D14,D15,D16,D17,D18,E6,E7,E8,E9,E10,E11,E12,E13,E14,E15,E16,E18,F5,F6,F7,F8,F9,F10,F11,F12,F13,F14,F15,F16,G2,G4,G6,G7,G8,G9,G10,G11,G12,G13,G14,G15,G16,G17,G18,H5,H7,H8,H9,H10,H11,H12,H13,H14,H15,H16,H18,I4,I5,I6,I7,I8,I9,I10,I11,I12,I13,I14,I15,I16,I18,J2,J5,J6,J7,J8,J9,J10,J11,J12,J13,J14,J16,K5,K6,K7,K8,K9,K10,K11,K12,K13,K14,K16,K18".split(",")));
-
     // Hold sets: which set each grid position's hold belongs to, and which sets are on the wall.
+    // The home wall and other boards keep separate lists of what's on the wall.
     private static final java.util.Map<String, java.util.Map<String, String>> SET_OF_HOLD = new java.util.HashMap<>();
     private static final java.util.Map<String, java.util.List<String>> SET_NAMES_BY_SETUP = new java.util.HashMap<>();
+    private static final java.util.Map<String, java.util.Map<String, Integer>> SET_IDS = new java.util.HashMap<>();
     private static final java.util.Map<String, java.util.Set<String>> OFF = new java.util.concurrent.ConcurrentHashMap<>();
     private static android.content.SharedPreferences setPrefs;
 
-    /** Sets off by default: our 2024 has only the blue sets, our 2017 has no wooden holds. */
-    private static String defaultOff(String setup) {
+    /** Home sets off by default: our 2024 has only the blue sets, our 2017 has no wooden holds. */
+    private static String defaultOff(boolean gymPlace, String setup) {
+        if (gymPlace) return "";
         if ("2024".equals(setup)) return "Wooden Holds|Wooden Holds B|Wooden Holds C";
         if ("2017".equals(setup)) return "Wooden Holds";
         return "";
+    }
+
+    private static String offKey(boolean gymPlace, String setup) {
+        return (gymPlace ? "gymSetsOff_" : "setsOff_") + setup;
     }
 
     public static synchronized void loadHoldSets(android.content.Context ctx, android.content.SharedPreferences prefs) {
         setPrefs = prefs;
         for (String setup : SETUPS) {
             java.util.Map<String, String> m = new java.util.HashMap<>();
+            java.util.Map<String, Integer> ids = new java.util.LinkedHashMap<>();
             java.util.List<String> names = new java.util.ArrayList<>();
             try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
                     ctx.getAssets().open("holdsets_" + setup + ".txt"), "UTF-8"))) {
@@ -110,26 +147,31 @@ public final class Board {
                 while ((line = r.readLine()) != null) {
                     String[] f = line.split("\t");
                     if (f.length < 3) continue;
-                    m.put(f[0], f[2]);
-                    if (!names.contains(f[2])) names.add(f[2]);
+                    String hold = canonical(f[0]);
+                    if (hold == null) continue;
+                    m.put(hold, f[2]);
+                    if (!names.contains(f[2])) {
+                        names.add(f[2]);
+                        try {
+                            ids.put(f[2], Integer.parseInt(f[1]));
+                        } catch (NumberFormatException ignored) {
+                            // no picture for this set
+                        }
+                    }
                 }
             } catch (java.io.IOException e) {
                 continue;
             }
+            java.util.Collections.sort(names);
             SET_OF_HOLD.put(setup, m);
             SET_NAMES_BY_SETUP.put(setup, names);
-            String off = prefs.getString("setsOff_" + setup, defaultOff(setup));
-            OFF.put(setup, new java.util.HashSet<>(off.isEmpty()
-                    ? java.util.Collections.<String>emptyList() : java.util.Arrays.asList(off.split("\\|"))));
+            SET_IDS.put(setup, ids);
+            for (boolean g : new boolean[]{false, true}) {
+                String off = prefs.getString(offKey(g, setup), defaultOff(g, setup));
+                OFF.put(offKey(g, setup), new java.util.HashSet<>(off.isEmpty()
+                        ? java.util.Collections.<String>emptyList() : java.util.Arrays.asList(off.split("\\|"))));
+            }
         }
-    }
-
-    /** Whether a set that's off by default (holds we don't have yet) has been turned on. */
-    public static boolean usesExtraSets(String setup) {
-        String d = defaultOff(setup);
-        if (d.isEmpty()) return false;
-        for (String name : d.split("\\|")) if (isSetOn(setup, name)) return true;
-        return false;
     }
 
     public static java.util.List<String> holdSetNames(String setup) {
@@ -138,31 +180,52 @@ public final class Board {
     }
 
     public static boolean isSetOn(String setup, String setName) {
-        java.util.Set<String> off = OFF.get(setup);
+        java.util.Set<String> off = OFF.get(offKey(gym, setup));
         return off == null || !off.contains(setName);
     }
 
     public static void setSetsOff(String setup, java.util.Set<String> off) {
-        OFF.put(setup, new java.util.HashSet<>(off));
+        OFF.put(offKey(gym, setup), new java.util.HashSet<>(off));
         StringBuilder b = new StringBuilder();
         for (String s : off) b.append(b.length() == 0 ? "" : "|").append(s);
-        if (setPrefs != null) setPrefs.edit().putString("setsOff_" + setup, b.toString()).apply();
+        if (setPrefs != null) setPrefs.edit().putString(offKey(gym, setup), b.toString()).apply();
+    }
+
+    /** Picture numbers of the hold sets on the wall, e.g. "2,3" (the pictures are holds_<setup>_<n>.webp). */
+    public static String onSetIds(String setup) {
+        java.util.Map<String, Integer> ids = SET_IDS.get(setup);
+        if (ids == null) return "";
+        java.util.List<Integer> on = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<String, Integer> e : ids.entrySet()) if (isSetOn(setup, e.getKey())) on.add(e.getValue());
+        java.util.Collections.sort(on);
+        StringBuilder b = new StringBuilder();
+        for (int i : on) b.append(b.length() == 0 ? "" : ",").append(i);
+        return b.toString();
+    }
+
+    /** Whether the board type has a hold at this position at all (any hold set). */
+    public static boolean hasPosition(String set, String hold) {
+        java.util.Map<String, String> m = SET_OF_HOLD.get(set);
+        return m == null || m.containsKey(hold);
     }
 
     /** Whether the wall has a hold here: the position has one, and its hold set is on the wall. */
     public static boolean hasHold(String set, String hold) {
         java.util.Map<String, String> m = SET_OF_HOLD.get(set);
-        if (m == null) return !"2016".equals(set) || HOLDS_2016.contains(hold);
+        if (m == null) return true;
         String name = m.get(hold);
         return name != null && isSetOn(set, name);
     }
 
     /** Whether every hold of a problem is on the wall. */
     public static boolean canClimb(Problem p, String defaultSet) {
-        for (java.util.List<String> l : java.util.Arrays.asList(p.start, p.moves, p.end)) {
-            for (String t : l) {
-                if (!hasHold(setOf(t, defaultSet), holdOf(t))) return false;
-            }
+        return allOn(p.start, defaultSet) && allOn(p.moves, defaultSet) && allOn(p.end, defaultSet);
+    }
+
+    private static boolean allOn(java.util.List<String> l, String defaultSet) {
+        for (int i = 0, n = l.size(); i < n; i++) {
+            String t = l.get(i);
+            if (!hasHold(setOf(t, defaultSet), holdOf(t))) return false;
         }
         return true;
     }
@@ -228,13 +291,15 @@ public final class Board {
     }
 
     /**
-     * LED number for a hold, matching the Pi's decoder: the strip runs up
+     * LED number for a hold on a board with this many rows: the strip runs up
      * column A, down column B, up column C, and so on.
      */
-    public static int ledIndex(String h) {
-        int c = col(h);
-        int r = row(h);
-        if (c % 2 == 0) return c * ROWS + (r - 1);
-        return c * ROWS + (ROWS - r);
+    public static int ledIndex(String h, int rows) {
+        return ledIndex(col(h), row(h), rows);
+    }
+
+    public static int ledIndex(int c, int r, int rows) {
+        if (c % 2 == 0) return c * rows + (r - 1);
+        return c * rows + (rows - r);
     }
 }

@@ -13,10 +13,15 @@ public class Problem {
     public int angle;          // 25 or 40, or 0 when unknown
     public String date;
     public float stars;        // average rating 1-5, 0 when unrated
-    public boolean mine;       // created on this tablet
-    public final List<String> start = new ArrayList<>();
-    public final List<String> moves = new ArrayList<>();
-    public final List<String> end = new ArrayList<>();
+    public boolean mine;       // made in this app (by anyone who shares our backup)
+    // For our own problems, so two devices can tell which copy is newer:
+    public String id = "";     // never changes once given
+    public long modified;      // when it was last changed, ms since 1970
+    public boolean deleted;    // deleted here; kept so the deletion reaches the other devices
+    public final List<String> start = new ArrayList<>(2);
+    public final List<String> moves = new ArrayList<>(8);
+    public final List<String> end = new ArrayList<>(2);
+    private long key;
 
     /** Stars like "★★★★☆", rounded to the nearest whole star; empty when unrated. */
     public String starText() {
@@ -32,12 +37,62 @@ public class Problem {
         return Grades.rank(grade);
     }
 
+    public int holdCount() {
+        return start.size() + moves.size() + end.size();
+    }
+
+    /**
+     * A number that identifies this climb: the same holds in the same roles at the same angle
+     * give the same number on every device, whatever order they are listed in. Used for the
+     * log of sends and for favourites.
+     */
+    public long key() {
+        long k = key;
+        if (k == 0) {
+            k = 0x9E3779B97F4A7C15L * (angle + 1);
+            k += part(start, 1) + part(moves, 2) + part(end, 3);
+            if (k == 0) k = 1;
+            key = k;
+        }
+        return k;
+    }
+
+    void holdsChanged() {
+        key = 0;
+    }
+
+    private static long part(List<String> holds, int role) {
+        long sum = 0;
+        for (int i = 0, n = holds.size(); i < n; i++) {
+            long h = holds.get(i).hashCode() * 31L + role;
+            h *= 0xFF51AFD7ED558CCDL;
+            h ^= h >>> 33;
+            h *= 0xC4CEB9FE1A85EC53L;
+            h ^= h >>> 29;
+            sum += h;
+        }
+        return sum;
+    }
+
+    /** Same holds in the same roles (any order), whatever the name. */
+    public boolean sameHolds(Problem o) {
+        return o != null && start.size() == o.start.size() && moves.size() == o.moves.size()
+                && end.size() == o.end.size() && start.containsAll(o.start) && moves.containsAll(o.moves)
+                && end.containsAll(o.end);
+    }
+
     static void split(String s, List<String> out) {
         out.clear();
-        if (s == null) return;
-        for (String h : s.split(",")) {
-            h = Board.canonicalToken(h);
-            if (h != null) out.add(h);
+        if (s == null || s.isEmpty()) return;
+        int from = 0;
+        while (from <= s.length()) {
+            int to = s.indexOf(',', from);
+            if (to < 0) to = s.length();
+            if (to > from) {
+                String h = Board.canonicalToken(s.substring(from, to));
+                if (h != null && !out.contains(h)) out.add(h);
+            }
+            from = to + 1;
         }
     }
 
@@ -50,7 +105,15 @@ public class Problem {
         return b.toString();
     }
 
-    /** Parse one line of the tab-separated problem file. */
+    private static int toInt(String s) {
+        try {
+            return Integer.parseInt(s.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** Parse one line of the tab-separated problem file; null if it isn't a problem. */
     static Problem fromTsv(String line) {
         String[] f = line.split("\t", -1);
         if (f.length < 9) return null;
@@ -58,68 +121,80 @@ public class Problem {
         p.name = f[0];
         p.grade = f[1];
         p.setter = f[2];
-        try { p.repeats = Integer.parseInt(f[3]); } catch (NumberFormatException e) { p.repeats = 0; }
+        p.repeats = toInt(f[3]);
         p.benchmark = "1".equals(f[4]);
-        try { p.angle = Integer.parseInt(f[5]); } catch (NumberFormatException e) { p.angle = 0; }
+        p.angle = toInt(f[5]);
         split(f[6], p.start);
         split(f[7], p.moves);
         split(f[8], p.end);
         p.date = f.length > 9 ? f[9] : "";
-        try { p.stars = f.length > 10 && !f[10].isEmpty() ? Float.parseFloat(f[10]) : 0; } catch (NumberFormatException e) { p.stars = 0; }
-        if (p.start.isEmpty() && p.moves.isEmpty() && p.end.isEmpty()) return null;
+        if (f.length > 10 && !f[10].isEmpty()) {
+            try {
+                p.stars = Float.parseFloat(f[10]);
+            } catch (NumberFormatException e) {
+                p.stars = 0;
+            }
+        }
+        if (f.length > 11) p.id = f[11].trim();
+        if (f.length > 12) {
+            try {
+                p.modified = Long.parseLong(f[12].trim());
+            } catch (NumberFormatException e) {
+                p.modified = 0;
+            }
+        }
+        p.deleted = f.length > 13 && "1".equals(f[13]);
+        if (p.start.isEmpty() && p.moves.isEmpty() && p.end.isEmpty() && !p.deleted) return null;
         return p;
     }
 
     String toTsv() {
         return clean(name) + "\t" + clean(grade) + "\t" + clean(setter) + "\t" + repeats + "\t"
                 + (benchmark ? 1 : 0) + "\t" + angle + "\t" + join(start) + "\t" + join(moves)
-                + "\t" + join(end) + "\t" + (date == null ? "" : date) + "\t" + (stars > 0 ? String.valueOf(stars) : "");
+                + "\t" + join(end) + "\t" + clean(date) + "\t" + (stars > 0 ? String.valueOf(stars) : "")
+                + "\t" + clean(id) + "\t" + modified + "\t" + (deleted ? 1 : 0);
     }
 
-    private static String clean(String s) {
-        return s == null ? "" : s.replace('\t', ' ').replace('\n', ' ').trim();
+    static String clean(String s) {
+        return s == null ? "" : s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim();
     }
 
     /**
-     * The text the MoonBoard app sends to the LED box, which the Pi decodes:
-     * "l#S<led>,P<led>,E<led>#" with S = start, P = hand hold, E = finish.
+     * The text the MoonBoard app sends to the LED box: "l#S<led>,P<led>,E<led>#" with
+     * S = start, P = hand hold, E = finish.
      *
-     * Only the holds on the given controller side ('A' or 'B') are included.
-     * Holds are plain ("E5", in hold set defaultSet) or carry their set
-     * ("2016:E5") in a mixed-wall problem. With no holds on that side the
-     * message is "l##", which clears the board.
+     * Home wall: only the holds on the given controller side ('A' or 'B') are included, and
+     * the letters are the direction colours (see Board.marker). Holds are plain ("E5", in hold
+     * set defaultSet) or carry their set ("2016:E5") in a mixed-wall problem.
+     * Another board (Board.gym): every hold, plain S / P / E.
+     * With no holds the message is "l##", which clears the board.
      */
-    String ledMessage(char side, String defaultSet) {
-        StringBuilder b = new StringBuilder();
-        boolean flagged = false;
+    String ledMessage(char side, String defaultSet, String flags) {
         StringBuilder holds = new StringBuilder();
         List<List<String>> roles = new ArrayList<>();
         roles.add(start);
         roles.add(moves);
         roles.add(end);
         boolean mixed = Board.MIXED.equals(defaultSet);
+        int rows = Board.rows(defaultSet);
         // Mixed wall: an LED whose hold above and hold beside are both used lights red, once.
         java.util.Set<Integer> both = mixed ? sharedLeds(side, defaultSet) : java.util.Collections.<Integer>emptySet();
-        java.util.Set<Integer> sentRed = new java.util.HashSet<>();
+        java.util.Set<Integer> sent = new java.util.HashSet<>();
         for (int role = 0; role < 3; role++) {
             for (String h : roles.get(role)) {
                 String set = Board.setOf(h, defaultSet);
-                if (Board.side(set) != side) continue;
-                int led = Board.ledIndex(Board.holdOf(h));
-                if (both.contains(led)) {
-                    if (!sentRed.add(led)) continue;
-                    if (holds.length() > 0) holds.append(',');
-                    holds.append('E').append(led);
-                    continue;
-                }
+                if (!Board.gym && Board.side(set) != side) continue;
+                String hold = Board.holdOf(h);
+                if (Board.row(hold) > rows) continue;
+                int led = Board.ledIndex(hold, rows);
+                if (!sent.add(led)) continue;          // one LED, one colour
                 if (holds.length() > 0) holds.append(',');
-                holds.append(Board.marker(set, role, mixed)).append(led);
-                if (Board.isShifted(set)) flagged = true;
+                if (both.contains(led)) holds.append('E').append(led);
+                else holds.append(Board.marker(set, role, mixed)).append(led);
             }
         }
-        if (flagged && Board.SHIFT_FLAG != null) b.append(Board.SHIFT_FLAG);
-        b.append("l#").append(holds).append('#');
-        return b.toString();
+        if (holds.length() == 0) return "l##";
+        return (flags == null ? "" : flags) + "l#" + holds + '#';
     }
 
     /** LEDs on a side used by both the hold above and the hold beside (mixed wall). */
@@ -130,7 +205,7 @@ public class Problem {
             for (String h : l) {
                 String set = Board.setOf(h, defaultSet);
                 if (Board.side(set) != side) continue;
-                int led = Board.ledIndex(Board.holdOf(h));
+                int led = Board.ledIndex(Board.holdOf(h), Board.ROWS);
                 String other = setAt.put(led, set);
                 if (other != null && !other.equals(set)) both.add(led);
             }
@@ -142,7 +217,7 @@ public class Problem {
     boolean litRed(String token, String defaultSet) {
         if (!Board.MIXED.equals(defaultSet)) return false;
         char side = Board.side(Board.setOf(token, defaultSet));
-        return sharedLeds(side, defaultSet).contains(Board.ledIndex(Board.holdOf(token)));
+        return sharedLeds(side, defaultSet).contains(Board.ledIndex(Board.holdOf(token), Board.ROWS));
     }
 
     /** True if any hold is on that side. */

@@ -14,17 +14,38 @@ import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 
-/** Loads the built-in problems for a setup and keeps your own problems in a file per setup. */
+/**
+ * Files: the built-in problems for a board (in the app, or a newer list the app downloaded),
+ * our own problems, the log of sends and the favourites, each in one small file per board.
+ */
 public final class ProblemStore {
-    static final String HEADER = "name\tgrade\tsetter\trepeats\tbenchmark\tangle\tstart\tmoves\tend\tdate\tstars";
+    static final String HEADER = "name\tgrade\tsetter\trepeats\tbenchmark\tangle\tstart\tmoves\tend\tdate\tstars\tid\tmodified\tdeleted";
 
     private ProblemStore() {}
 
-    /** Built-in problems for a setup, from assets/problems_<setup>.tsv.gz. */
+    /** A newer problem list downloaded by the app, if there is one. */
+    static File updatedFile(Context ctx, String setup) {
+        return new File(ctx.getFilesDir(), "problems_" + setup + ".tsv.gz");
+    }
+
+    /** Built-in problems for a board: the downloaded list if any, else the one shipped in the app. */
     static List<Problem> loadBuiltIn(Context ctx, String setup) throws IOException {
+        File f = updatedFile(ctx, setup);
+        if (f.exists() && f.length() > 100) {
+            try (InputStream in = new GZIPInputStream(new FileInputStream(f), 65536)) {
+                List<Problem> l = read(in, false);
+                if (!l.isEmpty()) return l;
+            } catch (IOException | RuntimeException e) {
+                // A broken download: fall back to the list in the app.
+                android.util.Log.w("BoardLights", "bad updated list for " + setup, e);
+            }
+        }
         try (InputStream in = new GZIPInputStream(
                 ctx.getAssets().open("problems_" + setup + ".tsv.gz"), 65536)) {
             return read(in, false);
@@ -35,21 +56,70 @@ public final class ProblemStore {
         return new File(ctx.getFilesDir(), "mine_" + setup + ".tsv");
     }
 
-    static List<Problem> loadMine(Context ctx, String setup) throws IOException {
+    /** Our own problems, including deleted ones (see Problem.deleted). */
+    static synchronized List<Problem> loadMine(Context ctx, String setup) throws IOException {
         File f = mineFile(ctx, setup);
         if (!f.exists()) return new ArrayList<>();
         try (InputStream in = new FileInputStream(f)) {
-            return read(in, true);
+            List<Problem> l = read(in, true);
+            for (Problem p : l) {
+                // Problems from before version 4 have no id yet. Theirs is made from what they
+                // are, so it comes out the same every time and on every device: a random one
+                // would turn each problem into a new one at the next backup.
+                if (p.id.isEmpty()) {
+                    p.id = "old-" + Long.toHexString(p.key()) + "-" + Integer.toHexString(p.name.hashCode());
+                } else if (!goodId(p.id)) {
+                    p.id = UUID.randomUUID().toString();     // the backup refuses other ids
+                }
+                if (p.modified <= 0) p.modified = 1;
+            }
+            return l;
         }
     }
 
-    static void saveMine(Context ctx, String setup, List<Problem> mine) throws IOException {
+    /** The ids the backup server takes. */
+    static boolean goodId(String id) {
+        return id.matches("[A-Za-z0-9-]{1,64}");
+    }
+
+    // Every save and every load-change-save of these files happens holding this class's lock:
+    // the main thread, the copy-to-wall worker and the backup all write them.
+
+    static synchronized void saveMine(Context ctx, String setup, List<Problem> mine) throws IOException {
         File f = mineFile(ctx, setup);
-        File tmp = new File(f.getPath() + ".tmp");
-        try (OutputStream out = new FileOutputStream(tmp)) {
-            write(out, mine);
+        try (Atomic out = new Atomic(f)) {
+            write(out.stream, mine);
+            out.commit();
         }
-        if (!tmp.renameTo(f)) throw new IOException("Could not save " + f);
+    }
+
+    /** Writes to a temporary file and swaps it in only when everything is on disk. */
+    static final class Atomic implements java.io.Closeable {
+        final File target, tmp;
+        final FileOutputStream stream;
+        private boolean done;
+
+        Atomic(File target) throws IOException {
+            this.target = target;
+            tmp = new File(target.getPath() + ".tmp");
+            stream = new FileOutputStream(tmp);
+        }
+
+        void commit() throws IOException {
+            stream.flush();
+            stream.getFD().sync();
+            stream.close();
+            if (!tmp.renameTo(target)) throw new IOException("Could not save " + target.getName());
+            done = true;
+        }
+
+        @Override
+        public void close() throws IOException {
+            if (!done) {
+                stream.close();
+                tmp.delete();
+            }
+        }
     }
 
     /** Read problems in the tab-separated format; the header line and bad lines are skipped. */
@@ -57,8 +127,12 @@ public final class ProblemStore {
         List<Problem> out = new ArrayList<>();
         BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8), 65536);
         String line;
+        boolean first = true;
         while ((line = r.readLine()) != null) {
-            if (line.startsWith("name\t") || line.trim().isEmpty()) continue;
+            // Only the first line can be the header: problems can be called "name" or "#1".
+            boolean header = first && line.startsWith("name\tgrade\t");
+            first = false;
+            if (header || line.isEmpty()) continue;
             Problem p = Problem.fromTsv(line);
             if (p == null) continue;
             p.mine = mine;
@@ -76,5 +150,180 @@ public final class ProblemStore {
             w.write('\n');
         }
         w.flush();
+    }
+
+    // ------------------------------------------------------------------ sends
+
+    /** One logged send. A removed send is kept (removed = true) so the removal reaches the backup. */
+    public static final class Send {
+        public String date = "";   // yyyy-MM-dd
+        public int tries;          // 1 = flash, 0 = not noted
+        public String name = "";
+        public String grade = "";
+        public long modified;      // when it was logged or removed, ms since 1970
+        public boolean removed;
+    }
+
+    static File sendsFile(Context ctx, String setup) {
+        return new File(ctx.getFilesDir(), "sends_" + setup + ".tsv");
+    }
+
+    static synchronized Map<Long, Send> loadSends(Context ctx, String setup) throws IOException {
+        Map<Long, Send> out = new HashMap<>();
+        File f = sendsFile(ctx, setup);
+        if (!f.exists()) return out;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) parseSend(line, out);
+        }
+        return out;
+    }
+
+    /**
+     * One line: key (hex) TAB date TAB tries TAB name TAB grade TAB modified TAB removed.
+     * Kept if newer than what the map has for that problem. Returns false if it isn't a send.
+     */
+    static boolean parseSend(String line, Map<Long, Send> into) {
+        String[] f = line.split("\t", -1);
+        if (f.length < 2 || f[0].isEmpty() || f[0].charAt(0) == '#') return false;
+        long key;
+        try {
+            key = Long.parseUnsignedLong(f[0], 16);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        Send s = new Send();
+        s.date = f[1];
+        s.tries = f.length > 2 ? num(f[2]) > 99 ? 99 : (int) num(f[2]) : 0;
+        if (f.length > 3) s.name = f[3];
+        if (f.length > 4) s.grade = f[4];
+        s.modified = f.length > 5 ? num(f[5]) : 0;
+        s.removed = f.length > 6 && "1".equals(f[6]);
+        Send old = into.get(key);
+        if (old == null || s.modified > old.modified) into.put(key, s);
+        return true;
+    }
+
+    private static long num(String s) {
+        try {
+            return Long.parseLong(s.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    static String sendLine(long key, Send s) {
+        return Long.toHexString(key) + "\t" + Problem.clean(s.date) + "\t" + s.tries + "\t"
+                + Problem.clean(s.name) + "\t" + Problem.clean(s.grade) + "\t" + s.modified + "\t" + (s.removed ? 1 : 0);
+    }
+
+    static synchronized void saveSends(Context ctx, String setup, Map<Long, Send> sends) throws IOException {
+        try (Atomic out = new Atomic(sendsFile(ctx, setup))) {
+            Writer w = new OutputStreamWriter(out.stream, StandardCharsets.UTF_8);
+            for (Map.Entry<Long, Send> e : sends.entrySet()) {
+                w.write(sendLine(e.getKey(), e.getValue()));
+                w.write('\n');
+            }
+            w.flush();
+            out.commit();
+        }
+    }
+
+    // -------------------------------------------------------------- favourites
+    // key -> when it was last changed (ms since 1970); negative when it was taken off again.
+
+    static File favsFile(Context ctx, String setup) {
+        return new File(ctx.getFilesDir(), "favs_" + setup + ".tsv");
+    }
+
+    static synchronized Map<Long, Long> loadFavs(Context ctx, String setup) throws IOException {
+        Map<Long, Long> out = new HashMap<>();
+        File f = favsFile(ctx, setup);
+        if (!f.exists()) return out;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) parseFav(line, out);
+        }
+        return out;
+    }
+
+    /** One line: key (hex) TAB modified TAB 1 or 0. */
+    static boolean parseFav(String line, Map<Long, Long> into) {
+        String[] f = line.split("\t", -1);
+        if (f.length < 3 || f[0].isEmpty() || f[0].charAt(0) == '#') return false;
+        long key;
+        try {
+            key = Long.parseUnsignedLong(f[0], 16);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        long mod = Math.max(1, num(f[1]));
+        Long old = into.get(key);
+        if (old == null || mod > Math.abs(old)) into.put(key, "1".equals(f[2]) ? mod : -mod);
+        return true;
+    }
+
+    static String favLine(long key, long value) {
+        return Long.toHexString(key) + "\t" + Math.abs(value) + "\t" + (value > 0 ? 1 : 0);
+    }
+
+    static synchronized void saveFavs(Context ctx, String setup, Map<Long, Long> favs) throws IOException {
+        try (Atomic out = new Atomic(favsFile(ctx, setup))) {
+            Writer w = new OutputStreamWriter(out.stream, StandardCharsets.UTF_8);
+            for (Map.Entry<Long, Long> e : favs.entrySet()) {
+                w.write(favLine(e.getKey(), e.getValue()));
+                w.write('\n');
+            }
+            w.flush();
+            out.commit();
+        }
+    }
+
+    // ------------------------------------------------------------------ merging
+    // What the backup sends back is merged into what we have: for each id the copy changed
+    // last wins, and anything of ours the backup didn't send back stays.
+
+    /** Returns true if anything changed. */
+    static boolean mergeMine(List<Problem> mine, List<Problem> from) {
+        Map<String, Integer> at = new HashMap<>();
+        for (int i = 0; i < mine.size(); i++) at.put(mine.get(i).id, i);
+        boolean changed = false;
+        for (Problem p : from) {
+            if (p.id.isEmpty()) continue;
+            Integer i = at.get(p.id);
+            if (i == null) {
+                at.put(p.id, mine.size());
+                mine.add(p);
+                changed = true;
+            } else if (p.modified > mine.get(i).modified) {
+                mine.set(i, p);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    static boolean mergeSends(Map<Long, Send> sends, Map<Long, Send> from) {
+        boolean changed = false;
+        for (Map.Entry<Long, Send> e : from.entrySet()) {
+            Send old = sends.get(e.getKey());
+            if (old == null || e.getValue().modified > old.modified) {
+                sends.put(e.getKey(), e.getValue());
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    static boolean mergeFavs(Map<Long, Long> favs, Map<Long, Long> from) {
+        boolean changed = false;
+        for (Map.Entry<Long, Long> e : from.entrySet()) {
+            Long old = favs.get(e.getKey());
+            if (old == null || Math.abs(e.getValue()) > Math.abs(old)) {
+                favs.put(e.getKey(), e.getValue());
+                changed = true;
+            }
+        }
+        return changed;
     }
 }
