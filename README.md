@@ -29,7 +29,7 @@ Android 10 (API 29) or newer.
 
 | A problem on a phone | A message on the board | The AI setter on our mixed wall |
 |---|---|---|
-| <img src="docs/v4-phone.jpg" width="230" alt="A 2024 problem on a phone: the board with its holds, the problem's holds ringed"> | <img src="docs/v4-message.jpg" width="230" alt="The letter S shown on the board in lit LEDs"> | <img src="docs/v4-ai-mixed.jpg" width="400" alt="A tablet on its side: an AI problem on the mixed wall, both boards side by side"> |
+| <img src="docs/v4-phone.jpg" width="230" alt="A 2024 problem on a phone: the board with its holds, the problem's holds ringed"> | <img src="docs/v4-message.jpg" width="230" alt="The message SEND IT: the board is dimmed and the letter N is shown in lit LEDs"> | <img src="docs/v4-ai-mixed.jpg" width="400" alt="A tablet on its side: an AI problem on the mixed wall, both boards side by side"> |
 
 ## Install the app
 
