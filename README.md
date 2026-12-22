@@ -284,6 +284,6 @@ clears the board.
 | `release-1.4` | 3.6 (code 27) | Tablet and Fold: the short directions and legend too, editor buttons on one row, bigger board while setting a problem |
 | `release-1.5` | 4.0 (code 28) | Version 4: any MoonBoard anywhere (2010, 2016, 2017, 2019, 2024, Mini 2020, Mini 2025), drawn hold pictures for every hold set, an AI problem setter with a reach setting, messages on the board, sends, favourites and a logbook, newer problem lists downloaded by the app, backup to a computer at home, and layouts for every screen size |
 
-Only the latest version is offered for download, as the `.apk` on the
-[latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest) and on the
-Pi's page. Older versions can be built from their tags.
+The newest version is the `.apk` on the
+[latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The release
+before it (3.6, `release-1.4`) keeps its `.apk` too; older versions can be built from their tags.
