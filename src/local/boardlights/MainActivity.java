@@ -249,6 +249,13 @@ public class MainActivity extends Activity {
     // The picture goes to the app's folder under Android/data on the shared storage.
     private int testW, testH;
     private boolean testing;        // the filters chosen for a test aren't remembered
+    private boolean testKeep;       // this test is about keeping an unsaved problem
+    private View testDialogView;    // what the AI dialog shows, for a test's picture of it
+
+    /** In a test that isn't about it, the problem the user hadn't saved is left as it was kept. */
+    private boolean leaveKept() {
+        return testing && !testKeep;
+    }
 
     private void testShot(final Intent in) {
         testing = true;
@@ -263,7 +270,13 @@ public class MainActivity extends Activity {
                 switchBoard(key, gym);
             }
         }
-        if (editing && !in.getBooleanExtra("keep", false)) stopEditing();
+        testKeep = in.getBooleanExtra("keep", false) || in.hasExtra("draft");
+        if (editing && !testKeep) {
+            // Out of the editor for the test, but the user's unsaved problem stays kept for later.
+            String kept = prefs.getString(draftKey(), null);
+            stopEditing();
+            if (kept != null) prefs.edit().putString(draftKey(), kept).apply();
+        }
         stopMessage(false);
         showingProblem = false;
         rebuildUi();
@@ -284,6 +297,7 @@ public class MainActivity extends Activity {
                 a.angle = 40;
                 a.length = 3;
                 a.reach = in.getIntExtra("reach", 6);
+                a.feel = in.getIntExtra("feel", 0);
                 a.temperature = 1f;
                 if (in.hasExtra("grade")) a.grade = clamp(in.getIntExtra("grade", 4), Grades.FONT.length);
                 if (in.hasExtra("show")) {
@@ -291,7 +305,22 @@ public class MainActivity extends Activity {
                     refilterNow();
                 }
                 if (act.equals("problem") && !shown.isEmpty()) select(shown.get(Math.min(3, shown.size() - 1)));
-                else if (act.equals("edit")) startEditing(null);
+                else if (in.hasExtra("draft")) {
+                    // Puts an unsaved problem back: a saved-problem line with | for the tabs.
+                    Problem p = Problem.fromTsv(in.getStringExtra("draft").replace('|', '\t'));
+                    if (p != null) {
+                        p.mine = true;
+                        editingOriginal = null;
+                        aiLast = null;
+                        startEditing(p);
+                        draftDirty = true;
+                        keepDraft();
+                    }
+                } else if (act.equals("list") && !shown.isEmpty()) {
+                    select(shown.get(Math.min(3, shown.size() - 1)));
+                    toList();
+                } else if (act.equals("edit")) startEditing(null);
+                else if (act.equals("aidialog")) showAi();
                 else if (act.startsWith("ai")) buildAi(a);
                 else if (act.equals("message")) playMessage("SEND IT", 3, 1000, true);
                 else if (act.equals("sync")) syncNow(true);
@@ -302,6 +331,21 @@ public class MainActivity extends Activity {
                     if (in.getBooleanExtra("guess", false) && editing) guessGrade();
                     drawScreen(null);       // lets pictures asked for in this draw load
                     main.postDelayed(() -> {
+                        if (act.equals("aidialog") && testDialogView != null) {
+                            // A dialog is its own window: its contents go into a picture of their own.
+                            View v = testDialogView;
+                            int dw = Math.min(dp(testW > 0 ? testW : 600), dp(560)) - dp(48);
+                            android.graphics.Bitmap dlg = android.graphics.Bitmap.createBitmap(dw, Math.max(1, v.getHeight() > 0
+                                    ? ((ViewGroup) v).getChildAt(0).getHeight() : dp(600)), android.graphics.Bitmap.Config.ARGB_8888);
+                            android.graphics.Canvas cv = new android.graphics.Canvas(dlg);
+                            cv.drawColor(0xFFFFFFFF);
+                            ((ViewGroup) v).getChildAt(0).draw(cv);
+                            try (OutputStream out = new java.io.FileOutputStream(new java.io.File(getExternalFilesDir(null), "aidialog.png"))) {
+                                dlg.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+                            } catch (IOException e) {
+                                android.util.Log.w("BoardLights", "dialog picture", e);
+                            }
+                        }
                         drawScreen(in.getStringExtra("shot"));
                         testW = testH = 0;
                         rebuildUi();
@@ -326,7 +370,7 @@ public class MainActivity extends Activity {
             try (OutputStream out = new java.io.FileOutputStream(f)) {
                 bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
                 android.util.Log.i("BoardLights", "mine=" + myProblems().size() + " sends=" + sends.size() + " server=" + syncBase);
-                android.util.Log.i("BoardLights", "shot saved " + f + " phone=" + phone + " twoPane=" + twoPane
+                android.util.Log.i("BoardLights", "shot saved " + f + " phone=" + phone + " pages=" + pages + " twoPane=" + twoPane
                         + " compact=" + compact + " shown=" + shown.size() + " editing=" + editing);
             } catch (Exception e) {
                 android.util.Log.w("BoardLights", "shot failed", e);
@@ -412,9 +456,10 @@ public class MainActivity extends Activity {
         super.onConfigurationChanged(c);
         // Turning the device, folding or unfolding it, or resizing its window can change the
         // layout: build the screen again, keeping what's on it.
-        boolean wasPhone = phone, wasCompact = compact, wasTwoPane = twoPane, otherScale = c.densityDpi != builtDpi;
+        boolean wasPhone = phone, wasCompact = compact, wasTwoPane = twoPane, wasPages = pages;
+        boolean otherScale = c.densityDpi != builtDpi;
         measureScreen(c);
-        if (phone != wasPhone || compact != wasCompact || twoPane != wasTwoPane || otherScale) rebuildUi();
+        if (phone != wasPhone || compact != wasCompact || twoPane != wasTwoPane || pages != wasPages || otherScale) rebuildUi();
         else arrangeBody();
     }
 
@@ -424,14 +469,19 @@ public class MainActivity extends Activity {
     //          phones on their side, and ordinary phones on their side).
     // phone:   too small for both at once: the list and the problem are separate screens.
     // compact: not much height (a phone on its side): the top of the screen is one row.
+    // pages:   the list and the problem each get the whole screen, with a button back to the
+    //          list: phones, and upright screens that are nearly square (an unfolded Galaxy
+    //          Fold is about 670 to 750 dp wide and 745 to 765 dp high: under the board there
+    //          would only be room for two problems). Otherwise such a screen looks like a tablet.
 
-    private boolean phone, compact, twoPane;
+    private boolean phone, compact, twoPane, pages;
 
     private void measureScreen(Configuration c) {
         int w = testW > 0 ? testW : c.screenWidthDp, h = testH > 0 ? testH : c.screenHeightDp;
         twoPane = w >= 560 && w > h;
         phone = !twoPane && Math.min(w, h) < 520;
         compact = h < 480;
+        pages = phone || (!twoPane && h < w * 1.35f);
     }
 
     // ------------------------------------------------------------------------- UI
@@ -444,14 +494,15 @@ public class MainActivity extends Activity {
     private View boardPane, searchRow, actionRow, navBar;
     private TextView boardButton, filterButton, banner, countText, infoText, legend, sideLegend;
     private TextView chipA, chipB, chipG;
-    private Button backButton, stopButton, anotherButton, guessButton, undoButton;
+    private Button backButton, sideBack, stopButton, anotherButton, guessButton, undoButton;
     private final List<Button> sentButtons = new ArrayList<>(), favButtons = new ArrayList<>();
     private EditText search, editName;
     private Spinner editGrade, editAngle;
     private ListView list;
     private ProblemAdapter adapter;
     private BoardView board;
-    private boolean showingProblem; // phone only
+    private boolean showingProblem; // where the list and the problem are separate screens (pages)
+    private boolean listOnly;       // elsewhere (a tablet upright): the list has the whole screen for now
     private boolean editing;
 
     private int builtDpi;           // the pixel density the screen was built for
@@ -633,6 +684,10 @@ public class MainActivity extends Activity {
         infoText.setTextColor(INK);
         infoText.setOnClickListener(v -> {
             if (current != null && !editing && messageText == null) onLongPress(current);
+            else if (editing && editingOriginal == null && aiLast != null && !aiNote.isEmpty()) {
+                // A phone only has room for the first line: the hands and the feet are here.
+                new AlertDialog.Builder(this).setMessage(aiNote).setPositiveButton("OK", null).show();
+            }
         });
         if (compact) infoText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         boardCol.addView(infoText);
@@ -657,6 +712,11 @@ public class MainActivity extends Activity {
             sideLegend.setLineSpacing(0, 1f);
         }
         sideCol.addView(sideLegend);
+        // The way to the list by itself: where it has its own screen (an unfolded Fold), and on a
+        // tablet upright, where the list under the board only shows a few problems.
+        sideBack = button("\u2630 List", v -> toList());
+        sideBack.setContentDescription("Back to the list");
+        sideCol.addView(sideBack, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout prevNext = new LinearLayout(this);
         prevNext.addView(button("\u25B2 Prev", v -> step(-1)), new LinearLayout.LayoutParams(0, -2, 1));
         prevNext.addView(button("Next \u25BC", v -> step(1)), new LinearLayout.LayoutParams(0, -2, 1));
@@ -680,12 +740,11 @@ public class MainActivity extends Activity {
         // ... or under it.
         LinearLayout nav = row();
         nav.setGravity(Gravity.CENTER);
-        backButton = button("\u2630", v -> {
-            showingProblem = false;
-            arrangeBody();
-        });
+        backButton = button("\u2630", v -> toList());
         backButton.setContentDescription("Back to the list");
-        nav.addView(backButton, new LinearLayout.LayoutParams(dp(48), -2));
+        // On a wide screen there is room to say what the button is.
+        if (!phone) backButton.setText("\u2630 List");
+        nav.addView(backButton, new LinearLayout.LayoutParams(phone ? dp(48) : -2, -2));
         Button prev = button("\u25C0", v -> step(-1)), next = button("\u25B6", v -> step(1));
         prev.setContentDescription("Previous problem");
         next.setContentDescription("Next problem");
@@ -1192,8 +1251,9 @@ public class MainActivity extends Activity {
         messageRepeat = repeat;
         messageGap = false;
         messageWaits = 0;
-        if (phone && !showingProblem) {
+        if ((pages && !showingProblem) || listOnly) {
             showingProblem = true;
+            listOnly = false;
             arrangeBody();
         }
         stopButton.setVisibility(View.VISIBLE);
@@ -1467,7 +1527,10 @@ public class MainActivity extends Activity {
             stopMessage(true);
         } else if (editing) {
             leaveDraft(() -> { });
-        } else if (phone && showingProblem) {
+        } else if (listOnly) {
+            listOnly = false;
+            arrangeBody();
+        } else if (pages && showingProblem) {
             showingProblem = false;
             arrangeBody();
         } else {
@@ -1498,14 +1561,15 @@ public class MainActivity extends Activity {
         boolean hideTools = onlyBoard || (compact && editing && !wideShort);
         if (searchRow != search) searchRow.setVisibility(hideTools ? View.GONE : View.VISIBLE);
         actionRow.setVisibility(hideTools ? View.GONE : View.VISIBLE);
-        backButton.setVisibility(phone && !editing ? View.VISIBLE : View.GONE);
+        backButton.setVisibility((pages || !twoPane) && !editing ? View.VISIBLE : View.GONE);
+        sideBack.setVisibility(!phone && !twoPane && !editing ? View.VISIBLE : View.GONE);
         // Beside the board on a tablet upright showing one board, and on a phone on its side;
         // underneath otherwise.
         boolean side = wideShort ? !wall : !phone && !twoPane && !wall;
         sideCol.setVisibility(side && !editing ? View.VISIBLE : View.GONE);
         navBar.setVisibility(!side && !editing ? View.VISIBLE : View.GONE);
         legend.setVisibility(side && !editing ? View.GONE : View.VISIBLE);
-        if (phone) {
+        if (pages) {
             body.setOrientation(LinearLayout.VERTICAL);
             if (editing) {
                 // The board gets all the room the (short) editor doesn't need.
@@ -1516,6 +1580,12 @@ public class MainActivity extends Activity {
             } else {
                 body.addView(listPane, new LinearLayout.LayoutParams(-1, -1));
             }
+            return;
+        }
+        if (listOnly && !editing && !twoPane) {
+            // A tablet upright, after "List": the list by itself until a problem is picked.
+            body.setOrientation(LinearLayout.VERTICAL);
+            body.addView(listPane, new LinearLayout.LayoutParams(-1, -1));
             return;
         }
         View other = editing ? scroll(editPane) : listPane;
@@ -1536,6 +1606,13 @@ public class MainActivity extends Activity {
             body.addView(boardPane, new LinearLayout.LayoutParams(-1, 0, wall ? 2.8f : 2.2f));
             body.addView(other, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
+    }
+
+    /** The list by itself: its own screen where there are pages, the whole screen for now on a tablet. */
+    private void toList() {
+        if (pages) showingProblem = false;
+        else listOnly = true;
+        arrangeBody();
     }
 
     private View scroll(View v) {
@@ -1880,8 +1957,9 @@ public class MainActivity extends Activity {
         stopMessage(!autoLight);    // the new problem takes the letter's place, or else the old one comes back
         current = p;
         lastIndex = shown.indexOf(p);
-        if (phone && !showingProblem) {
+        if ((pages && !showingProblem) || listOnly) {
             showingProblem = true;
+            listOnly = false;
             arrangeBody();
         }
         showProblem(p);
@@ -2317,6 +2395,7 @@ public class MainActivity extends Activity {
 
     private void startEditing(Problem from) {
         stopMessage(true);
+        listOnly = false;
         undo.clear();
         if (from == null) {
             editingOriginal = null;
@@ -2347,7 +2426,7 @@ public class MainActivity extends Activity {
         editGrade.setSelection(g < 0 ? 4 : g);
         editAngle.setSelection(draft.angle == 25 ? 1 : 0);
         anotherButton.setVisibility(aiLast != null && editingOriginal == null ? View.VISIBLE : View.GONE);
-        guessButton.setVisibility(isMixed() ? View.GONE : View.VISIBLE);
+        guessButton.setVisibility(View.VISIBLE);
         undoButton.setEnabled(!undo.isEmpty());
     }
 
@@ -2414,40 +2493,58 @@ public class MainActivity extends Activity {
 
     /** What the setter's model makes of the holds in the editor. */
     private void guessGrade() {
-        if (draft == null || isMixed()) return;
+        if (draft == null) return;
         if (draft.start.isEmpty() || draft.end.isEmpty()) {
             toast("Put in the start and the finish first");
             return;
         }
-        final int b = ProblemSetter.boardIndex(setup);
+        final boolean mix = isMixed();
+        final String board = setup;
         final int angle = editAngle.getSelectedItemPosition() == 1 ? 25 : 40;
-        final List<List<Integer>> at = new ArrayList<>();
-        for (List<String> l : java.util.Arrays.asList(draft.start, draft.moves, draft.end)) {
-            List<Integer> pos = new ArrayList<>();
-            for (String h : l) pos.add(Board.col(h) * Board.ROWS + Board.row(h) - 1);
-            at.add(pos);
-        }
+        final List<List<String>> parts = new ArrayList<>();
+        for (List<String> l : java.util.Arrays.asList(draft.start, draft.moves, draft.end)) parts.add(new ArrayList<>(l));
         final Problem d = draft;
+        // A problem the AI made is told on the scale it was made on (see Maker.aim).
+        final boolean fromAi = aiLast != null && editingOriginal == null;
+        final int feel = prefs.getInt("aiFeel", 0);
         guessButton.setEnabled(false);
         ai.execute(() -> {
             float g = -1;
+            String how = "";
             try {
-                g = new ProblemSetter(new SetterModel(setterModel())).guessGrade(b, at.get(0), at.get(1), at.get(2), angle);
+                holdInfo();
+                // Climbed by Moves: which hand takes which hold, how each is held, and what that adds up to.
+                Maker.Made m = new Maker.Made();
+                for (int k = 0; k < 3; k++) {
+                    List<Maker.Spot> to = k == 0 ? m.start : k == 1 ? m.moves : m.end;
+                    for (String t : parts.get(k)) {
+                        Maker.Spot s = Maker.spot(mix ? Board.setOf(t, "") : board, Board.holdOf(t), mix, angle);
+                        if (s != null) to.add(s);
+                    }
+                }
+                if (!m.start.isEmpty() && !m.end.isEmpty()) {
+                    Maker.measure(m, angle);
+                    if (!m.beta.steps.isEmpty()) {
+                        g = fromAi ? Math.max(0, Maker.felt(m.grade, feel)) : Math.max(0, m.grade);
+                        how = m.beta.describe();
+                    }
+                }
             } catch (Exception | OutOfMemoryError e) {
                 android.util.Log.w("BoardLights", "guess", e);
             }
             final float guess = g;
+            final String hands = how;
             main.post(() -> {
                 if (destroyed) return;
                 guessButton.setEnabled(true);
                 if (draft != d) return;
                 if (guess < 0) {
-                    toast("Can't guess this one: it needs one or two start holds and one or two finish holds");
+                    toast("Can't guess this one: it needs a start and a finish");
                     return;
                 }
                 int n = Math.max(0, Math.min(Grades.FONT.length - 1, Math.round(guess)));
                 editGrade.setSelection(n);
-                toast("Looks like " + Grades.label(Grades.FONT[n]) + ". Usually right within two grades.");
+                toast("Looks like " + Grades.label(Grades.FONT[n]) + ". Usually right within two grades.\nHands: " + hands);
             });
         });
     }
@@ -2459,7 +2556,7 @@ public class MainActivity extends Activity {
 
     /** Leaving the screen: keep a problem that isn't saved, in case Android closes the app. */
     private void keepDraft() {
-        if (!editing || draft == null || loading || saveBlocked) return;
+        if (!editing || draft == null || loading || saveBlocked || leaveKept()) return;
         boolean fresh = aiLast != null && editingOriginal == null;
         if (!unsavedWork() && !fresh) {
             prefs.edit().remove(draftKey()).apply();
@@ -2479,7 +2576,7 @@ public class MainActivity extends Activity {
     /** This board has just been loaded: put the problem that wasn't saved back in the editor. */
     private void bringBackDraft() {
         String kept = prefs.getString(draftKey(), null);
-        if (kept == null || editing || saveBlocked) return;
+        if (kept == null || editing || saveBlocked || leaveKept()) return;
         try {
             org.json.JSONObject o = new org.json.JSONObject(kept);
             Problem p = Problem.fromTsv(o.optString("line"));
@@ -2511,7 +2608,7 @@ public class MainActivity extends Activity {
         aiLast = null;
         editing = false;
         undo.clear();
-        prefs.edit().remove(draftKey()).apply();
+        if (!leaveKept()) prefs.edit().remove(draftKey()).apply();
     }
 
     private void readEditor() {
@@ -2523,8 +2620,12 @@ public class MainActivity extends Activity {
     private String aiNote = "";
 
     private void showEditTitle() {
+        String note = aiNote;
+        int cut = note.indexOf("\nHands: ");
+        // A phone keeps the room for the board: the first line, and a tap for the rest.
+        if (phone && cut > 0) note = note.substring(0, cut) + " \u00B7 tap for the moves";
         infoText.setText(editingOriginal != null ? "Editing your problem"
-                : aiLast != null ? aiNote : "New problem");
+                : aiLast != null ? note : "New problem");
     }
 
     /** off -> start -> hand -> finish -> off */
@@ -2700,6 +2801,7 @@ public class MainActivity extends Activity {
     private static final class AiParams {
         String target;          // a board, or "mix2" (the mixed wall, across both boards)
         int grade, angle, length, reach;
+        int feel;               // steps easier (-) or harder (+) than the usual, see Maker.aim
         float temperature;
         boolean feet = true;    // add foot holds where the hands have nothing to stand on
     }
@@ -2714,17 +2816,41 @@ public class MainActivity extends Activity {
     private static final float[] AI_TEMPERATURES = {0.8f, 1.0f, 1.25f};
     private AiParams aiLast;
     private int aiGeneration;
-    private static SetterModel setterModel;
+    private static final Map<String, SetterModel> setterModels = new HashMap<>();
+    private static boolean holdInfoRead;
     private java.util.concurrent.Future<?> aiTask;
 
-    /** On the AI thread: the model, read from the app the first time. */
-    private SetterModel setterModel() throws IOException {
-        if (setterModel == null) {
-            try (InputStream in = getAssets().open("setter.bin")) {
-                setterModel = new SetterModel(in);
+    /** On the AI thread: what is known of every hold (its arrow, its usual grade), read from the app the first time. */
+    private void holdInfo() throws IOException {
+        synchronized (setterModels) {
+            if (holdInfoRead) return;
+            try (InputStream in = getAssets().open("holds.tsv")) {
+                HoldInfo.load(in);
             }
+            holdInfoRead = true;
         }
-        return setterModel;
+    }
+
+    /**
+     * On the AI thread: the model for a board ("mix" = the mixed wall) at an angle, or the
+     * board's model for the other angle if it has none for this one; null if it has none at all.
+     */
+    private SetterModel setterModel(String board, int angle) throws IOException {
+        synchronized (setterModels) {
+            for (int a : new int[]{angle, angle == 25 ? 40 : 25}) {
+                String name = "setter_" + board + "_" + a + ".bin";
+                SetterModel m = setterModels.get(name);
+                if (m != null) return m;
+                try (InputStream in = getAssets().open(name)) {
+                    m = new SetterModel(in);
+                    setterModels.put(name, m);
+                    return m;
+                } catch (java.io.FileNotFoundException e) {
+                    // No benchmarks at this angle: the other one will do.
+                }
+            }
+            return null;
+        }
     }
 
     /** From one AI problem to the next there's no question: "undo" brings the last one back. */
@@ -2744,7 +2870,9 @@ public class MainActivity extends Activity {
             p.addView(label("Build it on"));
             p.addView(target);
         }
-        final Spinner grade = spinner(gradeLabels(), clamp(prefs.getInt("aiGrade", 4), Grades.FONT.length));
+        // The setter learned from benchmarks of 5+ to 7A.
+        final Spinner grade = spinner(java.util.Arrays.copyOf(gradeLabels(), Maker.MAX_GRADE + 1),
+                clamp(prefs.getInt("aiGrade", 4), Maker.MAX_GRADE + 1));
         final Spinner angle = spinner(new String[]{"40°", "25°"}, prefs.getInt("aiAngle", fAngle == 2 ? 1 : 0) == 1 ? 1 : 0);
         LinearLayout r = row();
         r.addView(label("Grade"));
@@ -2762,29 +2890,51 @@ public class MainActivity extends Activity {
         final SeekBar reach = new SeekBar(this);
         reach.setMax(10);
         reach.setProgress(Math.max(1, Math.min(11, prefs.getInt("aiReach", 6))) - 1);
+        final TextView feelText = new TextView(this);
+        feelText.setPadding(dp(6), dp(10), dp(6), 0);
+        final SeekBar feel = new SeekBar(this);
+        feel.setMax(2 * Maker.MAX_FEEL);
+        feel.setProgress(Math.max(-Maker.MAX_FEEL, Math.min(Maker.MAX_FEEL, prefs.getInt("aiFeel", 0))) + Maker.MAX_FEEL);
         final Runnable say = () -> {
             int level = reach.getProgress() + 1, g = grade.getSelectedItemPosition();
-            float cm = ProblemSetter.targetCm(g, level);
-            String how = level == 6 ? "the usual for " + Grades.FONT[g] + " benchmarks"
+            int f = feel.getProgress() - Maker.MAX_FEEL;
+            feelText.setText("How hard for the grade: " + (f == 0 ? "usual" : Math.abs(f) + (f < 0 ? " easier" : " harder"))
+                    + ". Slide left if the problems feel too hard for their grade, right if too easy.");
+            float aim = Maker.aim(g, f);
+            float cm = Maker.targetCm(aim, level);
+            String how = level == 6 ? "the usual for " + Grades.FONT[g]
                     : level < 6 ? "shorter than usual for " + Grades.FONT[g] : "longer than usual for " + Grades.FONT[g];
-            reachText.setText(String.format(Locale.ROOT, "Reach %d of 11: biggest move about %.0f cm (%.1f holds apart), %s",
-                    level, cm, cm / ProblemSetter.HOLE_CM, how));
+            int deg = angle.getSelectedItemPosition() == 1 ? 25 : 40;
+            int low = Maker.easiest(Board.gym ? setup : AI_TARGETS[target.getSelectedItemPosition()], deg);
+            String floor = aim >= low ? "" : "\nAt " + deg + "\u00B0 the easiest benchmarks here are " + Grades.FONT[low]
+                    + ": it takes the best holds and short moves, but it may still feel harder than " + Grades.FONT[g]
+                    + (deg == 40 ? ". 25\u00B0 goes easier." : ".");
+            reachText.setText(String.format(Locale.ROOT, "Reach %d of 11: biggest move about %.0f cm (%.1f holds apart), %s%s",
+                    level, cm, cm / Maker.HOLE_CM, how, floor));
         };
-        reach.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar s, int v, boolean user) { say.run(); }
-            public void onStartTrackingTouch(SeekBar s) {}
-            public void onStopTrackingTouch(SeekBar s) {}
-        });
-        grade.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            public void onItemSelected(android.widget.AdapterView<?> a, View v, int pos, long id) { say.run(); }
-            public void onNothingSelected(android.widget.AdapterView<?> a) {}
-        });
+        for (SeekBar bar : new SeekBar[]{reach, feel}) {
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                public void onProgressChanged(SeekBar s, int v, boolean user) { say.run(); }
+                public void onStartTrackingTouch(SeekBar s) {}
+                public void onStopTrackingTouch(SeekBar s) {}
+            });
+        }
+        for (Spinner sp : new Spinner[]{grade, angle, target}) {
+            sp.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                public void onItemSelected(android.widget.AdapterView<?> a, View v, int pos, long id) { say.run(); }
+                public void onNothingSelected(android.widget.AdapterView<?> a) {}
+            });
+        }
         say.run();
         p.addView(reachText);
         p.addView(reach);
+        p.addView(feelText);
+        p.addView(feel);
         TextView note = new TextView(this);
-        note.setText("1 = short moves, 6 = usual, 11 = long moves. The setter only uses holds on your wall, "
-                + "20 cm apart, and never asks for a move longer than the reach allows.");
+        note.setText("1 = short moves, 6 = usual, 11 = long moves. The setter learned from benchmark problems "
+                + "(5+ to 7A) at this angle. It only uses holds on your wall, never asks for a move longer than the "
+                + "reach allows, and works out how each hold is held (down, side pull, gaston, undercling) to keep "
+                + "the problem at, or a little under, the grade.");
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         note.setPadding(dp(6), dp(4), dp(6), 0);
         p.addView(note);
@@ -2800,6 +2950,7 @@ public class MainActivity extends Activity {
         p.addView(feetNote);
         ScrollView sv = new ScrollView(this);
         sv.addView(p);
+        testDialogView = sv;
         new AlertDialog.Builder(this)
                 .setTitle("\u2728 AI problem")
                 .setView(sv)
@@ -2811,12 +2962,14 @@ public class MainActivity extends Activity {
                     a.length = AI_LENGTH_CODES[length.getSelectedItemPosition()];
                     a.temperature = AI_TEMPERATURES[style.getSelectedItemPosition()];
                     a.reach = reach.getProgress() + 1;
+                    a.feel = feel.getProgress() - Maker.MAX_FEEL;
                     a.feet = feet.isChecked();
                     prefs.edit().putBoolean("aiFeet", a.feet).apply();
                     SharedPreferences.Editor e = prefs.edit().putInt("aiGrade", a.grade)
                             .putInt("aiAngle", angle.getSelectedItemPosition())
                             .putInt("aiLength", length.getSelectedItemPosition())
-                            .putInt("aiStyle", style.getSelectedItemPosition()).putInt("aiReach", a.reach);
+                            .putInt("aiStyle", style.getSelectedItemPosition()).putInt("aiReach", a.reach)
+                            .putInt("aiFeel", a.feel);
                     e.apply();
                     leaveForAi(() -> buildAi(a));
                 })
@@ -2837,6 +2990,7 @@ public class MainActivity extends Activity {
 
     private void buildAi(final AiParams a) {
         if (a == null) return;
+        a.grade = Math.max(0, Math.min(Maker.MAX_GRADE, a.grade));
         final boolean mix = a.target.startsWith("mix");
         final String targetSetup = mix ? Board.MIXED : a.target;
         if (!targetSetup.equals(setup)) {
@@ -2869,85 +3023,65 @@ public class MainActivity extends Activity {
             String note = "", error = null;
             final long t0 = SystemClock.uptimeMillis();
             try {
-                SetterModel model = setterModel();
+                holdInfo();
+                SetterModel model = setterModel(mix ? "mix" : a.target, a.angle);
+                if (model == null) throw new IOException("this board has no benchmark problems to learn from");
                 java.util.Set<Long> have = new java.util.HashSet<>();
                 for (Problem p : known) if (p.angle == a.angle || mix) have.add(p.key());
+                // The benchmarks it learned from: a problem one hold off one of them is no new problem.
+                List<java.util.Set<String>> bench = new ArrayList<>();
+                for (Problem p : known) {
+                    if (!p.benchmark || p.angle != a.angle) continue;
+                    java.util.Set<String> h = new java.util.HashSet<>(p.start);
+                    h.addAll(p.moves);
+                    h.addAll(p.end);
+                    bench.add(h);
+                }
+                List<Maker.Spot> spots = mix ? Maker.mixSpots(walls, a.angle)
+                        : Maker.boardSpots(a.target, walls.get(a.target), Board.rows(a.target), a.angle);
+                // What to aim for so that it feels like the grade asked for.
+                final float aim = Maker.aim(a.grade, a.feel);
+                Maker.Made best = null;
                 double bestRank = -1e9;
                 float crux = 0, guess = -1;
+                String moves = "";
                 List<String> feet = new ArrayList<>();
-                if (!mix) {
-                    ProblemSetter.Result bestResult = null;
-                    int rows = Board.rows(a.target);
-                    for (int round = 0; round < 2 && made == null; round++) {
-                        for (ProblemSetter.Result r : ProblemSetter.several(model, aiPool, AI_THREADS,
-                                ProblemSetter.boardIndex(a.target), rows, walls.get(a.target), a.grade, a.angle,
-                                a.length, a.temperature + 0.15f * round, a.reach, 12, rnd)) {
-                            Problem p = problemOf(r, a);
-                            if (have.contains(p.key())) continue;      // someone already set this one
-                            double k = ProblemSetter.rank(r.score, r.crux * ProblemSetter.HOLE_CM, r.guess, a.grade, a.reach);
-                            if (k > bestRank) {
-                                bestRank = k;
-                                made = p;
-                                crux = r.crux;
-                                guess = r.guess;
-                                bestResult = r;
-                            }
+                for (int round = 0; round < 3 && made == null; round++) {
+                    for (Maker.Made m : Maker.several(model, aiPool, AI_THREADS, spots, aim, a.angle, a.length,
+                            a.temperature + 0.15f * round, a.reach, mix ? 64 : 48, rnd)) {
+                        if (mix && !m.onBothBoards()) continue;        // the mixed wall: always both boards
+                        Problem p = problemOf(m, a, mix);
+                        if (have.contains(p.key())) continue;          // someone already set this one
+                        double k = Maker.rank(m, aim, a.reach);
+                        if (nearCopy(p, bench)) k -= 2;                // only if there is nothing else
+                        if (k > bestRank) {
+                            bestRank = k;
+                            made = p;
+                            best = m;
                         }
                     }
-                    if (made != null && a.feet) {
-                        ProblemSetter.addFeet(bestResult, walls.get(a.target), rows, rnd);
-                        for (int pos : bestResult.feet) {
-                            String h = Board.canonical(ProblemSetter.Result.name(pos));
-                            made.moves.add(h);
-                            feet.add(h);
+                }
+                if (best != null) {
+                    crux = best.crux;
+                    guess = Maker.felt(best.grade, a.feel);
+                    moves = best.beta.describe();
+                    if (a.feet) {
+                        Maker.addFeet(best, spots, 3, rnd);
+                        for (Maker.Spot f : best.feet) {
+                            made.moves.add(mix ? Board.canonicalToken(f.set + ":" + f.name()) : Board.canonical(f.name()));
+                            feet.add(f.hold.label);
                         }
                         made.holdsChanged();
-                    }
-                } else {
-                    // The mixed wall: every problem uses both boards. The bottom of a problem on
-                    // one board is joined to the top of one on the other, where they meet within
-                    // reach; then some holds are swapped for the other hold set of the same board.
-                    ProblemSetter.WallProblem best = null;
-                    float cap = ProblemSetter.capCm(a.grade, a.reach) / ProblemSetter.HOLE_CM;
-                    for (int round = 0; round < 3 && (best == null || best.crux > cap); round++) {
-                        String sa = rnd.nextBoolean() ? "2024" : "2016", sb = rnd.nextBoolean() ? "2017" : "2019";
-                        ProblemSetter.WallProblem w = ProblemSetter.acrossBoards(
-                                ProblemSetter.several(model, aiPool, AI_THREADS, ProblemSetter.boardIndex(sa), Board.ROWS,
-                                        walls.get(sa), a.grade, a.angle, a.length, a.temperature + 0.1f * round,
-                                        a.reach, 8, rnd), sa,
-                                ProblemSetter.several(model, aiPool, AI_THREADS, ProblemSetter.boardIndex(sb), Board.ROWS,
-                                        walls.get(sb), a.grade, a.angle, a.length, a.temperature + 0.1f * round,
-                                        a.reach, 8, rnd), sb, a.grade, a.reach);
-                        if (w != null && (best == null || w.crux < best.crux)) best = w;
-                    }
-                    if (best != null) {
-                        if (best.crux > cap) note = "The boards only join with a longer move than you asked for. ";
-                        ProblemSetter.mixWall(best, walls, cap, rnd);
-                    }
-                    if (best != null) {
-                        made = newAiProblem(a);
-                        for (ProblemSetter.WallHold h : best.start) made.start.add(Board.canonicalToken(h.token()));
-                        for (ProblemSetter.WallHold h : best.moves) made.moves.add(Board.canonicalToken(h.token()));
-                        for (ProblemSetter.WallHold h : best.end) made.end.add(Board.canonicalToken(h.token()));
-                        crux = best.crux;
-                        guess = best.guess;
-                        if (a.feet) {
-                            ProblemSetter.addFeet(best, walls, rnd);
-                            for (ProblemSetter.WallHold h : best.feet) {
-                                made.moves.add(Board.canonicalToken(h.token()));
-                                feet.add(h.set + " " + ProblemSetter.Result.name(h.pos));
-                            }
-                            made.holdsChanged();
-                        }
                     }
                 }
                 android.util.Log.i("BoardLights", "AI setter took " + (SystemClock.uptimeMillis() - t0) + " ms");
                 if (made != null) {
                     // Said when the holds look like quite another grade than the one asked for.
-                    String odd = guess < 0 || Math.abs(guess - a.grade) < 1.5f ? ""
-                            : " (looks more like " + Grades.FONT[Math.round(guess)] + ")";
-                    note += String.format(Locale.ROOT, "AI problem \u00B7 %s%s \u00B7 biggest move %.0f cm\n%sChange any hold, then Save.",
-                            Grades.FONT[a.grade], odd, crux * ProblemSetter.HOLE_CM,
+                    String odd = best == null || Math.abs(guess - a.grade) < 1.5f ? ""
+                            : " (looks more like " + Grades.FONT[Math.max(0, Math.min(Grades.FONT.length - 1, Math.round(guess)))] + ")";
+                    note += String.format(Locale.ROOT, "AI problem \u00B7 %s%s \u00B7 biggest move %.0f cm\n%s%sChange any hold, then Save.",
+                            Grades.FONT[a.grade], odd, crux * Maker.HOLE_CM,
+                            moves.isEmpty() ? "" : "Hands: " + moves + ".\n",
                             feet.isEmpty() ? "" : "For the feet: " + android.text.TextUtils.join(", ", feet) + ". ");
                     android.util.Log.i("BoardLights", "AI feet " + feet);
                 }
@@ -2993,11 +3127,28 @@ public class MainActivity extends Activity {
         return p;
     }
 
-    private Problem problemOf(ProblemSetter.Result r, AiParams a) {
+    /** True if all but one of the problem's holds are one benchmark's holds (or the other way round). */
+    private static boolean nearCopy(Problem p, List<java.util.Set<String>> bench) {
+        List<String> holds = new ArrayList<>(p.start);
+        holds.addAll(p.moves);
+        holds.addAll(p.end);
+        for (java.util.Set<String> b : bench) {
+            if (Math.abs(b.size() - holds.size()) > 1) continue;
+            int common = 0;
+            for (String h : holds) if (b.contains(h)) common++;
+            if (Math.max(b.size(), holds.size()) - common <= 1) return true;
+        }
+        return false;
+    }
+
+    private Problem problemOf(Maker.Made m, AiParams a, boolean mix) {
         Problem p = newAiProblem(a);
-        for (int pos : r.start) p.start.add(Board.canonical(ProblemSetter.Result.name(pos)));
-        for (int pos : r.moves) p.moves.add(Board.canonical(ProblemSetter.Result.name(pos)));
-        for (int pos : r.end) p.end.add(Board.canonical(ProblemSetter.Result.name(pos)));
+        int k = 0;
+        for (List<Maker.Spot> l : java.util.Arrays.asList(m.start, m.moves, m.end)) {
+            List<String> to = k == 0 ? p.start : k == 1 ? p.moves : p.end;
+            for (Maker.Spot s : l) to.add(mix ? Board.canonicalToken(s.set + ":" + s.name()) : Board.canonical(s.name()));
+            k++;
+        }
         return p;
     }
 

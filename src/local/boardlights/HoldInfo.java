@@ -1,0 +1,69 @@
+package local.boardlights;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * What is known about every hold of every board (assets/holds.tsv, made by tools/hold_data.py):
+ * which way its arrow points, and how hard the problems that use it usually are.
+ *
+ * The arrow is the one moulded into every MoonBoard hold. With the arrow up, a hold's best edge
+ * is on top, so a hold is best pulled in the direction opposite its arrow: arrow up = pull
+ * straight down, arrow to the right = pull to the left (a side pull), arrow down = an undercling.
+ */
+public final class HoldInfo {
+    private static final int N = 11 * 18;
+    private static final Map<String, HoldInfo> BOARDS = new HashMap<>();
+
+    /** Arrow direction in degrees clockwise from straight up, or -1 if not known. */
+    public final float[] arrow = new float[N];
+    /** 2 = from MoonBoard's setup list, 1 = matched or judged from the hold's picture, 0 = unknown. */
+    public final int[] sure = new int[N];
+    /** The usual grade (0 = 5+, with a fraction) of popular problems using the hold, at 40 and at 25 degrees. */
+    public final float[] grade40 = new float[N], grade25 = new float[N];
+
+    private HoldInfo() {
+        java.util.Arrays.fill(arrow, -1);
+        java.util.Arrays.fill(grade40, 5);
+        java.util.Arrays.fill(grade25, 3);
+    }
+
+    /** Reads holds.tsv: board, hold (A1 ... K18), arrow, how sure, grade at 40 x 10, grade at 25 x 10. */
+    public static synchronized void load(InputStream in) throws IOException {
+        BOARDS.clear();
+        BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"));
+        for (String line; (line = r.readLine()) != null; ) {
+            String[] f = line.split("\t");
+            if (f.length < 6 || f[1].length() < 2) continue;
+            try {
+                int pos = (f[1].charAt(0) - 'A') * 18 + Integer.parseInt(f[1].substring(1)) - 1;
+                if (pos < 0 || pos >= N) continue;
+                HoldInfo b = BOARDS.get(f[0]);
+                if (b == null) BOARDS.put(f[0], b = new HoldInfo());
+                b.arrow[pos] = Float.parseFloat(f[2]);
+                b.sure[pos] = Integer.parseInt(f[3]);
+                b.grade40[pos] = Integer.parseInt(f[4]) / 10f;
+                b.grade25[pos] = Integer.parseInt(f[5]) / 10f;
+            } catch (NumberFormatException ignored) {
+            }
+        }
+    }
+
+    public static synchronized boolean loaded() {
+        return !BOARDS.isEmpty();
+    }
+
+    /** The board's holds; an empty table (nothing known) for a board that isn't in the file. */
+    public static synchronized HoldInfo of(String board) {
+        HoldInfo b = BOARDS.get(board);
+        return b != null ? b : new HoldInfo();
+    }
+
+    public float grade(int pos, int angle) {
+        return angle == 25 ? grade25[pos] : grade40[pos];
+    }
+}

@@ -68,7 +68,9 @@ means connected. Tap a dot, or the yellow line under the buttons, to connect.
 ### Find and light a problem
 1. Tap a problem in the list. It shows on the board with its grade, stars, repeats and setter.
 2. Tap **Light it**. (**⋮ → Light a problem when I tap it** lights every problem you tap.)
-3. **◀ ▶** step through the list. On phones, **☰** goes back to the list.
+3. **◀ ▶** step through the list. On phones and an opened-up Galaxy Fold the list has its own
+   screen, and **☰** / **☰ List** goes back to it. On a tablet held upright, **☰ List** gives the
+   list the whole screen until you pick a problem.
 4. Pinch the board to zoom, drag to move around, double-tap to zoom in or out.
 5. **🎲 Random** picks a problem from the list for you.
 6. Tap the text above the board for more: copy the problem, log a send, or edit and delete one of
@@ -91,8 +93,8 @@ and sends show whatever the angle and the hold sets on the wall.
 2. Tap holds on the board. Each tap changes the hold: **start → hand → finish → off**.
 3. Give it a name, grade and angle. **Light it** tries it on the wall, **↶** takes back the last
    change, **Clear** starts over, **Save** keeps it, **Cancel** leaves (it asks first if there is
-   something to lose). **Guess** (single boards) has the AI setter's network say what grade the
-   holds look like.
+   something to lose). **Guess** climbs the problem the way the AI setter does (which hand
+   takes which hold, and how each is held) and says what grade that looks like.
 4. Find your problems with **Filters → Show → My problems**. Hold a finger on one to **Edit** or
    **Delete** it. A send or a heart goes along when you change a problem.
 5. Hold a finger on any problem to **copy it into a new problem of yours** or (at home) **copy it
@@ -106,35 +108,63 @@ A problem you haven't saved is still there if Android closes the app in the mean
   wall every problem uses both boards: it starts on one and finishes on the other, and uses
   both hold sets of each. Our two boards touch, so the app takes the grid as carrying straight
   on from board A's column K to board B's column A. On a board away from home it uses that board.
-- **Grade** and **angle**.
+- **Grade** (5+ to 7A) and **angle**. 40° and 25° have their own setters. Where a board has no
+  benchmarks as easy as you ask (at 40° the easiest are 6B+ on 2016 and 2024, 6A+ on the others),
+  the dialog says so and the problem comes out about that hard: 25° goes easier.
 - **Holds:** any number, few, medium or many.
 - **Style:** classic, balanced or wild (how far it strays from typical problems).
-- **Reach, 1 to 11** (6 is the default): how long the biggest move may be. 6 is the usual biggest
-  move of benchmark problems at that grade; 1 is for short reaches and 11 for long ones. The
-  dialog shows the distance in centimetres.
+- **Reach, 1 to 11** (6 is the default): how long the biggest move may be; 1 is for short
+  reaches and 11 for long ones. The dialog shows the distance in centimetres (at 6: about 67 cm
+  for 6A, 74 cm for 6B+, 82 cm for 7A), and no move is more than 10 cm longer than that.
 
-- **Add foot holds where the feet would have nothing** (on by default). The setter works out
-  hand holds, and on a MoonBoard the feet use the same holds. Where a hand hold has no hold of
-  the problem 4 to 9 rows below it to stand on, or the start has nothing below it, one hold is
-  added for the feet (three at most, on top of the number of holds you chose) and the note above
-  the board names it. It lights like any hand hold, so it is only put where grabbing it would not
-  help. The app works out the easiest way up to every hold, counting the foot holds as hand
-  holds too, and drops any that would make a way with shorter moves; it is also never right next
-  to another hold of the problem. If no hold on the wall passes, none is added.
+- **How hard for the grade** (a slider, "usual" in the middle): slide left if the problems feel
+  too hard for their grade, right if too easy. Three steps each way, each a little under a grade.
+- **Add foot holds where the feet would have nothing** (on by default). On a MoonBoard the
+  feet use the same holds as the hands. The setter climbs its own problem, and wherever the body
+  would hang with no hold of the problem under it (roughly 50 to 120 cm below the chest, within
+  three columns), it adds one hold there for the feet: three at most, and the note above the
+  board names them. A foot hold lights like any hand hold, so one is only added where the hands
+  would gain nothing by grabbing it, and never right next to another hold of the problem.
 
 The problem opens in the editor with a made-up name. Change any hold, then **Save** to keep it
 (it is saved as yours, with "Board Lights AI" as the setter), or **Another** for a new one; **↶**
 brings the one before back.
 **Filters → Show → My AI climbs** lists the ones you kept.
 
-How it works: a small neural network (about 2.9 MB, inside the app, no internet) was trained on
-the problems of all seven boards. It picks holds one at a time. The app only lets it use holds
-that are on your wall, and it knows the holds are 20 cm apart: every hold has to be within reach
-of a lower hold. It makes a dozen candidates and keeps the best, going by its biggest move and by
-the grade the network itself would give it. On 583 popular problems it had never seen, that grade
-was 0.9 grades off on average, and within two grades for 89 in 100. If the one it kept still looks
-like another grade, the note says so. It doesn't copy problems that already exist. It can't feel
-how good a hold is, so treat the grade as a guess and adjust.
+The note above the board lists the hands in order with how each hold is held, for example
+`L F5 down, R G8 side pull, L H10 gaston, R E12 undercling` (on a phone, tap the note to see it).
+
+How it works (all inside the app, no internet):
+- **One small neural network per board and angle** (about 230 KB each), and one per angle for
+  our mixed wall. They learned only from **benchmark problems graded 5+ to 7A**: one shared
+  network first, then tuned on each board and angle. There are few of those (44 to 346 a board
+  and angle), so the networks suggest and the rules below decide. The mixed wall has no
+  benchmarks: its networks learned from the bottom of a benchmark on one board joined to the top
+  of one on the other, where the joining move is a short one, using only holds on our wall.
+  The 2010 board has no benchmarks, so no AI setter; the Minis only have 40°.
+- **Which way each hold faces.** Every MoonBoard hold has an arrow, and its best edge faces the
+  arrow. The app knows the arrows of 765 holds: from the hold setup lists of 2016, 2017, 2019
+  and Mini 2020, and for the rest by matching hold pictures to holds whose arrow is known
+  (right for 95 in 100 where it could be checked). It does **not** know them for hold sets D, E
+  and F (the 2024 board), Wooden C and the Mini 2025's set F: those holds are taken as neutral
+  and get no label.
+- **The moves.** For each candidate the app works out the easiest hand sequence (left and right
+  hands, matches, crosses, where the body hangs), and from the hold's arrow and where the body
+  is, whether each hold is a straight **down** pull, a **side pull**, a **gaston** or an
+  **undercling**. From that, the usual grade of each hold at that angle and the size of the
+  moves, it estimates the grade: on problems it had never seen that is about one grade off on
+  average (within two grades for 9 in 10 at 40°, 8 in 10 at 25°).
+- **What it aims for.** The grade estimate is fitted to what other climbers logged, but the
+  problems made here felt harder than their estimate on our wall: one made for 6A felt like 6B,
+  one made for 6B+ like 7A+. So the setter aims lower than the grade you ask for (for 6A about
+  an estimated 5+, for 6B+ about 6A/6A+, for 7A about 6B/6B+), with shorter moves and the holds
+  that are usual on easier problems. The slider above moves that aim.
+- **The choice.** It makes about fifty candidates and keeps the one whose biggest move is nearest
+  the reach you asked for and whose estimated grade is nearest that aim, harder counting four
+  times as much as easier. Gastons and underclings count against the easier grades. It never keeps a copy of a
+  problem that exists, and avoids being one hold off a benchmark. If what it kept still looks
+  like another grade, the note says so. It can't feel how good a hold is, so treat the grade as
+  a guess and adjust.
 
 ### Messages
 **💬 Message**: type some words (or tap a ready-made one), choose the colour and speed, and tap
@@ -149,8 +179,8 @@ On our home wall each LED sits between two holds, so the colour says which hold 
 - **Green:** the hold **beside** the LED (2016 to the left on A, 2019 to the right on B; squares
   in the app).
 - **Red (mixed wall):** both holds of that LED are in the problem.
-- Moonboard B shows light / full / dark shades for start / hand / finish. Moonboard A can only
-  show plain blue or green.
+- On the wall both boards show plain blue or green, all at the same brightness. Which hold is
+  the start, a hand or the finish is in the app's picture (light / full / dark shades).
 - **⋮ → Standard colours** gives green / blue / red on a single home board.
 
 On another board, **⋮ → Also light the LED above each hold** does what the official app's setting
@@ -264,9 +294,12 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `assets/holdsets_*.txt` | The hold set of each position on each board |
 | `assets/bg_<board>.jpg`, `assets/cut_<board>.png` | Photos of our four home boards, and the holds of 2016 and 2019 cut out for the mixed wall. Used when the hold sets on the wall are the ones in the photo |
 | `assets/holds_<board>_<set>.webp` | A see-through picture of each hold set, stacked in the app to draw any other board or combination of hold sets |
-| `assets/setter.bin` | The AI setter's trained network |
+| `assets/setter_<board>_<angle>.bin`, `setter_mix_<angle>.bin` | The AI setter's trained networks |
+| `assets/holds.tsv` | Every hold's arrow (which way it faces) and its usual grade at 40° and 25° |
 | `tools/build_assets.py` | Makes the problem lists, hold sets and hold pictures from the Boardsesh data |
-| `tools/train_setter.py` | Trains the AI setter (PyTorch) and writes `setter.bin` |
+| `tools/train_setter.py` | Trains the AI setter's networks (PyTorch) on the benchmarks of 5+ to 7A |
+| `tools/hold_arrows.tsv`, `tools/hold_data.py` | The holds' arrows and where each came from; makes `assets/holds.tsv` |
+| `tools/DumpMoves.java`, `tools/fit_grade.py` | Fit the grade estimate in `Moves` to the real problems |
 | `tools/backup_server.py` | The backup server |
 | `data/holds_*.txt` | Hold positions per board |
 | `docs/` | Pictures |
@@ -298,8 +331,8 @@ clears the board.
 - **Official boxes** know `S` (green), `P` (blue) and `E` (red). Before the problem the app sends
   `~M*` for a Mini board and `~D*` for "also light the LED above each hold" (`~D,M*` for both),
   as the official app does.
-- **Moonboard B (the Pi)** also knows `U/V/W` (light / full / dark blue) and `X/Y/Z`
-  (light / full / dark green). It takes bigger pieces once the link allows them.
+- **Moonboard B (the Pi)** also knows `U/V/W` (start / hand / finish in blue) and `X/Y/Z`
+  (the same in green); it lights all of them at the same brightness. It takes bigger pieces once the link allows them.
 - **Messages** are ordinary lit LEDs: each letter is a 5 by 7 pattern of dots, one LED per dot,
   spread over the board.
 
@@ -316,6 +349,7 @@ clears the board.
 | `release-1.6` | 4.1 (code 29) | Our two boards touch, so the mixed wall is drawn with no gap and the AI takes the grid as carrying on across them. The board photos are back wherever they show the hold sets on the wall. AI problems on the mixed wall always use both boards. A "My AI climbs" filter for the AI problems you saved, and many more made-up names. Shorter board list |
 | `release-1.7` | 4.2 (code 30) | The AI setter adds holds for the feet where the hands would have nothing to stand on, only where grabbing them is no shortcut. Marked 2016 and 2019 holds are plain squares, without the line to their LED |
 | `release-1.8` | 4.3 (code 31) | A check of the whole app. AI setter: foot holds can no longer open an easier way up (in 4.2 about 3 in 100 problems with foot holds had one), the grade is checked by the network itself, it uses several processor cores, and Cancel really stops it. Setting problems: undo, a grade guess, nothing unsaved is lost without asking or when Android closes the app, and easier tapping on the mixed wall. Lights: a problem that was cut off is sent again, and nothing stays lit from a message or the other board. Backup: every board with changes is backed up, not only the one on screen, and wrong clocks can't wipe anything. New problem lists that look broken are refused |
+| `release-1.9` | 4.4 (code 32) | A new AI setter. It learned only from benchmark problems of 5+ to 7A, with its own small network for each board at 40° and at 25° and for our mixed wall. It knows which way 765 holds face, works out the hand sequence and labels every hold as a down pull, side pull, gaston or undercling, and lists the moves above the board. Problems are easier for their grade (it aims lower than the grade asked for, with shorter moves: about 74 cm for 6B+ at reach 6, it was 100), with a slider for how hard they should be for the grade. Foot holds go where the body would have nothing under it. About ten times faster. Grade guess for the mixed wall too. A Galaxy Fold opened up has the list on its own screen with a List button, and a tablet held upright has a List button that gives the list the whole screen |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

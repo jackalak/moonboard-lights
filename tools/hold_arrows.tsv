@@ -1,0 +1,765 @@
+2010	B12	45	1	Original School Holds	14	matched
+2010	B14	45	1	Original School Holds	27	matched
+2010	B4	225	1	Original School Holds	19	matched
+2010	B9	45	1	Original School Holds	3	matched
+2010	C10	225	1	Original School Holds	29	matched
+2010	C12	225	1	Original School Holds	24	matched
+2010	C16	135	1	Original School Holds	11	matched
+2010	C18	225	1	Original School Holds	34	matched
+2010	C8	90	1	Original School Holds	6	matched
+2010	D13	90	1	Original School Holds	37	matched
+2010	D18	270	1	Original School Holds	33	matched
+2010	D3	90	1	Original School Holds	40	matched
+2010	D5	0	1	Original School Holds	10	matched
+2010	D7	315	1	Original School Holds	26	matched
+2010	E11	90	1	Original School Holds	17	matched
+2010	E16	45	1	Original School Holds	18	matched
+2010	E9	315	1	Original School Holds	16	matched
+2010	F10	315	1	Original School Holds	20	matched
+2010	F12	225	1	Original School Holds	36	matched
+2010	F15	0	1	Original School Holds	5	matched
+2010	F18	225	1	Original School Holds	15	matched
+2010	F4	0	1	Original School Holds	35	matched
+2010	G13	270	1	Original School Holds	8	matched
+2010	G14	270	1	Original School Holds	39	matched
+2010	G4	225	1	Original School Holds	13	matched
+2010	G6	0	1	Original School Holds	21	matched
+2010	G8	225	1	Original School Holds	23	matched
+2010	H10	270	1	Original School Holds	30	matched
+2010	H18	0	1	Original School Holds	25	matched
+2010	H7	315	1	Original School Holds	9	matched
+2010	I11	315	1	Original School Holds	4	matched
+2010	I14	45	1	Original School Holds	2	matched
+2010	I15	135	1	Original School Holds	32	matched
+2010	I9	180	1	Original School Holds	1	matched
+2010	J11	45	1	Original School Holds	31	matched
+2010	J12	180	1	Original School Holds	12	matched
+2010	J16	45	1	Original School Holds	7	matched
+2010	J18	0	1	Original School Holds	22	matched
+2010	J4	90	1	Original School Holds	26	matched
+2010	J7	45	1	Original School Holds	38	matched
+2016	A10	225	2	Original School Holds	9	file
+2016	A11	135	2	Original School Holds	12	file
+2016	A12	90	2	Hold Set A	68	file
+2016	A13	0	2	Original School Holds	26	file
+2016	A14	315	1	Hold Set B	123	matched
+2016	A15	0	2	Hold Set A	98	file
+2016	A16	315	2	Original School Holds	5	file
+2016	A18	0	1	Hold Set B	139	matched
+2016	A5	0	2	Hold Set A	85	file
+2016	A9	315	1	Hold Set B	133	matched
+2016	B10	135	1	Hold Set B	148	matched
+2016	B11	315	2	Hold Set A	56	file
+2016	B12	135	1	Hold Set B	134	matched
+2016	B13	315	2	Hold Set A	77	file
+2016	B15	0	1	Hold Set B	111	matched
+2016	B16	315	2	Hold Set A	71	file
+2016	B18	135	2	Hold Set A	99	file
+2016	B3	225	2	Hold Set A	80	file
+2016	B4	225	2	Original School Holds	29	file
+2016	B6	315	1	Hold Set B	147	matched
+2016	B7	180	2	Original School Holds	13	file
+2016	B8	0	2	Hold Set A	67	file
+2016	B9	45	2	Hold Set A	78	file
+2016	C10	45	2	Hold Set A	79	file
+2016	C11	270	2	Hold Set A	94	file
+2016	C12	0	2	Original School Holds	21	file
+2016	C13	315	1	Hold Set B	138	matched
+2016	C14	0	2	Hold Set A	50	file
+2016	C15	315	2	Original School Holds	31	file
+2016	C16	45	1	Hold Set B	134	matched
+2016	C18	0	2	Original School Holds	39	file
+2016	C5	0	1	Hold Set B	125	matched
+2016	C6	180	2	Hold Set A	95	file
+2016	C7	0	2	Original School Holds	38	file
+2016	C8	315	1	Hold Set B	135	matched
+2016	C9	270	2	Original School Holds	8	file
+2016	D10	315	2	Original School Holds	33	file
+2016	D11	225	1	Hold Set B	119	matched
+2016	D12	0	2	Hold Set A	75	file
+2016	D13	0	2	Original School Holds	24	file
+2016	D14	0	2	Hold Set A	93	file
+2016	D15	315	1	Hold Set B	126	matched
+2016	D16	0	2	Original School Holds	14	file
+2016	D17	0	2	Hold Set A	51	file
+2016	D18	0	1	Hold Set B	136	matched
+2016	D3	180	2	Original School Holds	23	file
+2016	D5	315	2	Hold Set A	97	file
+2016	D6	0	2	Original School Holds	22	file
+2016	D7	270	1	Hold Set B	140	matched
+2016	D8	0	2	Original School Holds	4	file
+2016	D9	45	2	Hold Set A	52	file
+2016	E10	315	2	Hold Set A	64	file
+2016	E11	0	2	Hold Set A	72	file
+2016	E12	45	1	Hold Set B	110	matched
+2016	E13	0	2	Hold Set A	59	file
+2016	E14	270	1	Hold Set B	127	matched
+2016	E15	315	2	Hold Set A	66	file
+2016	E16	315	1	Hold Set B	106	matched
+2016	E18	0	2	Hold Set A	91	file
+2016	E6	315	1	Hold Set B	129	matched
+2016	E7	180	2	Hold Set A	74	file
+2016	E8	0	1	Hold Set B	122	matched
+2016	E9	45	1	Hold Set B	116	matched
+2016	F10	45	2	Hold Set A	65	file
+2016	F11	45	1	Hold Set B	118	matched
+2016	F12	90	2	Hold Set A	54	file
+2016	F13	315	1	Hold Set B	105	matched
+2016	F14	315	2	Hold Set A	62	file
+2016	F15	0	2	Original School Holds	18	file
+2016	F16	180	2	Hold Set A	96	file
+2016	F5	0	2	Hold Set A	89	file
+2016	F6	90	2	Original School Holds	6	file
+2016	F7	315	2	Hold Set A	53	file
+2016	F8	0	2	Original School Holds	17	file
+2016	F9	0	2	Original School Holds	40	file
+2016	G10	225	1	Hold Set B	134	matched
+2016	G11	90	2	Original School Holds	27	file
+2016	G12	45	2	Hold Set A	55	file
+2016	G13	0	2	Hold Set A	90	file
+2016	G14	90	1	Hold Set B	137	matched
+2016	G15	315	1	Hold Set B	112	matched
+2016	G16	0	2	Original School Holds	16	file
+2016	G17	0	1	Hold Set B	115	matched
+2016	G18	270	2	Hold Set A	82	file
+2016	G2	0	2	Hold Set A	81	file
+2016	G4	0	1	Hold Set B	141	matched
+2016	G6	225	1	Hold Set B	134	matched
+2016	G7	225	2	Original School Holds	19	file
+2016	G8	0	2	Hold Set A	88	file
+2016	G9	45	1	Hold Set B	128	matched
+2016	H10	45	1	Hold Set B	140	matched
+2016	H11	270	2	Hold Set A	73	file
+2016	H12	315	1	Hold Set B	114	matched
+2016	H13	45	1	Hold Set B	147	matched
+2016	H14	270	2	Original School Holds	34	file
+2016	H15	45	2	Original School Holds	20	file
+2016	H16	0	1	Hold Set B	100	matched
+2016	H18	0	2	Original School Holds	28	file
+2016	H5	315	1	Hold Set B	111	matched
+2016	H7	135	2	Original School Holds	1	file
+2016	H8	45	1	Hold Set B	131	matched
+2016	H9	90	2	Original School Holds	32	file
+2016	I10	0	1	Hold Set B	122	matched
+2016	I11	0	2	Hold Set A	70	file
+2016	I12	225	2	Original School Holds	36	file
+2016	I13	90	2	Hold Set A	63	file
+2016	I14	315	1	Hold Set B	124	matched
+2016	I15	315	1	Hold Set B	108	matched
+2016	I16	45	2	Hold Set A	69	file
+2016	I18	45	1	Hold Set B	132	matched
+2016	I4	45	2	Hold Set A	83	file
+2016	I5	0	2	Original School Holds	35	file
+2016	I6	45	2	Hold Set A	60	file
+2016	I7	45	1	Hold Set B	107	matched
+2016	I8	0	2	Original School Holds	10	file
+2016	I9	135	1	Hold Set B	109	matched
+2016	J10	45	2	Hold Set A	57	file
+2016	J11	0	2	Original School Holds	25	file
+2016	J12	45	1	Hold Set B	102	matched
+2016	J13	0	1	Hold Set B	103	matched
+2016	J14	315	2	Original School Holds	2	file
+2016	J16	90	1	Hold Set B	117	matched
+2016	J2	135	2	Hold Set A	58	file
+2016	J5	315	1	Hold Set B	130	matched
+2016	J6	180	2	Hold Set A	92	file
+2016	J7	180	1	Hold Set B	113	matched
+2016	J8	0	2	Hold Set A	76	file
+2016	J9	135	2	Hold Set A	61	file
+2016	K10	180	2	Original School Holds	15	file
+2016	K11	315	2	Hold Set A	84	file
+2016	K12	0	2	Original School Holds	11	file
+2016	K13	0	2	Original School Holds	37	file
+2016	K14	225	1	Hold Set B	134	matched
+2016	K16	0	1	Hold Set B	106	matched
+2016	K18	270	2	Hold Set A	87	file
+2016	K5	0	2	Hold Set A	86	file
+2016	K6	0	2	Original School Holds	7	file
+2016	K7	0	2	Original School Holds	3	file
+2016	K8	0	2	Original School Holds	30	file
+2016	K9	270	1	Hold Set B	117	matched
+2017	A1	225	2	Hold Set C	185	file
+2017	A10	225	1	Wooden Holds	w29	matched
+2017	A11	0	2	Hold Set A	76	file
+2017	A12	0	2	Hold Set C	183	file
+2017	A13	90	2	Original School Holds	6	file
+2017	A14	0	2	Hold Set C	173	file
+2017	A15	0	2	Hold Set A	60	file
+2017	A16	315	2	Hold Set A	58	file
+2017	A17	0	2	Hold Set C	181	file
+2017	A18	0	2	Hold Set A	77	file
+2017	A2	180	2	Hold Set B	113	file
+2017	A3	0	2	Hold Set A	70	file
+2017	A4	315	2	Hold Set C	157	file
+2017	A5	315	2	Hold Set B	140	file
+2017	A6	0	2	Hold Set C	175	file
+2017	A7	45	1	Wooden Holds	w23	matched
+2017	A8	315	2	Hold Set B	111	file
+2017	A9	0	2	Original School Holds	25	file
+2017	B1	180	2	Hold Set A	67	file
+2017	B10	315	2	Hold Set B	135	file
+2017	B11	315	2	Hold Set C	184	file
+2017	B12	225	1	Wooden Holds	w21	matched
+2017	B13	0	2	Hold Set B	138	file
+2017	B14	90	2	Hold Set A	68	file
+2017	B15	225	1	Wooden Holds	w08	matched
+2017	B16	45	2	Original School Holds	20	file
+2017	B17	0	2	Original School Holds	7	file
+2017	B18	315	2	Hold Set C	170	file
+2017	B2	225	2	Hold Set A	61	file
+2017	B3	225	2	Hold Set C	199	file
+2017	B4	0	2	Hold Set A	66	file
+2017	B5	225	1	Wooden Holds	w13	matched
+2017	B6	0	2	Original School Holds	18	file
+2017	B7	0	2	Original School Holds	40	file
+2017	B8	225	2	Hold Set A	73	file
+2017	B9	0	2	Hold Set B	125	file
+2017	C1	180	2	Hold Set B	102	file
+2017	C10	270	2	Hold Set A	82	file
+2017	C11	270	1	Wooden Holds	w17	matched
+2017	C12	225	2	Hold Set C	152	file
+2017	C13	315	2	Hold Set A	90	file
+2017	C14	315	2	Hold Set C	178	file
+2017	C15	315	2	Original School Holds	22	file
+2017	C16	45	2	Hold Set C	197	file
+2017	C17	315	2	Hold Set B	116	file
+2017	C18	90	1	Wooden Holds	w04	matched
+2017	C2	180	2	Original School Holds	19	file
+2017	C3	270	2	Original School Holds	8	file
+2017	C4	0	2	Original School Holds	35	file
+2017	C5	180	2	Original School Holds	13	file
+2017	C6	45	1	Wooden Holds	w31	matched
+2017	C7	0	2	Hold Set B	129	file
+2017	C8	0	2	Original School Holds	12	file
+2017	C9	225	1	Wooden Holds	w27	matched
+2017	D1	270	2	Original School Holds	38	file
+2017	D10	315	2	Hold Set C	171	file
+2017	D11	315	2	Original School Holds	31	file
+2017	D12	315	2	Hold Set B	131	file
+2017	D13	270	1	Wooden Holds	w12	matched
+2017	D14	45	2	Hold Set C	151	file
+2017	D15	45	2	Hold Set B	132	file
+2017	D16	225	1	Wooden Holds	w19	matched
+2017	D17	0	2	Hold Set A	53	file
+2017	D18	0	2	Hold Set B	128	file
+2017	D2	315	2	Hold Set C	158	file
+2017	D3	225	2	Hold Set B	100	file
+2017	D4	315	2	Hold Set C	193	file
+2017	D5	270	2	Hold Set B	119	file
+2017	D6	0	2	Hold Set B	115	file
+2017	D7	135	1	Wooden Holds	w02	matched
+2017	D8	225	2	Hold Set C	187	file
+2017	D9	315	2	Hold Set A	83	file
+2017	E1	270	2	Hold Set C	155	file
+2017	E10	90	2	Hold Set C	177	file
+2017	E11	135	2	Hold Set A	74	file
+2017	E12	270	1	Wooden Holds	w06	matched
+2017	E13	0	2	Hold Set C	201	file
+2017	E14	45	2	Hold Set B	110	file
+2017	E15	225	1	Wooden Holds	w09	matched
+2017	E16	180	2	Hold Set C	180	file
+2017	E17	225	2	Hold Set C	162	file
+2017	E18	0	2	Hold Set C	198	file
+2017	E2	180	2	Original School Holds	14	file
+2017	E3	225	2	Hold Set C	165	file
+2017	E4	45	2	Hold Set B	148	file
+2017	E5	90	1	Wooden Holds	w25	matched
+2017	E6	0	2	Hold Set A	63	file
+2017	E7	0	2	Hold Set C	188	file
+2017	E8	0	2	Hold Set A	75	file
+2017	E9	45	1	Wooden Holds	w15	matched
+2017	F1	180	2	Hold Set B	109	file
+2017	F10	225	2	Original School Holds	34	file
+2017	F11	45	2	Original School Holds	26	file
+2017	F12	180	2	Hold Set B	130	file
+2017	F13	270	2	Original School Holds	33	file
+2017	F14	0	2	Original School Holds	32	file
+2017	F15	315	2	Hold Set C	164	file
+2017	F16	0	2	Original School Holds	11	file
+2017	F17	0	2	Hold Set C	182	file
+2017	F18	0	2	Hold Set B	141	file
+2017	F2	180	2	Hold Set A	64	file
+2017	F3	135	2	Hold Set B	114	file
+2017	F4	0	2	Hold Set A	56	file
+2017	F5	0	2	Hold Set A	87	file
+2017	F6	315	2	Hold Set C	161	file
+2017	F7	0	2	Hold Set B	118	file
+2017	F8	0	2	Hold Set C	172	file
+2017	F9	0	2	Hold Set C	192	file
+2017	G1	90	2	Original School Holds	4	file
+2017	G10	315	2	Hold Set B	124	file
+2017	G11	315	2	Hold Set C	163	file
+2017	G12	90	1	Wooden Holds	w05	matched
+2017	G13	45	2	Hold Set B	136	file
+2017	G14	0	2	Hold Set A	78	file
+2017	G15	135	1	Wooden Holds	w10	matched
+2017	G16	315	2	Hold Set B	117	file
+2017	G17	0	2	Hold Set A	52	file
+2017	G18	0	2	Original School Holds	30	file
+2017	G2	180	2	Hold Set C	160	file
+2017	G3	0	2	Hold Set A	65	file
+2017	G4	0	2	Hold Set B	122	file
+2017	G5	270	1	Wooden Holds	w26	matched
+2017	G7	315	2	Hold Set A	99	file
+2017	G8	315	2	Hold Set B	126	file
+2017	G9	315	1	Wooden Holds	w16	matched
+2017	H1	135	2	Hold Set A	85	file
+2017	H10	90	2	Hold Set A	89	file
+2017	H11	45	2	Hold Set B	137	file
+2017	H12	0	2	Hold Set C	186	file
+2017	H13	90	1	Wooden Holds	w11	matched
+2017	H14	0	2	Hold Set B	105	file
+2017	H15	0	2	Hold Set B	106	file
+2017	H16	135	1	Wooden Holds	w20	matched
+2017	H17	0	2	Hold Set B	103	file
+2017	H18	0	2	Hold Set A	91	file
+2017	H2	180	2	Original School Holds	29	file
+2017	H3	135	2	Hold Set B	147	file
+2017	H4	135	2	Original School Holds	21	file
+2017	H5	90	2	Hold Set C	194	file
+2017	H6	0	2	Original School Holds	5	file
+2017	H7	225	1	Wooden Holds	w01	matched
+2017	H8	45	2	Hold Set C	154	file
+2017	H9	0	2	Hold Set A	72	file
+2017	I1	225	2	Hold Set C	153	file
+2017	I10	315	2	Hold Set C	190	file
+2017	I11	90	1	Wooden Holds	w18	matched
+2017	I12	90	2	Hold Set A	54	file
+2017	I13	135	2	Hold Set C	179	file
+2017	I14	90	2	Original School Holds	27	file
+2017	I15	180	2	Hold Set C	168	file
+2017	I16	315	2	Hold Set A	88	file
+2017	I17	0	2	Original School Holds	16	file
+2017	I18	270	1	Wooden Holds	w03	matched
+2017	I2	135	2	Hold Set B	134	file
+2017	I3	135	2	Hold Set C	166	file
+2017	I4	45	2	Hold Set B	112	file
+2017	I5	135	2	Hold Set A	71	file
+2017	I6	315	1	Wooden Holds	w32	matched
+2017	I7	45	2	Hold Set C	189	file
+2017	I8	45	2	Hold Set A	86	file
+2017	I9	135	1	Wooden Holds	w21	matched
+2017	J1	0	2	Original School Holds	15	file
+2017	J10	90	2	Original School Holds	1	file
+2017	J11	45	2	Hold Set C	195	file
+2017	J12	135	1	Wooden Holds	w22	matched
+2017	J13	45	2	Hold Set B	139	file
+2017	J14	180	2	Hold Set C	191	file
+2017	J15	135	1	Wooden Holds	w07	matched
+2017	J16	0	2	Hold Set C	176	file
+2017	J17	135	2	Hold Set C	174	file
+2017	J18	0	2	Hold Set C	196	file
+2017	J2	45	2	Hold Set C	167	file
+2017	J3	45	2	Original School Holds	23	file
+2017	J4	0	2	Hold Set A	59	file
+2017	J5	135	1	Wooden Holds	w14	matched
+2017	J6	0	2	Hold Set B	123	file
+2017	J7	135	2	Hold Set A	69	file
+2017	J8	0	2	Original School Holds	2	file
+2017	J9	45	2	Hold Set C	169	file
+2017	K1	135	2	Hold Set A	62	file
+2017	K10	135	1	Wooden Holds	w30	matched
+2017	K11	0	2	Hold Set B	133	file
+2017	K12	0	2	Original School Holds	37	file
+2017	K13	45	2	Hold Set A	84	file
+2017	K14	45	2	Hold Set C	150	file
+2017	K15	90	2	Hold Set A	80	file
+2017	K16	45	2	Hold Set B	107	file
+2017	K17	45	2	Hold Set A	51	file
+2017	K18	0	2	Original School Holds	28	file
+2017	K2	180	2	Hold Set C	159	file
+2017	K3	135	2	Hold Set A	57	file
+2017	K4	45	2	Hold Set C	200	file
+2017	K5	225	2	Original School Holds	36	file
+2017	K6	0	2	Hold Set C	156	file
+2017	K7	315	1	Wooden Holds	w24	matched
+2017	K8	0	2	Hold Set B	108	file
+2017	K9	45	2	Hold Set B	127	file
+2019	A1	225	2	Hold Set B	119	file
+2019	A10	45	2	Wooden Holds B	w43	file
+2019	A11	45	2	Wooden Holds B	w51	file
+2019	A12	0	2	Original School Holds	21	file
+2019	A13	90	2	Wooden Holds B	w38	file
+2019	A14	0	2	Hold Set A	77	file
+2019	A16	315	2	Hold Set B	103	file
+2019	A17	0	2	Original School Holds	17	file
+2019	A18	0	2	Hold Set B	129	file
+2019	A2	45	2	Hold Set A	81	file
+2019	A3	225	2	Hold Set B	113	file
+2019	A4	0	2	Hold Set A	66	file
+2019	A6	45	2	Hold Set A	69	file
+2019	A7	90	2	Wooden Holds	w11	file
+2019	A8	225	2	Hold Set B	147	file
+2019	A9	135	2	Hold Set A	99	file
+2019	B1	315	2	Original School Holds	3	file
+2019	B10	135	2	Original School Holds	36	file
+2019	B11	0	2	Hold Set B	130	file
+2019	B12	225	2	Wooden Holds	w13	file
+2019	B13	45	2	Wooden Holds	w28	file
+2019	B15	0	2	Original School Holds	14	file
+2019	B16	0	2	Hold Set A	72	file
+2019	B17	0	2	Hold Set B	117	file
+2019	B18	90	2	Wooden Holds B	w49	file
+2019	B2	225	2	Hold Set B	102	file
+2019	B3	225	2	Hold Set A	70	file
+2019	B4	180	2	Original School Holds	13	file
+2019	B5	0	2	Hold Set A	89	file
+2019	B6	270	2	Wooden Holds B	w37	file
+2019	B7	0	2	Hold Set A	64	file
+2019	B8	135	2	Wooden Holds B	w52	file
+2019	B9	270	2	Wooden Holds	w27	file
+2019	C1	135	2	Original School Holds	8	file
+2019	C10	45	2	Wooden Holds	w10	file
+2019	C11	45	2	Wooden Holds	w23	file
+2019	C12	315	2	Hold Set A	75	file
+2019	C13	0	2	Hold Set B	135	file
+2019	C14	45	2	Wooden Holds B	w54	file
+2019	C16	270	2	Wooden Holds B	w36	file
+2019	C17	45	2	Wooden Holds B	w47	file
+2019	C18	90	2	Hold Set B	137	file
+2019	C2	45	2	Hold Set B	148	file
+2019	C4	315	2	Original School Holds	11	file
+2019	C5	315	2	Hold Set B	115	file
+2019	C6	45	2	Wooden Holds	w22	file
+2019	C7	0	2	Original School Holds	25	file
+2019	C8	0	2	Hold Set B	131	file
+2019	C9	45	2	Wooden Holds	w15	file
+2019	D1	180	2	Hold Set A	71	file
+2019	D10	0	2	Hold Set A	83	file
+2019	D12	270	2	Wooden Holds B	w42	file
+2019	D13	180	2	Original School Holds	15	file
+2019	D14	315	2	Wooden Holds	w21	file
+2019	D15	0	2	Hold Set B	138	file
+2019	D16	315	2	Original School Holds	10	file
+2019	D17	135	2	Original School Holds	12	file
+2019	D18	0	2	Hold Set A	91	file
+2019	D2	225	2	Original School Holds	29	file
+2019	D3	135	2	Hold Set A	82	file
+2019	D4	315	2	Hold Set A	65	file
+2019	D5	45	2	Wooden Holds B	w48	file
+2019	D6	315	2	Original School Holds	2	file
+2019	D7	45	2	Wooden Holds	w24	file
+2019	D8	180	2	Original School Holds	34	file
+2019	E1	225	2	Hold Set B	134	file
+2019	E11	45	2	Hold Set B	139	file
+2019	E12	225	2	Hold Set A	54	file
+2019	E13	270	2	Wooden Holds B	w34	file
+2019	E14	315	2	Original School Holds	39	file
+2019	E16	270	2	Wooden Holds	w06	file
+2019	E17	315	2	Hold Set A	85	file
+2019	E18	270	2	Wooden Holds	w08	file
+2019	E2	0	2	Original School Holds	1	file
+2019	E3	225	2	Hold Set B	100	file
+2019	E4	225	2	Wooden Holds	w07	file
+2019	E5	0	2	Hold Set B	105	file
+2019	E6	90	2	Wooden Holds B	w41	file
+2019	E7	45	2	Hold Set A	78	file
+2019	E9	45	2	Hold Set B	114	file
+2019	F1	0	2	Original School Holds	19	file
+2019	F10	225	2	Wooden Holds B	w44	file
+2019	F11	315	2	Wooden Holds	w16	file
+2019	F13	135	2	Wooden Holds	w18	file
+2019	F16	45	2	Hold Set A	67	file
+2019	F17	0	2	Hold Set A	76	file
+2019	F18	0	2	Original School Holds	28	file
+2019	F2	180	2	Hold Set B	111	file
+2019	F3	225	2	Hold Set A	56	file
+2019	F4	0	2	Hold Set B	136	file
+2019	F5	0	2	Original School Holds	35	file
+2019	F6	0	2	Hold Set B	116	file
+2019	F7	90	2	Wooden Holds	w25	file
+2019	F8	315	2	Hold Set A	73	file
+2019	F9	45	2	Wooden Holds	w05	file
+2019	G1	135	2	Hold Set B	109	file
+2019	G10	270	2	Hold Set B	126	file
+2019	G11	135	2	Original School Holds	33	file
+2019	G12	135	2	Wooden Holds B	w53	file
+2019	G14	270	2	Wooden Holds	w26	file
+2019	G15	0	2	Hold Set B	122	file
+2019	G16	90	2	Wooden Holds	w04	file
+2019	G17	0	2	Hold Set B	127	file
+2019	G18	90	2	Wooden Holds	w02	file
+2019	G2	135	2	Hold Set A	63	file
+2019	G3	0	2	Original School Holds	4	file
+2019	G4	90	2	Original School Holds	32	file
+2019	G6	225	2	Hold Set A	74	file
+2019	G7	45	2	Original School Holds	27	file
+2019	G8	45	2	Wooden Holds B	w33	file
+2019	G9	0	2	Hold Set B	140	file
+2019	H1	0	2	Hold Set A	62	file
+2019	H12	0	2	Hold Set A	90	file
+2019	H14	0	2	Original School Holds	22	file
+2019	H15	180	2	Wooden Holds B	w46	file
+2019	H16	0	2	Hold Set A	80	file
+2019	H17	45	2	Original School Holds	20	file
+2019	H18	0	2	Hold Set B	128	file
+2019	H2	180	2	Hold Set B	132	file
+2019	H3	90	2	Hold Set B	110	file
+2019	H4	45	2	Hold Set A	87	file
+2019	H5	315	2	Hold Set B	125	file
+2019	H7	0	2	Original School Holds	30	file
+2019	H8	315	2	Wooden Holds	w32	file
+2019	H9	270	2	Wooden Holds B	w45	file
+2019	I1	135	2	Original School Holds	37	file
+2019	I10	90	2	Wooden Holds	w30	file
+2019	I11	135	2	Wooden Holds	w14	file
+2019	I12	315	2	Wooden Holds	w09	file
+2019	I13	0	2	Hold Set A	88	file
+2019	I14	135	2	Wooden Holds B	w39	file
+2019	I15	0	2	Hold Set B	141	file
+2019	I16	0	2	Hold Set B	123	file
+2019	I18	0	2	Hold Set A	84	file
+2019	I2	135	2	Hold Set A	53	file
+2019	I3	45	2	Hold Set A	60	file
+2019	I4	270	2	Wooden Holds	w19	file
+2019	I5	0	2	Original School Holds	38	file
+2019	I6	315	2	Wooden Holds	w29	file
+2019	I7	225	2	Wooden Holds	w01	file
+2019	I8	0	2	Hold Set A	86	file
+2019	J1	180	2	Hold Set A	61	file
+2019	J10	45	2	Original School Holds	31	file
+2019	J11	270	2	Wooden Holds B	w50	file
+2019	J12	270	2	Wooden Holds	w12	file
+2019	J13	90	2	Wooden Holds	w20	file
+2019	J14	90	2	Hold Set A	68	file
+2019	J15	135	2	Wooden Holds B	w55	file
+2019	J16	0	2	Original School Holds	5	file
+2019	J17	0	2	Hold Set B	108	file
+2019	J18	270	2	Wooden Holds B	w56	file
+2019	J2	135	2	Hold Set B	106	file
+2019	J4	90	2	Hold Set B	112	file
+2019	J6	0	2	Hold Set A	51	file
+2019	J7	0	2	Original School Holds	40	file
+2019	J8	315	2	Hold Set B	118	file
+2019	K1	180	2	Original School Holds	23	file
+2019	K10	90	2	Hold Set A	79	file
+2019	K11	45	2	Original School Holds	24	file
+2019	K12	135	2	Wooden Holds	w31	file
+2019	K13	270	2	Original School Holds	9	file
+2019	K14	315	2	Wooden Holds B	w40	file
+2019	K15	45	2	Hold Set A	57	file
+2019	K16	270	2	Wooden Holds	w17	file
+2019	K17	45	2	Hold Set A	59	file
+2019	K18	0	2	Original School Holds	18	file
+2019	K2	135	2	Hold Set B	107	file
+2019	K3	135	2	Original School Holds	26	file
+2019	K4	135	2	Hold Set A	52	file
+2019	K5	0	2	Original School Holds	7	file
+2019	K6	315	2	Wooden Holds	w03	file
+2019	K7	270	2	Wooden Holds B	w35	file
+2019	K8	0	2	Hold Set B	133	file
+2019	K9	315	2	Hold Set B	124	file
+2024	A12	315	1	Wooden Holds B	w44	matched
+2024	A13	45	1	Wooden Holds	w30	matched
+2024	A18	90	1	Wooden Holds B	w53	matched
+2024	A2	315	1	Wooden Holds	w08	matched
+2024	A4	315	1	Wooden Holds B	w52	matched
+2024	A6	90	1	Wooden Holds	w11	matched
+2024	A7	180	1	Wooden Holds B	w46	matched
+2024	B1	315	1	Wooden Holds	w28	matched
+2024	B16	90	1	Wooden Holds	w23	matched
+2024	B17	45	1	Wooden Holds B	w33	matched
+2024	B7	45	1	Wooden Holds	w31	matched
+2024	C1	270	1	Wooden Holds	w32	matched
+2024	C6	315	1	Wooden Holds B	w45	matched
+2024	C7	45	1	Wooden Holds B	w51	matched
+2024	C9	90	1	Wooden Holds	w05	matched
+2024	D11	45	1	Wooden Holds B	w54	matched
+2024	D13	270	1	Wooden Holds	w03	matched
+2024	D16	45	1	Wooden Holds B	w49	matched
+2024	D17	135	1	Wooden Holds	w14	matched
+2024	D18	270	1	Wooden Holds	w12	matched
+2024	D2	225	1	Wooden Holds	w13	matched
+2024	D3	45	1	Wooden Holds	w18	matched
+2024	D8	90	1	Wooden Holds	w10	matched
+2024	E1	270	1	Wooden Holds	w26	matched
+2024	E12	90	1	Wooden Holds B	w55	matched
+2024	E15	270	1	Wooden Holds	w21	matched
+2024	E18	270	1	Wooden Holds	w01	matched
+2024	E2	225	1	Wooden Holds	w20	matched
+2024	E3	315	1	Wooden Holds	w17	matched
+2024	E7	270	1	Wooden Holds	w06	matched
+2024	F9	225	1	Wooden Holds B	w34	matched
+2024	G11	270	1	Wooden Holds B	w37	matched
+2024	G14	180	1	Wooden Holds B	w39	matched
+2024	G16	315	1	Wooden Holds B	w47	matched
+2024	G2	0	1	Wooden Holds	w15	matched
+2024	H1	270	1	Wooden Holds	w28	matched
+2024	H11	225	1	Wooden Holds B	w40	matched
+2024	H16	225	1	Wooden Holds B	w35	matched
+2024	H17	90	1	Wooden Holds	w04	matched
+2024	H6	180	1	Wooden Holds B	w41	matched
+2024	H8	315	1	Wooden Holds	w24	matched
+2024	I13	270	1	Wooden Holds B	w42	matched
+2024	I15	270	1	Wooden Holds B	w36	matched
+2024	I16	135	1	Wooden Holds	w22	matched
+2024	I2	90	1	Wooden Holds	w25	matched
+2024	J1	0	1	Wooden Holds	w16	matched
+2024	J13	315	1	Wooden Holds B	w48	matched
+2024	J18	90	1	Wooden Holds B	w43	matched
+2024	J2	45	1	Wooden Holds B	w50	matched
+2024	J4	135	1	Wooden Holds	w07	matched
+2024	J7	315	1	Wooden Holds	w09	matched
+2024	K15	270	1	Wooden Holds B	w56	matched
+2024	K3	270	1	Wooden Holds	w19	matched
+2024	K9	270	1	Wooden Holds	w29	matched
+mini2020	A10	315	2	Original School Holds	12	file
+mini2020	A11	270	2	Wooden Holds B	w42	file
+mini2020	A12	0	2	Original School Holds	14	file
+mini2020	A2	225	2	Original School Holds	23	file
+mini2020	A3	225	2	Original School Holds	17	file
+mini2020	A4	315	2	Wooden Holds	w24	file
+mini2020	A5	45	2	Wooden Holds	w14	file
+mini2020	A7	0	2	Original School Holds	5	file
+mini2020	A8	180	2	Wooden Holds B	w39	file
+mini2020	B10	270	2	Wooden Holds	w26	file
+mini2020	B11	270	2	Wooden Holds B	w36	file
+mini2020	B12	270	2	Wooden Holds	w21	file
+mini2020	B2	270	2	Wooden Holds	w02	file
+mini2020	B3	225	2	Original School Holds	24	file
+mini2020	B4	90	2	Wooden Holds B	w48	file
+mini2020	B5	0	2	Original School Holds	40	file
+mini2020	B6	45	2	Wooden Holds	w04	file
+mini2020	B7	225	2	Wooden Holds B	w50	file
+mini2020	B8	270	2	Wooden Holds	w06	file
+mini2020	B9	0	2	Original School Holds	2	file
+mini2020	C10	315	2	Original School Holds	31	file
+mini2020	C11	315	2	Wooden Holds B	w45	file
+mini2020	C12	90	2	Wooden Holds B	w53	file
+mini2020	C2	225	2	Original School Holds	21	file
+mini2020	C5	270	2	Wooden Holds	w32	file
+mini2020	C6	0	2	Original School Holds	30	file
+mini2020	C7	90	2	Wooden Holds B	w33	file
+mini2020	C8	225	2	Original School Holds	36	file
+mini2020	C9	45	2	Wooden Holds	w16	file
+mini2020	D10	90	2	Wooden Holds	w28	file
+mini2020	D11	225	2	Wooden Holds B	w35	file
+mini2020	D12	90	2	Wooden Holds B	w46	file
+mini2020	D2	45	2	Original School Holds	13	file
+mini2020	D4	0	2	Original School Holds	38	file
+mini2020	D5	45	2	Wooden Holds B	w43	file
+mini2020	D7	135	2	Wooden Holds	w18	file
+mini2020	D8	45	2	Original School Holds	20	file
+mini2020	D9	45	2	Wooden Holds B	w49	file
+mini2020	E10	270	2	Wooden Holds B	w40	file
+mini2020	E12	90	2	Wooden Holds	w05	file
+mini2020	E2	270	2	Original School Holds	6	file
+mini2020	E3	315	2	Wooden Holds B	w52	file
+mini2020	E5	135	2	Wooden Holds	w07	file
+mini2020	E6	45	2	Original School Holds	26	file
+mini2020	E8	315	2	Wooden Holds	w09	file
+mini2020	E9	45	2	Original School Holds	27	file
+mini2020	F10	225	2	Wooden Holds	w29	file
+mini2020	F11	0	2	Original School Holds	11	file
+mini2020	F12	270	2	Wooden Holds B	w44	file
+mini2020	F2	315	2	Original School Holds	3	file
+mini2020	F3	135	2	Wooden Holds	w15	file
+mini2020	F5	135	2	Wooden Holds	w25	file
+mini2020	F7	225	2	Wooden Holds	w01	file
+mini2020	F8	270	2	Wooden Holds B	w37	file
+mini2020	G10	180	2	Original School Holds	34	file
+mini2020	G11	45	2	Wooden Holds B	w51	file
+mini2020	G12	0	2	Original School Holds	28	file
+mini2020	G3	90	2	Original School Holds	9	file
+mini2020	G4	0	2	Original School Holds	35	file
+mini2020	G5	45	2	Wooden Holds B	w47	file
+mini2020	G6	90	2	Wooden Holds	w22	file
+mini2020	G8	90	2	Original School Holds	39	file
+mini2020	G9	270	2	Wooden Holds	w03	file
+mini2020	H11	135	2	Wooden Holds B	w38	file
+mini2020	H12	270	2	Wooden Holds B	w41	file
+mini2020	H2	90	2	Original School Holds	10	file
+mini2020	H5	135	2	Wooden Holds	w11	file
+mini2020	H6	180	2	Original School Holds	15	file
+mini2020	H7	90	2	Wooden Holds B	w55	file
+mini2020	H8	270	2	Wooden Holds	w13	file
+mini2020	I10	0	2	Original School Holds	25	file
+mini2020	I11	135	2	Wooden Holds	w20	file
+mini2020	I12	90	2	Wooden Holds	w30	file
+mini2020	I2	135	2	Original School Holds	37	file
+mini2020	I3	225	2	Original School Holds	1	file
+mini2020	I5	180	2	Original School Holds	19	file
+mini2020	I6	270	2	Wooden Holds	w17	file
+mini2020	I7	135	2	Wooden Holds	w23	file
+mini2020	I8	90	2	Original School Holds	32	file
+mini2020	I9	135	2	Wooden Holds	w31	file
+mini2020	J10	135	2	Wooden Holds	w10	file
+mini2020	J11	135	2	Wooden Holds B	w54	file
+mini2020	J12	270	2	Original School Holds	8	file
+mini2020	J2	135	2	Original School Holds	4	file
+mini2020	J3	180	2	Original School Holds	7	file
+mini2020	J4	135	2	Original School Holds	29	file
+mini2020	J6	315	2	Wooden Holds B	w56	file
+mini2020	J7	225	2	Original School Holds	33	file
+mini2020	J8	315	2	Wooden Holds	w27	file
+mini2020	K11	270	2	Wooden Holds	w08	file
+mini2020	K12	0	2	Original School Holds	18	file
+mini2020	K2	135	2	Original School Holds	16	file
+mini2020	K3	45	2	Wooden Holds	w19	file
+mini2020	K4	45	2	Wooden Holds B	w34	file
+mini2020	K8	270	2	Wooden Holds	w12	file
+mini2020	K9	45	2	Original School Holds	22	file
+mini2025	A1	270	1	Wooden Holds B	w34	matched
+mini2025	A10	45	1	Original School Holds	27	matched
+mini2025	A11	45	1	Wooden Holds B	w54	matched
+mini2025	A2	270	1	Original School Holds	1	matched
+mini2025	A4	45	1	Original School Holds	15	matched
+mini2025	A5	90	1	Wooden Holds B	w52	matched
+mini2025	A7	315	1	Original School Holds	18	matched
+mini2025	A8	225	1	Wooden Holds B	w45	matched
+mini2025	A9	270	1	Wooden Holds B	w35	matched
+mini2025	B1	90	1	Original School Holds	9	matched
+mini2025	B10	270	1	Wooden Holds B	w42	matched
+mini2025	B2	90	1	Wooden Holds B	w33	matched
+mini2025	B3	45	1	Original School Holds	19	matched
+mini2025	B4	225	1	Original School Holds	29	matched
+mini2025	B5	45	1	Wooden Holds B	w38	matched
+mini2025	B9	315	1	Original School Holds	28	matched
+mini2025	C11	135	1	Original School Holds	40	matched
+mini2025	C2	270	1	Original School Holds	4	matched
+mini2025	C3	90	1	Original School Holds	10	matched
+mini2025	C5	0	1	Original School Holds	35	matched
+mini2025	C6	315	1	Wooden Holds B	w47	matched
+mini2025	C9	270	1	Wooden Holds B	w37	matched
+mini2025	D10	225	1	Original School Holds	34	matched
+mini2025	D12	0	1	Original School Holds	5	matched
+mini2025	D2	135	1	Original School Holds	7	matched
+mini2025	D3	315	1	Original School Holds	3	matched
+mini2025	E1	225	1	Original School Holds	6	matched
+mini2025	E2	135	1	Original School Holds	37	matched
+mini2025	E3	135	1	Wooden Holds B	w44	matched
+mini2025	E5	315	1	Wooden Holds B	w51	matched
+mini2025	F1	180	1	Original School Holds	12	matched
+mini2025	F12	90	1	Wooden Holds B	w53	matched
+mini2025	F3	180	1	Original School Holds	22	matched
+mini2025	F6	225	1	Original School Holds	36	matched
+mini2025	F7	135	1	Original School Holds	33	matched
+mini2025	F8	90	1	Wooden Holds B	w55	matched
+mini2025	G1	180	1	Original School Holds	14	matched
+mini2025	G10	0	1	Original School Holds	11	matched
+mini2025	G3	225	1	Original School Holds	30	matched
+mini2025	G5	315	1	Original School Holds	23	matched
+mini2025	G6	0	1	Wooden Holds B	w56	matched
+mini2025	G7	315	1	Wooden Holds B	w50	matched
+mini2025	G8	45	1	Original School Holds	32	matched
+mini2025	H11	45	1	Original School Holds	31	matched
+mini2025	H12	0	1	Original School Holds	39	matched
+mini2025	H2	90	1	Original School Holds	25	matched
+mini2025	H9	0	1	Wooden Holds B	w48	matched
+mini2025	I11	225	1	Wooden Holds B	w40	matched
+mini2025	I12	90	1	Wooden Holds B	w43	matched
+mini2025	I3	45	1	Original School Holds	20	matched
+mini2025	I4	45	1	Original School Holds	38	matched
+mini2025	I6	180	1	Wooden Holds B	w41	matched
+mini2025	J1	90	1	Original School Holds	8	matched
+mini2025	J10	270	1	Wooden Holds B	w36	matched
+mini2025	J3	270	1	Original School Holds	19	matched
+mini2025	J5	45	1	Original School Holds	2	matched
+mini2025	J6	135	1	Wooden Holds B	w49	matched
+mini2025	J7	0	1	Original School Holds	21	matched
+mini2025	J8	315	1	Original School Holds	24	matched
+mini2025	K1	45	1	Original School Holds	13	matched
+mini2025	K10	180	1	Wooden Holds B	w39	matched
+mini2025	K2	90	1	Original School Holds	17	matched
+mini2025	K4	225	1	Wooden Holds B	w46	matched
+mini2025	K9	0	1	Original School Holds	26	matched
