@@ -8,14 +8,14 @@ public class DumpMoves {
     static List<Moves.Hold> holds(String part, HoldInfo info, int angle) {
         List<Moves.Hold> l = new ArrayList<>();
         for (String h : part.split(",")) { if (h.isEmpty()) continue; int c = h.charAt(0) - 'A', r = Integer.parseInt(h.substring(1)); int pos = c * 18 + r - 1;
-            l.add(new Moves.Hold(c, r, info.arrow[pos], info.grade(pos, angle), h)); }
+            l.add(new Moves.Hold(c, r, info.arrow[pos], info.grade(pos, angle), h, info.room[pos], info.hard(pos, angle))); }
         return l;
     }
     public static void main(String[] a) throws Exception {
         try (InputStream in = new FileInputStream(a[0] + "/holds.tsv")) { HoldInfo.load(in); }
         int min = a.length > 1 ? Integer.parseInt(a[1]) : 10;
         PrintStream out = new PrintStream(new BufferedOutputStream(new FileOutputStream("moves.tsv")));
-        int[][] grips = new int[2][5]; long t0 = System.currentTimeMillis(); int n = 0;
+        int[][] grips = new int[2][5]; int[] bare = new int[2]; long t0 = System.currentTimeMillis(); int n = 0;
         for (String b : new String[]{"2016","2017","2019","2024","mini2020","mini2025"}) {
             HoldInfo info = HoldInfo.of(b);
             BufferedReader r = new BufferedReader(new InputStreamReader(new GZIPInputStream(new FileInputStream(a[0] + "/problems_" + b + ".tsv.gz")), "UTF-8"));
@@ -32,12 +32,12 @@ public class DumpMoves {
                 StringBuilder sb = new StringBuilder(b + "\t" + ang + "\t" + g + "\t" + (bench ? 1 : 0) + "\t" + rep);
                 for (float v : f) sb.append('\t').append(v);
                 out.println(sb); n++;
-                for (Moves.Step st : beta.steps) grips[ang == 25 ? 1 : 0][st.grip]++;
+                for (Moves.Step st : beta.steps) { grips[ang == 25 ? 1 : 0][st.grip]++; if (st.bare) bare[ang == 25 ? 1 : 0]++; }
                 if (n <= 3) System.out.println(x[0] + " " + x[1] + ": " + beta.describe() + " | skipped " + beta.skipped.size());
             }
         }
         out.close();
         System.out.println(n + " problems in " + (System.currentTimeMillis() - t0) + " ms");
-        for (int i = 0; i < 2; i++) System.out.println((i == 0 ? "40" : "25") + " degrees, holds held as: straight " + grips[i][0] + ", side pull " + grips[i][1] + ", gaston " + grips[i][2] + ", undercling " + grips[i][3] + ", unknown " + grips[i][4]);
+        for (int i = 0; i < 2; i++) System.out.println((i == 0 ? "40" : "25") + " degrees, holds held as: straight " + grips[i][0] + ", side pull " + grips[i][1] + ", gaston " + grips[i][2] + ", undercling " + grips[i][3] + ", unknown " + grips[i][4] + "; gastons with no foot under them " + bare[i]);
     }
 }

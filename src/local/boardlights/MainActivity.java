@@ -192,6 +192,8 @@ public class MainActivity extends Activity {
 
         buildUi();
         loadSetup(setup);
+        // A fresh start opens on the start screen; coming back to where you were doesn't.
+        if (saved == null && !welcomed) showWelcome();
         startBluetooth();
         main.postDelayed(rescan, 20000);
         registerReceiver(bluetoothState, new android.content.IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED));
@@ -199,6 +201,32 @@ public class MainActivity extends Activity {
         lists.execute(() -> Updater.sweep(getApplicationContext()));
         findBackupServer();
         if (saved == null) handleIntent(getIntent());
+    }
+
+    // ------------------------------------------------------------------ the start screen
+    private static boolean welcomed;    // Begin was pressed since the app started
+    private View welcome;
+
+    private void showWelcome() {
+        if (welcome != null) return;
+        String version = "";
+        try {
+            version = "version " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception ignored) {
+        }
+        welcome = Welcome.build(this, version, () -> {
+            welcomed = true;
+            closeWelcome();
+        });
+        addContentView(welcome, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void closeWelcome() {
+        if (welcome == null) return;
+        View v = welcome;
+        welcome = null;
+        if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+        Welcome.release(v);
     }
 
     private static int clamp(int v, int count) {
@@ -250,6 +278,8 @@ public class MainActivity extends Activity {
     private int testW, testH;
     private boolean testing;        // the filters chosen for a test aren't remembered
     private boolean testKeep;       // this test is about keeping an unsaved problem
+    private boolean testUnsave;     // what this test saves is taken out again, and is not backed up
+    private Problem testSaved;      // the problem saved last
     private View testDialogView;    // what the AI dialog shows, for a test's picture of it
 
     /** In a test that isn't about it, the problem the user hadn't saved is left as it was kept. */
@@ -259,6 +289,8 @@ public class MainActivity extends Activity {
 
     private void testShot(final Intent in) {
         testing = true;
+        if (!"home".equals(in.getStringExtra("do"))) closeWelcome();
+        else showWelcome();
         if (in.getStringExtra("name") != null) prefs.edit().putString("userName", in.getStringExtra("name")).apply();
         testW = Math.min(2000, in.getIntExtra("w", 0));
         testH = Math.min(2000, in.getIntExtra("h", 0));
@@ -271,6 +303,7 @@ public class MainActivity extends Activity {
             }
         }
         testKeep = in.getBooleanExtra("keep", false) || in.hasExtra("draft");
+        testUnsave = in.getBooleanExtra("unsave", false);
         if (editing && !testKeep) {
             // Out of the editor for the test, but the user's unsaved problem stays kept for later.
             String kept = prefs.getString(draftKey(), null);
@@ -298,6 +331,8 @@ public class MainActivity extends Activity {
                 a.length = 3;
                 a.reach = in.getIntExtra("reach", 6);
                 a.feel = in.getIntExtra("feel", 0);
+                a.feet = in.getBooleanExtra("feet", false);
+                a.pair = in.getBooleanExtra("pair", false);
                 a.temperature = 1f;
                 if (in.hasExtra("grade")) a.grade = clamp(in.getIntExtra("grade", 4), Grades.FONT.length);
                 if (in.hasExtra("show")) {
@@ -347,6 +382,22 @@ public class MainActivity extends Activity {
                             }
                         }
                         drawScreen(in.getStringExtra("shot"));
+                        if (testUnsave && testSaved != null && !loading) {
+                            // The test's problem and its copy for the other angle go out again, as if never saved.
+                            Problem tw = twinOf(testSaved);
+                            android.util.Log.i("BoardLights", "test saved " + testSaved.name + " " + testSaved.angle + " " + testSaved.grade
+                                    + " | twin " + (tw == null ? "none" : tw.name + " " + tw.angle + " " + tw.grade + " same holds "
+                                    + (tw.start.equals(testSaved.start) && tw.moves.equals(testSaved.moves) && tw.end.equals(testSaved.end))));
+                            mine.remove(testSaved);
+                            if (tw != null) mine.remove(tw);
+                            try {
+                                ProblemStore.saveMine(MainActivity.this, setup, mine);
+                            } catch (Exception e) {
+                                android.util.Log.w("BoardLights", "test clean-up", e);
+                            }
+                            current = null;
+                            refilterNow();
+                        }
                         testW = testH = 0;
                         rebuildUi();
                     }, in.getBooleanExtra("guess", false) ? 6000 : 700);
@@ -360,6 +411,7 @@ public class MainActivity extends Activity {
         if (destroyed) return;
         Configuration c = getResources().getConfiguration();
         int w = dp(testW > 0 ? testW : c.screenWidthDp), h = dp(testH > 0 ? testH : c.screenHeightDp);
+        final View root = welcome != null ? welcome : this.root;
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
         root.layout(0, 0, w, h);
@@ -494,7 +546,7 @@ public class MainActivity extends Activity {
     private View boardPane, searchRow, actionRow, navBar;
     private TextView boardButton, filterButton, banner, countText, infoText, legend, sideLegend;
     private TextView chipA, chipB, chipG;
-    private Button backButton, sideBack, stopButton, anotherButton, guessButton, undoButton;
+    private Button backButton, sideBack, stopButton, anotherButton, optionsButton, guessButton, undoButton;
     private final List<Button> sentButtons = new ArrayList<>(), favButtons = new ArrayList<>();
     private EditText search, editName;
     private Spinner editGrade, editAngle;
@@ -768,6 +820,11 @@ public class MainActivity extends Activity {
         }
         arrangeBody();
         setContentView(root);
+        if (welcome != null) {
+            // The start screen stays on top of a screen that was built again (turned, resized).
+            if (welcome.getParent() instanceof ViewGroup) ((ViewGroup) welcome.getParent()).removeView(welcome);
+            addContentView(welcome, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
         showBoardName();
         showLinkStatus();
         showProblem(current);
@@ -1523,7 +1580,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (messageText != null) {
+        if (welcome != null) {
+            welcomed = true;
+            closeWelcome();
+        } else if (messageText != null) {
             stopMessage(true);
         } else if (editing) {
             leaveDraft(() -> { });
@@ -1662,6 +1722,10 @@ public class MainActivity extends Activity {
         b.addView(button("Light it", v -> light(draft, true)));
         anotherButton = button("Another", v -> buildAi(aiLast));
         b.addView(anotherButton);
+        // The AI's settings without going back to where the problem was asked for.
+        optionsButton = button("\u2699", v -> showAi());
+        optionsButton.setContentDescription("AI options");
+        b.addView(optionsButton);
         b.addView(button("Clear", v -> {
             if (draft == null || draft.holdCount() == 0) return;
             remember(false);
@@ -1679,8 +1743,8 @@ public class MainActivity extends Activity {
         // The buttons on one row, sharing the width.
         for (int i = 0; i < b.getChildCount(); i++) {
             Button x = (Button) b.getChildAt(i);
-            x.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-            x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            x.setLayoutParams(new LinearLayout.LayoutParams(0, -2, x == optionsButton ? 0.55f : 1));
+            x.setTextSize(TypedValue.COMPLEX_UNIT_SP, x == optionsButton ? 17 : 13);
             x.setMaxLines(1);
             x.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
@@ -2426,6 +2490,7 @@ public class MainActivity extends Activity {
         editGrade.setSelection(g < 0 ? 4 : g);
         editAngle.setSelection(draft.angle == 25 ? 1 : 0);
         anotherButton.setVisibility(aiLast != null && editingOriginal == null ? View.VISIBLE : View.GONE);
+        optionsButton.setVisibility(anotherButton.getVisibility());
         guessButton.setVisibility(View.VISIBLE);
         undoButton.setEnabled(!undo.isEmpty());
     }
@@ -2507,6 +2572,7 @@ public class MainActivity extends Activity {
         // A problem the AI made is told on the scale it was made on (see Maker.aim).
         final boolean fromAi = aiLast != null && editingOriginal == null;
         final int feel = prefs.getInt("aiFeel", 0);
+        final boolean aiFeet = aiLast != null && aiLast.feet;
         guessButton.setEnabled(false);
         ai.execute(() -> {
             float g = -1;
@@ -2525,7 +2591,7 @@ public class MainActivity extends Activity {
                 if (!m.start.isEmpty() && !m.end.isEmpty()) {
                     Maker.measure(m, angle);
                     if (!m.beta.steps.isEmpty()) {
-                        g = fromAi ? Math.max(0, Maker.felt(m.grade, feel)) : Math.max(0, m.grade);
+                        g = fromAi ? Math.max(0, Maker.felt(m.grade, feel, aiFeet, angle, mix ? "mix" : board)) : Math.max(0, m.grade);
                         how = m.beta.describe();
                     }
                 }
@@ -2694,20 +2760,63 @@ public class MainActivity extends Activity {
         if (draft.date == null || draft.date.isEmpty() || editingOriginal == null) draft.date = today();
         int i = before == null ? -1 : mine.indexOf(before);
         if (i >= 0) mine.set(i, draft); else mine.add(0, draft);
+        // The same climb for the other angle: same name and holds, the grade two steps away.
+        Problem twinBefore = twinOf(draft);
+        Problem twin = atOtherAngle(draft, twinBefore);
+        int ti = twinBefore == null ? -1 : mine.indexOf(twinBefore);
+        if (ti >= 0) mine.set(ti, twin); else mine.add(mine.indexOf(draft) + 1, twin);
         if (!persistMine()) {
             // It's still only here in the editor: leave that open.
+            if (ti >= 0) mine.set(ti, twinBefore); else mine.remove(twin);
             if (i >= 0) mine.set(i, before); else mine.remove(draft);
             return false;
         }
         if (before != null && !before.deleted) carryMarks(before.key(), draft);
+        if (twinBefore != null && !twinBefore.deleted) carryMarks(twinBefore.key(), twin);
+        testSaved = draft;
         Problem saved = draft;
         stopEditing();
         current = saved;
         showProblem(saved);
         refilterNow();
-        toast("Saved \"" + saved.name + "\". Find it under Filters \u2192 Show \u2192 "
+        toast("Saved \"" + saved.name + "\" for " + saved.angle + "\u00B0 (" + saved.grade + ") and for " + twin.angle + "\u00B0 ("
+                + twin.grade + "). Find it under Filters \u2192 Show \u2192 "
                 + (AI_SETTER.equals(saved.setter) ? "My AI climbs." : "My problems."));
         return true;
+    }
+
+    // A problem of ours is kept for both angles: saving it for one makes (or brings up to date)
+    // the same climb for the other, with the same name and the grade ANGLE_STEPS away, harder at
+    // 40 degrees. The two know each other by their ids: the second one's id is made from the first's.
+
+    private static String twinId(String id) {
+        return UUID.nameUUIDFromBytes(("other angle of " + id).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+    }
+
+    /** The same climb at the other angle, if we have it (it may be marked deleted). */
+    private Problem twinOf(Problem p) {
+        String t = twinId(p.id);
+        for (Problem o : mine) if (o != p && !o.id.equals(p.id) && (o.id.equals(t) || twinId(o.id).equals(p.id))) return o;
+        return null;
+    }
+
+    private Problem atOtherAngle(Problem p, Problem old) {
+        Problem t = new Problem();
+        t.name = p.name;
+        t.setter = p.setter;
+        t.date = p.date;
+        t.mine = true;
+        t.angle = p.angle == 25 ? 40 : 25;
+        int g = Grades.rank(p.grade);
+        t.grade = g < 0 ? p.grade
+                : Grades.FONT[Math.max(0, Math.min(Grades.FONT.length - 1, g + (t.angle == 40 ? Maker.ANGLE_STEPS : -Maker.ANGLE_STEPS)))];
+        t.start.addAll(p.start);
+        t.moves.addAll(p.moves);
+        t.end.addAll(p.end);
+        t.holdsChanged();
+        t.id = old != null ? old.id : twinId(p.id);
+        t.modified = stamp(old == null ? 0 : old.modified);
+        return t;
     }
 
     /** A problem of ours was changed: its send and its heart go along to the new version. */
@@ -2785,6 +2894,7 @@ public class MainActivity extends Activity {
             toast("Could not save: " + e.getMessage());
             return false;
         }
+        if (testing && testUnsave) return true;       // a test's problem never reaches the backup
         markChanged(setup);
         syncSoon(4000);
         return true;
@@ -2803,7 +2913,8 @@ public class MainActivity extends Activity {
         int grade, angle, length, reach;
         int feel;               // steps easier (-) or harder (+) than the usual, see Maker.aim
         float temperature;
-        boolean feet = true;    // add foot holds where the hands have nothing to stand on
+        boolean feet;           // add foot holds where the hands have nothing to stand on
+        boolean pair;           // a test: the mixed wall problem is to use both holds of a light
     }
 
     private static final String[] AI_TARGETS = {"mix2", "2016", "2017", "2019", "2024"};
@@ -2900,12 +3011,13 @@ public class MainActivity extends Activity {
             int f = feel.getProgress() - Maker.MAX_FEEL;
             feelText.setText("How hard for the grade: " + (f == 0 ? "usual" : Math.abs(f) + (f < 0 ? " easier" : " harder"))
                     + ". Slide left if the problems feel too hard for their grade, right if too easy.");
-            float aim = Maker.aim(g, f);
-            float cm = Maker.targetCm(aim, level);
-            String how = level == 6 ? "the usual for " + Grades.FONT[g]
-                    : level < 6 ? "shorter than usual for " + Grades.FONT[g] : "longer than usual for " + Grades.FONT[g];
             int deg = angle.getSelectedItemPosition() == 1 ? 25 : 40;
-            int low = Maker.easiest(Board.gym ? setup : AI_TARGETS[target.getSelectedItemPosition()], deg);
+            final String where = Board.gym ? setup : AI_TARGETS[target.getSelectedItemPosition()];
+            float aim = Maker.aim(g, f, false, deg, where);
+            float cm = Maker.targetCm(Maker.moveAim(g, f), level);
+            String how = level == 6 ? "the usual for " + Grades.FONT[g] + " (now and then a little shorter or longer, to mix it up)"
+                    : level < 6 ? "shorter than usual for " + Grades.FONT[g] : "longer than usual for " + Grades.FONT[g];
+            int low = Maker.easiest(where, deg);
             String floor = aim >= low ? "" : "\nAt " + deg + "\u00B0 the easiest benchmarks here are " + Grades.FONT[low]
                     + ": it takes the best holds and short moves, but it may still feel harder than " + Grades.FONT[g]
                     + (deg == 40 ? ". 25\u00B0 goes easier." : ".");
@@ -2940,7 +3052,8 @@ public class MainActivity extends Activity {
         p.addView(note);
         final android.widget.CheckBox feet = new android.widget.CheckBox(this);
         feet.setText("Add foot holds where the feet would have nothing");
-        feet.setChecked(prefs.getBoolean("aiFeet", true));
+        // Off unless asked for: the problems come out easier with them. ("aiFeet" was the old one, on by default.)
+        feet.setChecked(prefs.getBoolean("aiFeet2", false));
         p.addView(feet);
         TextView feetNote = new TextView(this);
         feetNote.setText("Up to three, on top of the number of holds above, and only where using one as a hand "
@@ -2964,7 +3077,7 @@ public class MainActivity extends Activity {
                     a.reach = reach.getProgress() + 1;
                     a.feel = feel.getProgress() - Maker.MAX_FEEL;
                     a.feet = feet.isChecked();
-                    prefs.edit().putBoolean("aiFeet", a.feet).apply();
+                    prefs.edit().putBoolean("aiFeet2", a.feet).apply();
                     SharedPreferences.Editor e = prefs.edit().putInt("aiGrade", a.grade)
                             .putInt("aiAngle", angle.getSelectedItemPosition())
                             .putInt("aiLength", length.getSelectedItemPosition())
@@ -3040,20 +3153,31 @@ public class MainActivity extends Activity {
                 List<Maker.Spot> spots = mix ? Maker.mixSpots(walls, a.angle)
                         : Maker.boardSpots(a.target, walls.get(a.target), Board.rows(a.target), a.angle);
                 // What to aim for so that it feels like the grade asked for.
-                final float aim = Maker.aim(a.grade, a.feel);
+                final Maker.Ask q = new Maker.Ask();
+                q.aim = Maker.aim(a.grade, a.feel, a.feet, a.angle, a.target);
+                q.moveAim = Maker.moveAim(a.grade, a.feel);
+                q.angle = a.angle;
+                q.length = a.length;
+                q.reach = Maker.variedReach(a.reach, rnd);
+                // The mixed wall, one problem in four: both holds of one light, which then shows red.
+                final boolean pair = mix && (a.pair || rnd.nextInt(4) == 0);
+                q.pairs = pair ? 1 : 0;
+                // The easier grades: a gaston gets a hold under it for a foot.
+                q.gastonFeet = a.grade <= Maker.GASTON_FOOT_TO;
                 Maker.Made best = null;
                 double bestRank = -1e9;
                 float crux = 0, guess = -1;
-                String moves = "";
-                List<String> feet = new ArrayList<>();
+                String moves = "", red = "";
+                List<String> feet = new ArrayList<>(), under = new ArrayList<>();
                 for (int round = 0; round < 3 && made == null; round++) {
-                    for (Maker.Made m : Maker.several(model, aiPool, AI_THREADS, spots, aim, a.angle, a.length,
-                            a.temperature + 0.15f * round, a.reach, mix ? 64 : 48, rnd)) {
+                    q.temperature = a.temperature + 0.15f * round;
+                    for (Maker.Made m : Maker.several(model, aiPool, AI_THREADS, spots, q, mix ? 64 : 48, rnd)) {
                         if (mix && !m.onBothBoards()) continue;        // the mixed wall: always both boards
                         Problem p = problemOf(m, a, mix);
                         if (have.contains(p.key())) continue;          // someone already set this one
-                        double k = Maker.rank(m, aim, a.reach);
+                        double k = Maker.rank(m, q);
                         if (nearCopy(p, bench)) k -= 2;                // only if there is nothing else
+                        if (pair && !m.sharedLights().isEmpty()) k += 3;   // asked for: before any without
                         if (k > bestRank) {
                             bestRank = k;
                             made = p;
@@ -3063,25 +3187,29 @@ public class MainActivity extends Activity {
                 }
                 if (best != null) {
                     crux = best.crux;
-                    guess = Maker.felt(best.grade, a.feel);
+                    guess = Maker.felt(best.grade, a.feel, a.feet, a.angle, a.target);
                     moves = best.beta.describe();
-                    if (a.feet) {
-                        Maker.addFeet(best, spots, 3, rnd);
-                        for (Maker.Spot f : best.feet) {
-                            made.moves.add(mix ? Board.canonicalToken(f.set + ":" + f.name()) : Board.canonical(f.name()));
-                            feet.add(f.hold.label);
-                        }
-                        made.holdsChanged();
+                    for (Maker.Spot[] two : best.sharedLights()) {
+                        red += (red.isEmpty() ? "Red light = both holds: " : "; ") + two[0].hold.label + " and " + two[1].hold.label;
                     }
+                    if (!red.isEmpty()) red += ".\n";
+                    if (a.feet) Maker.addFeet(best, spots, 3, rnd);
+                    for (Maker.Spot f : best.feet) {
+                        made.moves.add(mix ? Board.canonicalToken(f.set + ":" + f.name()) : Board.canonical(f.name()));
+                        (best.underGaston.contains(f) ? under : feet).add(f.hold.label);
+                    }
+                    if (!best.feet.isEmpty()) made.holdsChanged();
                 }
                 android.util.Log.i("BoardLights", "AI setter took " + (SystemClock.uptimeMillis() - t0) + " ms");
                 if (made != null) {
                     // Said when the holds look like quite another grade than the one asked for.
                     String odd = best == null || Math.abs(guess - a.grade) < 1.5f ? ""
                             : " (looks more like " + Grades.FONT[Math.max(0, Math.min(Grades.FONT.length - 1, Math.round(guess)))] + ")";
-                    note += String.format(Locale.ROOT, "AI problem \u00B7 %s%s \u00B7 biggest move %.0f cm\n%s%sChange any hold, then Save.",
+                    note += String.format(Locale.ROOT, "AI problem \u00B7 %s%s \u00B7 biggest move %.0f cm%s\n%s%s%s%sChange any hold, then Save.",
                             Grades.FONT[a.grade], odd, crux * Maker.HOLE_CM,
-                            moves.isEmpty() ? "" : "Hands: " + moves + ".\n",
+                            q.reach == a.reach ? "" : " \u00B7 reach " + q.reach + " this time",
+                            moves.isEmpty() ? "" : "Hands: " + moves + ".\n", red,
+                            under.isEmpty() ? "" : "Foot under the gaston: " + android.text.TextUtils.join(", ", under) + ". ",
                             feet.isEmpty() ? "" : "For the feet: " + android.text.TextUtils.join(", ", feet) + ". ");
                     android.util.Log.i("BoardLights", "AI feet " + feet);
                 }

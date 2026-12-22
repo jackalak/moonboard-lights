@@ -53,6 +53,13 @@ key: uninstall it first (this deletes its saved problems).
 
 ## How to use it
 
+### The start screen
+The app opens on a start screen with the Real World Climbing picture. **Begin** (or the back
+button) goes on to the board. **▶ Real World Climbing on YouTube** opens the channel
+(youtube.com/@RealWorldClimbing) in your browser, and the two small buttons open the GitHub pages
+of the Pi's LED program and of this app. It shows once each time the app starts, not when you
+come back to it.
+
 ### Pick your board
 Tap the board name at the top left.
 - **Home wall** is our two boards: 2016 (A), 2017 (B), 2019 (B), 2024 (A) or the **Mixed wall**.
@@ -100,6 +107,13 @@ and sends show whatever the angle and the hold sets on the wall.
 5. Hold a finger on any problem to **copy it into a new problem of yours** or (at home) **copy it
    onto the mixed wall**.
 
+**Saved for both angles.** Saving a problem (one you made, or an AI problem you keep) saves it
+twice: for the angle you chose, and the same holds under the same name for the other angle with
+the grade two steps away, harder at 40°: a 6B at 25° is also saved as a 6C at 40°, and a 6C at
+40° as a 6B at 25° (never below 5+). Changing and saving either one brings the other up to date.
+Deleting one leaves the other. Problems saved before 4.5 get their second angle the next time
+you save them.
+
 A problem you haven't saved is still there if Android closes the app in the meantime.
 
 ### The AI setter
@@ -115,20 +129,31 @@ A problem you haven't saved is still there if Android closes the app in the mean
 - **Style:** classic, balanced or wild (how far it strays from typical problems).
 - **Reach, 1 to 11** (6 is the default): how long the biggest move may be; 1 is for short
   reaches and 11 for long ones. The dialog shows the distance in centimetres (at 6: about 67 cm
-  for 6A, 74 cm for 6B+, 82 cm for 7A), and no move is more than 10 cm longer than that.
-
+  for 6A, 74 cm for 6B+, 82 cm for 7A), and no move is more than 10 cm longer than that. Left at
+  6, it mixes things up: about 15 problems in 100 are set at reach 5, 15 at 7 and 10 at 8, and
+  the note says so ("reach 8 this time").
 - **How hard for the grade** (a slider, "usual" in the middle): slide left if the problems feel
   too hard for their grade, right if too easy. Three steps each way, each a little under a grade.
-- **Add foot holds where the feet would have nothing** (on by default). On a MoonBoard the
+- **Add foot holds where the feet would have nothing** (off by default; with them the problems
+  come out easier, so the setter then aims half a grade higher). On a MoonBoard the
   feet use the same holds as the hands. The setter climbs its own problem, and wherever the body
   would hang with no hold of the problem under it (roughly 50 to 120 cm below the chest, within
   three columns), it adds one hold there for the feet: three at most, and the note above the
   board names them. A foot hold lights like any hand hold, so one is only added where the hands
   would gain nothing by grabbing it, and never right next to another hold of the problem.
+- **A foot under a gaston** needs no setting. A gaston with no hold of the problem below it has
+  nothing to push against. Up to 6B the setter puts a hold there for a foot (the note says
+  "Foot under the gaston: ..."), whether or not the foot-hold box is ticked. From 6B+ on it
+  leaves the gaston bare, says so in the note ("gaston (no foot under it)") and counts the
+  problem half a grade harder for each.
 
 The problem opens in the editor with a made-up name. Change any hold, then **Save** to keep it
 (it is saved as yours, with "Board Lights AI" as the setter), or **Another** for a new one; **↶**
-brings the one before back.
+brings the one before back. **⚙** next to Another opens the AI's settings again, so you can change
+the grade, reach or anything else from there.
+
+On the mixed wall about one problem in four uses **both holds of one light**: the hold above it
+and the one beside it, 14 cm apart. That light shows red, and the note names the two holds.
 **Filters → Show → My AI climbs** lists the ones you kept.
 
 The note above the board lists the hands in order with how each hold is held, for example
@@ -136,11 +161,13 @@ The note above the board lists the hands in order with how each hold is held, fo
 
 How it works (all inside the app, no internet):
 - **One small neural network per board and angle** (about 230 KB each), and one per angle for
-  our mixed wall. They learned only from **benchmark problems graded 5+ to 7A**: one shared
-  network first, then tuned on each board and angle. There are few of those (44 to 346 a board
-  and angle), so the networks suggest and the rules below decide. The mixed wall has no
-  benchmarks: its networks learned from the bottom of a benchmark on one board joined to the top
-  of one on the other, where the joining move is a short one, using only holds on our wall.
+  our mixed wall. They learned only from problems graded 5+ to 7A that are either
+  **benchmarks** or have been **climbed by more than 100 people**: one shared network first,
+  then tuned on each board and angle. That is 115 to 1,774 problems a board and angle (the
+  benchmarks alone were 44 to 346), still few enough that the networks suggest and the rules
+  below decide. The mixed wall has no problems of its own: its networks learned from the bottom
+  of such a problem on one board joined to the top of one on the other, where the joining move
+  is a short one, using only holds on our wall.
   The 2010 board has no benchmarks, so no AI setter; the Minis only have 40°.
 - **Which way each hold faces.** Every MoonBoard hold has an arrow, and its best edge faces the
   arrow. The app knows the arrows of 765 holds: from the hold setup lists of 2016, 2017, 2019
@@ -153,12 +180,39 @@ How it works (all inside the app, no internet):
   is, whether each hold is a straight **down** pull, a **side pull**, a **gaston** or an
   **undercling**. From that, the usual grade of each hold at that angle and the size of the
   moves, it estimates the grade: on problems it had never seen that is about one grade off on
-  average (within two grades for 9 in 10 at 40°, 8 in 10 at 25°).
+  average (0.9 at 40°, 1.1 at 25°; within two grades for 9 in 10 at 40°, 8 in 10 at 25°).
+- **Gastons.** A hold whose good edge faces sideways is a side pull from one side and a gaston
+  from the other: a hold best pulled to the left (arrow to the right) is a side pull when the
+  hand you come from, and so your body, is to its left, and a gaston when you come to it from
+  the right. On our wall 66 holds of 2016, 66 of 2017 and 81 of 2019 can be gastons that way. A
+  gaston needs a foot under it to push against, and the feet only have the problem's own holds:
+  with none of them 60 to 160 cm below the gaston and within a column and a half (and the
+  gaston too high for the kickboard) it is a **bare gaston**. In the real problems a bare gaston
+  adds 0.2 to 0.3 of a grade over one with a foot; the app counts half a grade, because on our
+  wall they felt clearly harder and the fit undercounts what it can only guess at.
+  It can't see gastons on holds whose arrow it doesn't know (the whole 2024 board).
+- **Room for two hands.** Matching on a hold, or starting on one hold with both hands, is easy
+  on a hold with room and hard on one without. Each hold's room comes from its length in the
+  pictures and from how often real problems start on it alone. The setter never starts a
+  problem on one hold that has no room for two, the solver prefers not to match on such a
+  hold, and each such match raises the estimate (about half a grade for a hold with no room).
+- **Hard to hold.** Not the hold's size: for every board and angle, what each hold adds to the
+  grades of the real problems it is in, worked out for all the holds together, so a good hold
+  is not blamed for the bad holds it usually sits among. The holds the hands use count toward
+  the estimate by this (the holds only the feet use don't).
 - **What it aims for.** The grade estimate is fitted to what other climbers logged, but the
   problems made here felt harder than their estimate on our wall: one made for 6A felt like 6B,
   one made for 6B+ like 7A+. So the setter aims lower than the grade you ask for (for 6A about
-  an estimated 5+, for 6B+ about 6A/6A+, for 7A about 6B/6B+), with shorter moves and the holds
+  an estimated 5+/6A, for 6B+ about 6A+, for 7A about 6B+; that is half a grade up from 4.4,
+  which came out a little too easy), with shorter moves and the holds
   that are usual on easier problems. The slider above moves that aim.
+- **40° and 25°.** Each angle has its own network and its own grade estimate. The same holds
+  are taken as **two grades harder at 40° than at 25°**: the aim above is the one for 25° (the
+  angle it was tuned at by climbing), and a problem asked for as 6B at 40° is made of holds
+  that would be asked for as 6A at 25°. Measured on 1,000 problems the setter made, the two
+  estimates of the same holds are 2.2 grades apart on average (2.3 on our mixed wall, 2.8 on
+  2016 and 2024, 1.6 on 2017, 1.8 on 2019), and each board's own figure is used, so by the
+  setter's labels the same holds come out 2.0 apart on average on every board.
 - **The choice.** It makes about fifty candidates and keeps the one whose biggest move is nearest
   the reach you asked for and whose estimated grade is nearest that aim, harder counting four
   times as much as easier. Gastons and underclings count against the easier grades. It never keeps a copy of a
@@ -295,11 +349,13 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `assets/bg_<board>.jpg`, `assets/cut_<board>.png` | Photos of our four home boards, and the holds of 2016 and 2019 cut out for the mixed wall. Used when the hold sets on the wall are the ones in the photo |
 | `assets/holds_<board>_<set>.webp` | A see-through picture of each hold set, stacked in the app to draw any other board or combination of hold sets |
 | `assets/setter_<board>_<angle>.bin`, `setter_mix_<angle>.bin` | The AI setter's trained networks |
-| `assets/holds.tsv` | Every hold's arrow (which way it faces) and its usual grade at 40° and 25° |
+| `assets/holds.tsv` | Every hold's arrow (which way it faces), its usual grade at 40° and 25°, its room for two hands, and how hard it is to hold |
 | `tools/build_assets.py` | Makes the problem lists, hold sets and hold pictures from the Boardsesh data |
-| `tools/train_setter.py` | Trains the AI setter's networks (PyTorch) on the benchmarks of 5+ to 7A |
+| `tools/train_setter.py` | Trains the AI setter's networks (PyTorch) on the benchmarks and the problems climbed by more than 100 people, 5+ to 7A |
 | `tools/hold_arrows.tsv`, `tools/hold_data.py` | The holds' arrows and where each came from; makes `assets/holds.tsv` |
+| `tools/hold_sizes.py`, `tools/hold_sizes.tsv` | Every hold's size, measured in the hold pictures (for "room for two hands") |
 | `tools/DumpMoves.java`, `tools/fit_grade.py` | Fit the grade estimate in `Moves` to the real problems |
+| `src/local/boardlights/Welcome.java`, `assets/home.jpg` | The start screen and its picture (the Real World Climbing channel's banner) |
 | `tools/backup_server.py` | The backup server |
 | `data/holds_*.txt` | Hold positions per board |
 | `docs/` | Pictures |
@@ -350,6 +406,7 @@ clears the board.
 | `release-1.7` | 4.2 (code 30) | The AI setter adds holds for the feet where the hands would have nothing to stand on, only where grabbing them is no shortcut. Marked 2016 and 2019 holds are plain squares, without the line to their LED |
 | `release-1.8` | 4.3 (code 31) | A check of the whole app. AI setter: foot holds can no longer open an easier way up (in 4.2 about 3 in 100 problems with foot holds had one), the grade is checked by the network itself, it uses several processor cores, and Cancel really stops it. Setting problems: undo, a grade guess, nothing unsaved is lost without asking or when Android closes the app, and easier tapping on the mixed wall. Lights: a problem that was cut off is sent again, and nothing stays lit from a message or the other board. Backup: every board with changes is backed up, not only the one on screen, and wrong clocks can't wipe anything. New problem lists that look broken are refused |
 | `release-1.9` | 4.4 (code 32) | A new AI setter. It learned only from benchmark problems of 5+ to 7A, with its own small network for each board at 40° and at 25° and for our mixed wall. It knows which way 765 holds face, works out the hand sequence and labels every hold as a down pull, side pull, gaston or undercling, and lists the moves above the board. Problems are easier for their grade (it aims lower than the grade asked for, with shorter moves: about 74 cm for 6B+ at reach 6, it was 100), with a slider for how hard they should be for the grade. Foot holds go where the body would have nothing under it. About ten times faster. Grade guess for the mixed wall too. A Galaxy Fold opened up has the list on its own screen with a List button, and a tablet held upright has a List button that gives the list the whole screen |
+| `release-1.10` | 4.5 (code 33) | AI setter: it also learned from the problems that more than 100 people have climbed, not only the benchmarks. A gaston with no hold under it for a foot counts half a grade harder; up to 6B the setter puts a foot hold under it, from 6B+ on it leaves it bare. It knows which holds have room for two hands (no start on one small hold, matches on small holds count) and which are hard to hold apart from their size. Problems are half a grade harder for their grade than in 4.4, a whole one with foot holds, and foot holds are off by default. Reach 6 varies a little (5, 7, now and then 8). On the mixed wall one problem in four uses both holds of one light, shown red. A ⚙ button next to Another changes the AI's settings without leaving the problem. The app opens on a start screen: Begin, a button to the Real World Climbing YouTube channel, and links to the two GitHub pages. Saving a problem saves it for both angles, the grade two steps apart, and the AI setter grades the same holds two steps harder at 40° than at 25° |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

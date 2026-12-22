@@ -5,7 +5,8 @@ of holds.
 
   python3 tools/train_setter.py --minutes 6
 
-Only benchmark problems graded 5+ to 7A are used. There is one model for each board at each angle
+Only problems graded 5+ to 7A are used, and of those only the benchmarks and the problems that
+more than 100 people have climbed (--repeats). There is one model for each board at each angle
 it has benchmarks for (assets/setter_<board>_<angle>.bin) and one for our mixed home wall at each
 angle (assets/setter_mix_<angle>.bin). So few problems (44 to 346 a model) can't teach a model
 from nothing, so all of them first train one shared model, which is then trained on for each board
@@ -70,7 +71,7 @@ def len_bucket(n):
 def load_holds():
     info = {}
     for line in open(os.path.join(ASSETS, 'holds.tsv')):
-        b, h, arrow, sure, g40, g25 = line.rstrip('\n').split('\t')
+        b, h, arrow, sure, g40, g25 = line.rstrip('\n').split('\t')[:6]
         info[(b, pos_of(h))] = (int(arrow), int(g40) / 10, int(g25) / 10)
     return info
 
@@ -85,15 +86,23 @@ def on_home_wall():
     return on
 
 
+REPEATS = 100
+
+
 def benchmarks():
-    """Benchmark problems graded 5+ to 7A: (board, angle, grade, start, moves, end), holds as positions."""
+    """
+    The problems to learn from, graded 5+ to 7A: the benchmarks, and the others that more than
+    REPEATS people have climbed. Each is (board, angle, grade, start, moves, end), holds as positions.
+    """
     out = []
     for key in BOARDS:
         with gzip.open(os.path.join(ASSETS, f'problems_{key}.tsv.gz'), 'rt', encoding='utf-8') as f:
             next(f)
             for line in f:
                 x = line.rstrip('\n').split('\t')
-                if len(x) < 9 or x[4] != '1' or x[1] not in GRADES or x[5] not in ('40', '25'):
+                if len(x) < 9 or x[1] not in GRADES or x[5] not in ('40', '25'):
+                    continue
+                if x[4] != '1' and not (x[3].isdigit() and int(x[3]) > REPEATS):
                     continue
                 order = lambda hs: sorted({pos_of(h) for h in hs.split(',') if h}, key=lambda p: (p % ROWS, p // ROWS))
                 S, M, E = order(x[6]), order(x[7]), order(x[8])
@@ -278,10 +287,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--minutes', type=float, default=6, help='for the shared model')
     ap.add_argument('--threads', type=int, default=6)
+    ap.add_argument('--repeats', type=int, default=100, help='besides benchmarks: problems climbed by more people than this')
     ap.add_argument('--d', type=int, default=64)
     ap.add_argument('--layers', type=int, default=2)
     ap.add_argument('--joins', type=int, default=2500, help='mixed-wall problems to make for each angle')
     a = ap.parse_args()
+    global REPEATS
+    REPEATS = a.repeats
     torch.set_num_threads(a.threads)
     torch.manual_seed(1)
     rnd = random.Random(1)

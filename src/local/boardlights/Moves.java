@@ -11,6 +11,15 @@ import java.util.Map;
  * move, and so how each hold is held: straight down, as a side pull, as a gaston or as an
  * undercling. From that comes a guess at the grade that needs no AI model.
  *
+ * A gaston: a hold whose good edge faces sideways, taken from its wrong side. A hold best pulled
+ * to the left (arrow to the right) is a side pull when the other hand, and so the body, is to
+ * its left, and a gaston when you come to it from the right. Pressing out on a gaston needs a
+ * foot under it. A problem has only its own holds for the feet, so a gaston with none of them
+ * below it (and too high for the kickboard) is a "bare" gaston, and counts as harder.
+ *
+ * Two hands on one hold (a match, or a problem that starts on one hold) is easy on a hold with
+ * room for two and hard on one without (HoldInfo.room).
+ *
  * Positions are in holes (20 cm) on the wall. A hold is best pulled opposite to its arrow
  * (see HoldInfo). The body is taken to hang between the hands, about two holes below the lower
  * one, or nearer the upper one when the hands are far apart.
@@ -30,13 +39,23 @@ public final class Moves {
         /** The usual grade of problems that use the hold (0 = 5+). */
         public final float grade;
         public final String label;
+        /** Room for two hands: 0 (none) to 1 (plenty). */
+        public final float room;
+        /** How hard the hold is to hold, in grades over or under the board's middle hold. */
+        public final float hard;
 
         public Hold(float x, float y, float arrow, float grade, String label) {
+            this(x, y, arrow, grade, label, 0.5f, 0);
+        }
+
+        public Hold(float x, float y, float arrow, float grade, String label, float room, float hard) {
             this.x = x;
             this.y = y;
             this.arrow = arrow;
             this.grade = grade;
             this.label = label;
+            this.room = room;
+            this.hard = hard;
         }
 
         /** The direction the hold is best pulled in (unit vector; straight down if unknown). */
@@ -61,6 +80,10 @@ public final class Moves {
         public float gripCost;
         public float cost;
         public boolean cross, match, start;
+        /** A gaston with no hold of the problem under it for a foot. */
+        public boolean bare;
+        /** Two hands on this hold: 0 when it has room for both ... 1 when it has none. */
+        public float squeeze;
     }
 
     public static final class Beta {
@@ -95,6 +118,7 @@ public final class Moves {
                 if (b.length() > 0) b.append(", ");
                 b.append(s.start && s.to == s.other ? "" : s.hand == 0 ? "L " : "R ").append(s.to.label);
                 if (s.grip != UNKNOWN) b.append(' ').append(GRIP[s.grip]);
+                if (s.bare) b.append(" (no foot under it)");
                 if (s.cross) b.append(" (crossing)");
             }
             return b.toString();
@@ -152,7 +176,31 @@ public final class Moves {
         }
     }
 
-    private static Step move(List<Hold> h, int from, int stay, int hand, int to) {
+    /** A gaston on a hold this low has the kickboard under it. */
+    static final float KICKBOARD_ROW = 6.5f;
+    /** Extra cost of a gaston with no foot under it, and of two hands on a hold with no room. */
+    static float BARE = 0.5f, SQUEEZE = 0.8f;
+
+    /** True if x, y is a place for the foot that presses against a gaston on this hold. */
+    public static boolean underGaston(Hold gaston, float x, float y) {
+        float dy = gaston.y - y;
+        return dy >= 3f && dy <= 8f && Math.abs(x - gaston.x) <= 1.5f;
+    }
+
+    /** True if the gaston on hold "to" has no foot: none of the other holds, nor the kickboard, is under it. */
+    private static boolean bare(List<Hold> h, int to, int stay, List<Hold> feet) {
+        Hold g = h.get(to);
+        if (g.y <= KICKBOARD_ROW) return false;
+        for (int i = 0, n = h.size(); i < n; i++) {
+            if (i == to || i == stay) continue;
+            Hold f = h.get(i);
+            if (underGaston(g, f.x, f.y)) return false;
+        }
+        if (feet != null) for (Hold f : feet) if (underGaston(g, f.x, f.y)) return false;
+        return true;
+    }
+
+    private static Step move(List<Hold> h, int from, int stay, int hand, int to, List<Hold> feet) {
         Step s = new Step();
         s.hand = hand;
         s.to = h.get(to);
@@ -176,6 +224,14 @@ public final class Moves {
         s.gripCost = gripCost(s.to, b);
         s.grip = grip(s.to, b);
         c += 0.9f * s.gripCost + (s.match ? 0.2f : 0.6f * gripCost(s.other, b));
+        if (s.match) {
+            s.squeeze = 1 - s.to.room;
+            c += SQUEEZE * s.squeeze;
+        }
+        if (s.grip == GASTON && bare(h, to, stay, feet)) {
+            s.bare = true;
+            c += BARE;
+        }
         s.cost = c;
         return s;
     }
@@ -199,6 +255,11 @@ public final class Moves {
      *                 of the holds, used to see whether one more hold would make it easier
      */
     public static Beta solve(List<Hold> start, List<Hold> between, List<Hold> end, boolean freeSkip) {
+        return solve(start, between, end, freeSkip, null);
+    }
+
+    /** @param feet holds that are only for the feet (may be null): they count as a foot under a gaston */
+    public static Beta solve(List<Hold> start, List<Hold> between, List<Hold> end, boolean freeSkip, List<Hold> feet) {
         Beta out = new Beta();
         if (start.isEmpty() || end.isEmpty()) return out;
         final List<Hold> h = new ArrayList<>();
@@ -227,11 +288,11 @@ public final class Moves {
                     int from = hand == 0 ? at.l : at.r, stay = hand == 0 ? at.r : at.l;
                     // Two finish holds: one hand each.
                     if (finish && !oneFinish && lastOne && stay != n - 2) continue;
-                    Step st = move(h, from, stay, hand, i);
+                    Step st = move(h, from, stay, hand, i, feet);
                     Node moved = new Node(hand == 0 ? i : at.l, hand == 0 ? at.r : i, at.cost + st.cost, at, st, null);
                     if (!(lastOne && oneFinish)) offer(next, moved);
                     // ... and the other hand may come to the same hold.
-                    Step mt = move(h, stay, i, 1 - hand, i);
+                    Step mt = move(h, stay, i, 1 - hand, i, feet);
                     offer(next, new Node(i, i, moved.cost + mt.cost, moved, mt, null));
                 }
                 if (!finish) offer(next, new Node(at.l, at.r, at.cost + (freeSkip ? 0 : SKIP), at, null, h.get(i)));
@@ -259,6 +320,7 @@ public final class Moves {
             float[] b = body(st.to, st.other);
             st.grip = grip(st.to, b);
             st.gripCost = gripCost(st.to, b);
+            if (s.size() == 1) st.squeeze = 1 - st.to.room;       // both hands start on the one hold
             out.steps.add(st);
         }
         Collections.reverse(rev);
@@ -288,8 +350,18 @@ public final class Moves {
         float topMean = 0;
         for (int i = 0; i < nTop; i++) topMean += top[i] / Math.max(1, nTop);
         float spanSum = 0, spanMax = 0, gripSum = 0, gripMax = 0, costMax = 0;
-        int moves = 0, cross = 0;
+        float hardSum = 0, hardMax = -9, squeeze = 0;
+        int moves = 0, cross = 0, bare = 0, hands = 0;
+        Hold before = null;
         for (Step s : b.steps) {
+            if (s.bare) bare++;
+            squeeze += s.squeeze;
+            if (s.to != before) {
+                hardSum += s.to.hard;
+                hardMax = Math.max(hardMax, s.to.hard);
+                hands++;
+            }
+            before = s.to;
             gripSum += s.gripCost;
             gripMax = Math.max(gripMax, s.gripCost);
             if (s.start) continue;
@@ -303,18 +375,27 @@ public final class Moves {
         return new float[]{
             1, sum / n, max, topMean, spanMax, spanSum / Math.max(1, moves), moves,
             gripSum / st, gripMax, b.count(GASTON), b.count(UNDER), cross,
-            b.cost / Math.max(1, moves), costMax, b.skipped.size(), all.size()
+            b.cost / Math.max(1, moves), costMax, b.skipped.size(), all.size(),
+            bare, squeeze, hardSum / Math.max(1, hands), hands == 0 ? 0 : hardMax
         };
     }
 
     // Fitted on the benchmark problems and the problems with 10 or more repeats of every board, up
     // to 7B (tools/fit_grade.py), one set of weights for 40 degrees and one for 25. On problems
-    // left out of the fit: 1.0 grades off on average at 40 degrees (90 in 100 within two grades),
-    // 1.2 at 25 (81 in 100 within two).
-    static float[] W40 = {-1.6584f, 0.8252f, -0.0429f, 0.5404f, 0.4694f, -0.1821f, 0.0418f, 0.0182f, 0.1279f,
-        0.0368f, 0.1850f, 0.2701f, 0.0000f, 0.0000f, 0.3164f, -0.3289f};
-    static float[] W25 = {-2.7971f, 1.8470f, 0.0187f, 0.1754f, 0.5808f, -0.1635f, 0.1338f, -0.8316f, 0.2570f,
-        0.0903f, 0.1294f, 0.3683f, 0.0000f, 0.0000f, 0.4081f, -0.4286f};
+    // left out of the fit: 0.9 grades off on average at 40 degrees (91 in 100 within two grades),
+    // 1.1 at 25 (83 in 100 within two).
+    //
+    // The last four: gastons with no foot under them, two hands on holds without room for two,
+    // and how hard the holds the hands use are to hold (their average, and the worst). The fit
+    // gave a bare gaston 0.22 of a grade at 40 degrees and 0.30 at 25, over a gaston with a foot.
+    // That is on the low side: where the body is for a move is a guess, and a feature that is
+    // partly noise comes out of a fit too small. On our wall they felt clearly harder, so a bare
+    // gaston counts half a grade (BARE_GRADE).
+    static final float BARE_GRADE = 0.5f;
+    static float[] W40 = {0.2122f, 0.7195f, -0.0282f, 0.2643f, 0.3293f, 0.1228f, 0.0497f, -0.6639f, 0.0948f,
+        -0.1202f, 0.0785f, 0.2455f, 0.0000f, 0.0000f, 0.2229f, -0.2175f, BARE_GRADE, 0.5444f, 0.3981f, 0.0194f};
+    static float[] W25 = {1.0913f, 1.0125f, -0.0126f, -0.1884f, 0.3999f, 0.1473f, 0.0042f, 0.8497f, 0.0184f,
+        -0.0788f, -0.0551f, 0.4214f, 0.0000f, 0.0000f, 0.3383f, -0.2411f, BARE_GRADE, 0.6963f, 0.6102f, 0.0268f};
 
     /** The grade the moves and holds add up to: 0 (5+) upward, with a fraction. */
     public static float grade(Beta b, List<Hold> all, int angle) {

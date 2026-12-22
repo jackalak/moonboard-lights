@@ -28,6 +28,8 @@ public final class Maker {
     public static final int MAX_GRADE = 7;
     /** How hard the setter is steered away from holds usual on problems more than a grade harder than asked. */
     public static float EASE = 0.8f;
+    /** How much the second hold of a light is favoured when a problem is to have one (the models never saw one). */
+    public static float PAIR = 3f;
     /** What each grade over the aim costs a try when the best is chosen. */
     public static float OVER = 1.0f;
     private static final int MAX_HOLDS = 16;
@@ -58,6 +60,8 @@ public final class Maker {
 
     /** The "feel" setting goes this many steps easier (-) and harder (+). */
     public static final int MAX_FEEL = 3;
+    /** A problem may start on one hold only if the hold has this much room for two hands (HoldInfo.room). */
+    public static final float ONE_START_ROOM = 0.35f;
 
     /**
      * What to aim for, on the scale of Moves' grade estimate (0 = 5+, may go under 0), so that the
@@ -68,14 +72,93 @@ public final class Maker {
      * made for 6B+ like 7A+. (The setter keeps the tries the estimate likes best, which are the
      * ones it underrates most.) A line through those two: felt = 1.67 * estimate + 1.33, so
      * estimate = 0.6 * felt - 0.8. Each step of "feel" moves it half a grade of estimate.
+     *
+     * That came out too easy: by half a grade (a 6B felt half-way to 6A+), and with holds added
+     * for the feet by a whole one (a 6B felt like 6A+). So it aims that much higher.
      */
-    public static float aim(int asked, int feel) {
-        return 0.6f * asked - 0.8f + 0.5f * Math.max(-MAX_FEEL, Math.min(MAX_FEEL, feel));
+    public static float aim(int asked, int feel, boolean feet) {
+        return aim25(asked, feel, feet);
+    }
+
+    private static float aim25(float asked, int feel, boolean feet) {
+        return 0.6f * (asked + (feet ? 1f : 0.5f)) - 0.8f + 0.5f * Math.max(-MAX_FEEL, Math.min(MAX_FEEL, feel));
     }
 
     /** The other way round: what a problem with this estimate feels like (0 = 5+). */
-    public static float felt(float estimate, int feel) {
-        return (estimate + 0.8f - 0.5f * Math.max(-MAX_FEEL, Math.min(MAX_FEEL, feel))) / 0.6f;
+    public static float felt(float estimate, int feel, boolean feet) {
+        return (estimate + 0.8f - 0.5f * Math.max(-MAX_FEEL, Math.min(MAX_FEEL, feel))) / 0.6f - (feet ? 1f : 0.5f);
+    }
+
+    /**
+     * The same holds are this many grades harder at 40 degrees than at 25 (ANGLE_STEPS). The
+     * estimate of the same holds at 40 is a40(board) + B40 x their estimate at 25: measured on
+     * 200 problems the setter made on each board (half made for 25 degrees, half for 40), the
+     * two estimates were 2.2 apart on average: 2.3 on the mixed wall, 2.8 on 2016 and 2024, 1.6
+     * on 2017 and 1.8 on 2019.
+     */
+    public static final int ANGLE_STEPS = 2;
+    static final float B40 = 0.96f;
+
+    static float a40(String board) {
+        if (board == null || board.startsWith("mix")) return 2.33f;
+        switch (board) {
+            case "2016": return 2.81f;
+            case "2024": return 2.88f;
+            case "2017": return 1.62f;
+            case "2019": return 1.81f;
+            default: return 2.3f;
+        }
+    }
+
+    /**
+     * aim() for an angle. The aim above is the one for 25 degrees, the angle it was tuned at by
+     * climbing. At 40 it is set so that the same holds get a grade two steps up: a problem
+     * asked for as 6B at 40 is made of holds that would be asked for as 6A at 25.
+     */
+    public static float aim(int asked, int feel, boolean feet, int angle, String board) {
+        if (angle == 25) return aim25(asked, feel, feet);
+        return a40(board) + B40 * aim25(asked - ANGLE_STEPS, feel, feet);
+    }
+
+    /** felt() for an angle. Board "mix..." is the mixed wall. */
+    public static float felt(float estimate, int feel, boolean feet, int angle, String board) {
+        if (angle == 25) return felt(estimate, feel, feet);
+        return felt((estimate - a40(board)) / B40, feel, feet) + ANGLE_STEPS;
+    }
+
+    /**
+     * The aim that sets how long the moves are (targetCm, capCm). It is aim() without what was
+     * added for "too easy": the length of the moves was right as it was.
+     */
+    public static float moveAim(int asked, int feel) {
+        return 0.6f * asked - 0.8f + 0.5f * Math.max(-MAX_FEEL, Math.min(MAX_FEEL, feel));
+    }
+
+    /**
+     * With the reach left at 6, the usual: mostly 6, now and then 5 or 7 (15 in 100 each), and
+     * 8 for one problem in ten, so the problems don't all move alike. Any other setting is kept.
+     */
+    public static int variedReach(int reach, Random rnd) {
+        if (reach != 6) return reach;
+        int r = rnd.nextInt(20);
+        return r < 2 ? 8 : r < 5 ? 5 : r < 8 ? 7 : 6;
+    }
+
+    /** What is asked of the setter for one problem. */
+    public static final class Ask {
+        /** The grade to aim for on the scale of Moves' estimate (aim()). */
+        public float aim;
+        /** The same for the length of the moves (moveAim()). */
+        public float moveAim;
+        public int angle = 40, length = 3, reach = 6;
+        public float temperature = 1f;
+        /**
+         * The mixed wall: how many lights may have both their holds in the problem (the hold above
+         * the light and the one beside it, 14 cm apart; the light then shows red). 0 = none.
+         */
+        public int pairs;
+        /** A gaston with no hold under it gets one for a foot (the easier grades). */
+        public boolean gastonFeet;
     }
 
     /**
@@ -108,14 +191,14 @@ public final class Maker {
         public final Moves.Hold hold;
         final int token;              // in the model, counted from its first hold
 
-        Spot(String set, int pos, float x, float y, int led, int token, float arrow, float grade, String label) {
+        Spot(String set, int pos, float x, float y, int led, int token, HoldInfo info, int angle, String label) {
             this.set = set;
             this.pos = pos;
             this.x = x;
             this.y = y;
             this.led = led;
             this.token = token;
-            this.hold = new Moves.Hold(x, y, arrow, grade, label);
+            this.hold = new Moves.Hold(x, y, info.arrow[pos], info.grade(pos, angle), label, info.room[pos], info.hard(pos, angle));
         }
 
         public String name() {
@@ -131,7 +214,7 @@ public final class Maker {
             int row = pos % ROWS + 1;
             if (!onWall[pos] || row > rows) continue;
             String name = String.valueOf((char) ('A' + pos / ROWS)) + row;
-            out.add(new Spot(board, pos, pos / ROWS, row, pos, pos, info.arrow[pos], info.grade(pos, angle), name));
+            out.add(new Spot(board, pos, pos / ROWS, row, pos, pos, info, angle, name));
         }
         return out;
     }
@@ -149,8 +232,7 @@ public final class Maker {
                 int row = pos % ROWS + 1;
                 String name = set + " " + (char) ('A' + pos / ROWS) + row;
                 out.add(new Spot(set, pos, ProblemSetter.wallX(set, pos / ROWS), ProblemSetter.wallY(set, row),
-                        (ProblemSetter.sideB(set) ? 1000 : 0) + pos, s * 11 * ROWS + pos,
-                        info.arrow[pos], info.grade(pos, angle), name));
+                        (ProblemSetter.sideB(set) ? 1000 : 0) + pos, s * 11 * ROWS + pos, info, angle, name));
             }
         }
         return out;
@@ -172,10 +254,9 @@ public final class Maker {
         if (col < 0 || col >= 11 || row < 1 || row > ROWS) return null;
         int pos = col * ROWS + row - 1;
         HoldInfo info = HoldInfo.of(set);
-        if (!wall) return new Spot(set, pos, col, row, pos, pos, info.arrow[pos], info.grade(pos, angle), name);
+        if (!wall) return new Spot(set, pos, col, row, pos, pos, info, angle, name);
         return new Spot(set, pos, ProblemSetter.wallX(set, col), ProblemSetter.wallY(set, row),
-                (ProblemSetter.sideB(set) ? 1000 : 0) + pos, si * 11 * ROWS + pos,
-                info.arrow[pos], info.grade(pos, angle), set + " " + name);
+                (ProblemSetter.sideB(set) ? 1000 : 0) + pos, si * 11 * ROWS + pos, info, angle, set + " " + name);
     }
 
     /** A problem that was made. */
@@ -183,6 +264,8 @@ public final class Maker {
         public final List<Spot> start = new ArrayList<>(), moves = new ArrayList<>(), end = new ArrayList<>();
         /** Holds added for the feet; not part of the moves. */
         public final List<Spot> feet = new ArrayList<>();
+        /** Those of the feet that were put under a gaston (gastonFeet()). */
+        public final List<Spot> underGaston = new ArrayList<>();
         /** Average log-probability per choice: nearer 0 = more like the benchmarks. */
         public double score;
         /** The biggest move, in holes. */
@@ -208,6 +291,19 @@ public final class Maker {
             return h;
         }
 
+        /** The lights that have both their holds in the problem: each as {the lower hold, the upper one}. */
+        public List<Spot[]> sharedLights() {
+            List<Spot[]> out = new ArrayList<>();
+            List<Spot> all = all();
+            for (int i = 0; i < all.size(); i++) {
+                for (int j = i + 1; j < all.size(); j++) {
+                    Spot a = all.get(i), b = all.get(j);
+                    if (a.led == b.led && a != b) out.add(a.y <= b.y ? new Spot[]{a, b} : new Spot[]{b, a});
+                }
+            }
+            return out;
+        }
+
         /** True if the problem has a hand hold on each of the mixed wall's two boards. */
         public boolean onBothBoards() {
             boolean a = false, b = false;
@@ -230,8 +326,63 @@ public final class Maker {
         List<float[]> pts = new ArrayList<>();
         for (Spot s : m.all()) pts.add(new float[]{s.x, s.y});
         m.crux = ProblemSetter.crux(pts);
-        m.beta = Moves.solve(holds(m.start), holds(m.moves), holds(m.end));
+        m.beta = Moves.solve(holds(m.start), holds(m.moves), holds(m.end), false, holds(m.feet));
         m.grade = Moves.grade(m.beta, holds(m.all()), angle);
+    }
+
+    /**
+     * Up to this grade asked for (6B), a gaston gets a hold under it for a foot. From 6B+ on it is
+     * left bare, and the problem counts as that much harder (Moves.BARE_GRADE).
+     */
+    public static final int GASTON_FOOT_TO = 3;
+
+    /**
+     * Puts a hold for a foot under every gaston that has none (into m.feet and m.underGaston), and
+     * climbs the problem again. The hold: at most one and a half holes to the side of the gaston
+     * and three to eight holes below it, best five or six below and straight under, with its edge on top, and one from easy problems. Like every hold for the feet it
+     * must be no use to the hands: with it the easiest way up may not get easier, and it is not
+     * right next to another hold of the problem.
+     */
+    public static void gastonFeet(Made m, List<Spot> spots, int angle, Random rnd) {
+        for (int round = 0; round < 3 && m.beta != null; round++) {
+            Moves.Step bare = null;
+            for (Moves.Step st : m.beta.steps) if (st.bare) bare = bare == null ? st : bare;
+            if (bare == null) return;
+            List<Spot> all = m.all();
+            java.util.Set<Integer> leds = new java.util.HashSet<>();
+            for (Spot s : all) leds.add(s.led);
+            for (Spot s : m.feet) leds.add(s.led);
+            List<Moves.Hold> start = holds(m.start), between = holds(m.moves), end = holds(m.end);
+            final float base = Moves.solve(start, between, end, true).cost;
+            List<Spot> good = new ArrayList<>();
+            final List<Float> cost = new ArrayList<>();
+            for (Spot s : spots) {
+                if (leds.contains(s.led) || !Moves.underGaston(bare.to, s.x, s.y)) continue;
+                boolean bad = false;
+                for (Spot h : all) bad |= dist(s, h) < 1.4f;
+                for (Spot f : m.feet) bad |= dist(s, f) < 1.4f;
+                if (bad) continue;
+                good.add(s);
+                cost.add(Math.abs(bare.to.y - s.y - 5.5f) + 0.8f * Math.abs(s.x - bare.to.x)
+                        + (s.hold.arrow < 0 ? 0.3f : 0.6f * (1 + s.hold.py())) + 0.25f * s.hold.grade + 0.5f * rnd.nextFloat());
+            }
+            List<Integer> order = new ArrayList<>();
+            for (int i = 0; i < good.size(); i++) order.add(i);
+            java.util.Collections.sort(order, (a, b) -> Float.compare(cost.get(a), cost.get(b)));
+            Spot foot = null;
+            for (int k = 0; k < order.size() && k < 6 && foot == null; k++) {
+                Spot s = good.get(order.get(k));
+                List<Moves.Hold> with = new ArrayList<>(between);
+                with.add(s.hold);
+                for (Spot f : m.feet) with.add(f.hold);
+                Moves.Beta b = Moves.solve(start, with, end, true);
+                if (!b.steps.isEmpty() && b.cost >= base - 0.05f) foot = s;       // the hands have no use for it
+            }
+            if (foot == null) return;                 // nothing fits: the gaston stays bare, and is counted so
+            m.feet.add(foot);
+            m.underGaston.add(foot);
+            measure(m, angle);
+        }
     }
 
     private final SetterModel model;
@@ -243,14 +394,16 @@ public final class Maker {
     }
 
     /** One problem, or null if the model painted itself into a corner (rare). */
-    public Made one(List<Spot> spots, float aim, int angle, int length, float temperature, int reach, Random rnd) {
+    public Made one(List<Spot> spots, Ask q, Random rnd) {
+        final float aim = q.aim, temperature = q.temperature;
+        final int angle = q.angle, length = q.length, reach = q.reach;
         final int n0 = spots.size() + 1;
         if (logits.length < n0) {
             logits = new float[n0];
             nudge = new float[n0];
             cand = new int[n0];
         }
-        final float cap = capCm(aim, reach) / HOLE_CM;
+        final float cap = capCm(q.moveAim, reach) / HOLE_CM;
         // Long-reach settings nudge the model toward far holds, short ones toward near holds.
         final float pull = 0.12f * (Math.max(1, Math.min(11, reach)) - 6);
         float top = 0;
@@ -270,6 +423,9 @@ public final class Maker {
         float lastY = -1, lastX = -1, highest = 0;
         double logp = 0;
         int choices = 0;
+        // Both holds of one light: from this hold on, the second hold of a light is welcome.
+        int pairs = 0;
+        final int pairFrom = q.pairs > 0 ? rnd.nextInt(5) : 0;
         for (int guard = 0; guard < model.maxLen - 7; guard++) {
             int n = 0;
             List<Spot> here = segment == 0 ? out.start : segment == 1 ? out.moves : out.end;
@@ -277,7 +433,9 @@ public final class Maker {
             if (mayAdd) {
                 for (int i = 0, size = spots.size(); i < size; i++) {
                     Spot s = spots.get(i);
-                    if (leds.contains(s.led)) continue;
+                    // The other hold of a light that is in the problem already: only when asked for.
+                    final boolean second = leds.contains(s.led);
+                    if (second && (pairs >= q.pairs || picked.size() < pairFrom || picked.contains(s))) continue;
                     if (s.y < lastY || (s.y == lastY && s.x <= lastX)) continue;   // holds come bottom to top
                     if (segment == 0 && s.y > 6) continue;                         // start low
                     if (segment == 2 && (s.y < topRow || s.y < highest)) continue; // finish on the top row
@@ -289,12 +447,14 @@ public final class Maker {
                     }
                     cand[n] = i;
                     // Holds that mostly turn up in harder problems are steered away from.
-                    nudge[n] = pull * far - EASE * Math.max(0, s.hold.grade - aim - 1f);
+                    nudge[n] = pull * far - EASE * Math.max(0, s.hold.grade - aim - 1f) + (second ? PAIR : 0);
                     logits[n++] = model.score(model.pos0 + s.token);
                 }
             }
             int next = segment == 0 ? SEP_M : segment == 1 ? SEP_E : EOS;
             boolean mayMoveOn = segment == 1 || !here.isEmpty();
+            // Starting on one hold is with both hands on it: not on a hold without room for two.
+            if (segment == 0 && here.size() == 1 && n > 0 && here.get(0).hold.room < ONE_START_ROOM) mayMoveOn = false;
             if (mayMoveOn) {
                 cand[n] = -1;
                 nudge[n] = 0;
@@ -313,7 +473,7 @@ public final class Maker {
             }
             Spot s = spots.get(cand[pick]);
             model.step(model.pos0 + s.token);
-            leds.add(s.led);
+            if (!leds.add(s.led)) pairs++;
             picked.add(s);
             here.add(s);
             lastY = s.y;
@@ -323,6 +483,7 @@ public final class Maker {
         if (out.start.isEmpty() || out.end.isEmpty()) return null;
         out.score = logp / Math.max(1, choices);
         measure(out, angle);
+        if (q.gastonFeet) gastonFeet(out, spots, angle, rnd);
         return out;
     }
 
@@ -370,8 +531,7 @@ public final class Maker {
 
     /** Several tries, shared out over threads (each with its own decoder on the same weights). */
     public static List<Made> several(final SetterModel shared, java.util.concurrent.ExecutorService pool, int threads,
-                                     final List<Spot> spots, final float aim, final int angle, final int length,
-                                     final float temperature, final int reach, int tries, Random rnd)
+                                     final List<Spot> spots, final Ask q, int tries, Random rnd)
             throws InterruptedException, java.util.concurrent.ExecutionException {
         List<java.util.concurrent.Future<List<Made>>> parts = new ArrayList<>();
         for (int t = 0; t < threads; t++) {
@@ -383,7 +543,7 @@ public final class Maker {
                 Random r = new Random(seed);
                 List<Made> l = new ArrayList<>();
                 for (int i = 0; i < share && !Thread.currentThread().isInterrupted(); i++) {
-                    Made m = mk.one(spots, aim, angle, length, temperature, reach, r);
+                    Made m = mk.one(spots, q, r);
                     if (m != null) l.add(m);
                 }
                 return l;
@@ -408,9 +568,10 @@ public final class Maker {
      * problem than asked is the worse miss), and 0.25 for each grade under it; 0.3 for each hold
      * no hand needs; and on the easier grades, 0.25 for each gaston and undercling.
      */
-    public static double rank(Made m, float aim, int reach) {
+    public static double rank(Made m, Ask q) {
+        final float aim = q.aim;
         double off = m.grade - aim;
-        double r = m.score - 0.02 * Math.abs(m.crux * HOLE_CM - targetCm(aim, reach))
+        double r = m.score - 0.02 * Math.abs(m.crux * HOLE_CM - targetCm(q.moveAim, q.reach))
                 - (off > 0 ? OVER * off : -0.25 * off);
         if (m.beta != null) {
             r -= 0.3 * m.beta.skipped.size();
@@ -439,7 +600,8 @@ public final class Maker {
      * @param spots every hold on the wall the feet may use
      */
     public static void addFeet(Made m, List<Spot> spots, int max, Random rnd) {
-        m.feet.clear();
+        m.feet.retainAll(m.underGaston);
+        max += m.feet.size();
         if (m.beta == null || m.beta.steps.isEmpty()) return;
         List<Spot> all = m.all();
         java.util.Set<Integer> leds = new java.util.HashSet<>();

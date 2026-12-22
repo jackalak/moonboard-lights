@@ -9,7 +9,8 @@ import java.util.Map;
 
 /**
  * What is known about every hold of every board (assets/holds.tsv, made by tools/hold_data.py):
- * which way its arrow points, and how hard the problems that use it usually are.
+ * which way its arrow points, how hard the problems that use it usually are, whether it has
+ * room for two hands, and how hard it is to hold.
  *
  * The arrow is the one moulded into every MoonBoard hold. With the arrow up, a hold's best edge
  * is on top, so a hold is best pulled in the direction opposite its arrow: arrow up = pull
@@ -25,14 +26,29 @@ public final class HoldInfo {
     public final int[] sure = new int[N];
     /** The usual grade (0 = 5+, with a fraction) of popular problems using the hold, at 40 and at 25 degrees. */
     public final float[] grade40 = new float[N], grade25 = new float[N];
+    /**
+     * Room for two hands, 0 (one hand only) to 1 (plenty): from the hold's length, and from how
+     * often problems start on it alone with both hands.
+     */
+    public final float[] room = new float[N];
+    /**
+     * How hard the hold is to hold, in grades over (+) or under (-) the board's middle hold, at 40
+     * and at 25 degrees. Not its size: what the hold itself adds to the grades of the problems it
+     * is in, once what their other holds add is taken off.
+     */
+    public final float[] hard40 = new float[N], hard25 = new float[N];
 
     private HoldInfo() {
         java.util.Arrays.fill(arrow, -1);
         java.util.Arrays.fill(grade40, 5);
         java.util.Arrays.fill(grade25, 3);
+        java.util.Arrays.fill(room, 0.5f);
     }
 
-    /** Reads holds.tsv: board, hold (A1 ... K18), arrow, how sure, grade at 40 x 10, grade at 25 x 10. */
+    /**
+     * Reads holds.tsv: board, hold (A1 ... K18), arrow, how sure, grade at 40 x 10, grade at 25 x 10,
+     * room for two hands x 100, hard to hold at 40 x 10, at 25 x 10.
+     */
     public static synchronized void load(InputStream in) throws IOException {
         BOARDS.clear();
         BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"));
@@ -48,6 +64,11 @@ public final class HoldInfo {
                 b.sure[pos] = Integer.parseInt(f[3]);
                 b.grade40[pos] = Integer.parseInt(f[4]) / 10f;
                 b.grade25[pos] = Integer.parseInt(f[5]) / 10f;
+                if (f.length >= 9) {
+                    b.room[pos] = Integer.parseInt(f[6]) / 100f;
+                    b.hard40[pos] = Integer.parseInt(f[7]) / 10f;
+                    b.hard25[pos] = Integer.parseInt(f[8]) / 10f;
+                }
             } catch (NumberFormatException ignored) {
             }
         }
@@ -65,5 +86,9 @@ public final class HoldInfo {
 
     public float grade(int pos, int angle) {
         return angle == 25 ? grade25[pos] : grade40[pos];
+    }
+
+    public float hard(int pos, int angle) {
+        return angle == 25 ? hard25[pos] : hard40[pos];
     }
 }
