@@ -29,7 +29,7 @@ Android 10 (API 29) or newer.
 
 | A problem on a phone | A message on the board | The AI setter on our mixed wall |
 |---|---|---|
-| <img src="docs/v4-phone.jpg" width="230" alt="A 2024 problem on a phone: the board with its holds, the problem's holds ringed"> | <img src="docs/v4-message.jpg" width="230" alt="The message SEND IT: the board is dimmed and the letter N is shown in lit LEDs"> | <img src="docs/v4-ai-mixed.jpg" width="400" alt="A tablet on its side: an AI problem on the mixed wall, both boards side by side"> |
+| <img src="docs/v4-phone.jpg" width="230" alt="A 2024 problem on a phone: the board with its holds, the problem's holds ringed"> | <img src="docs/v4-message.jpg" width="230" alt="The message SEND IT: the board is dimmed and the letter N is shown in lit LEDs"> | <img src="docs/v4-ai-mixed.jpg" width="400" alt="A tablet on its side: an AI problem on the mixed wall, going from board A to board B"> |
 
 ## Install the app
 
@@ -56,7 +56,7 @@ key: uninstall it first (this deletes its saved problems).
 ### Pick your board
 Tap the board name at the top left.
 - **Home wall** is our two boards: 2016 (A), 2017 (B), 2019 (B), 2024 (A) or the **Mixed wall**.
-- **Another board** is any MoonBoard anywhere. Pick its type, then stand near it and pick its LED
+- **The other entries** (2010 … Mini 2025) are for any MoonBoard anywhere. Pick its type, then stand near it and pick its LED
   box from the list (nearest first). The app remembers the box. A box that another phone is
   connected to doesn't show up until that phone lets go.
 - **⋮ → Holds on the wall…** sets which hold sets are on the board. Problems that need other
@@ -72,7 +72,7 @@ means connected. Tap a dot, or the yellow line under the buttons, to connect.
 4. Pinch the board to zoom, drag to move around, double-tap to zoom in or out.
 5. **🎲 Random** picks a problem from the list for you.
 
-**Filters** has: show (all, benchmarks only, not benchmarks, my problems, favourites, my sends),
+**Filters** has: show (all, benchmarks only, not benchmarks, my problems, favourites, my sends, my AI climbs),
 angle, grade range, sort order and **Hide problems I've sent**. A dot on the button means a filter
 is on. The search box finds problems by name or setter. All of it is remembered.
 
@@ -95,14 +95,20 @@ is on. The search box finds problems by name or setter. All of it is remembered.
 
 ### The AI setter
 **✨ AI problem** sets a problem for you. Choose:
-- **Build it on** (home wall): the mixed wall using both hold sets of one board, the mixed wall
-  across both boards, or one of the four single boards. On another board it uses that board.
+- **Build it on** (home wall): the mixed wall, or one of the four single boards. On the mixed
+  wall every problem uses both boards: it starts on one and finishes on the other, and uses
+  both hold sets of each. Our two boards touch, so the app takes the grid as carrying straight
+  on from board A's column K to board B's column A. On a board away from home it uses that board.
 - **Grade** and **angle**.
 - **Holds:** any number, few, medium or many.
 - **Style:** classic, balanced or wild (how far it strays from typical problems).
 - **Reach, 1 to 11** (6 is the default): how long the biggest move may be. 6 is the usual biggest
   move of benchmark problems at that grade; 1 is for short reaches and 11 for long ones. The
   dialog shows the distance in centimetres.
+
+The problem opens in the editor with a made-up name. Change any hold, then **Save** to keep it
+(it is saved as yours, with "Board Lights AI" as the setter), or **Another** for a new one.
+**Filters → Show → My AI climbs** lists the ones you kept.
 
 The result opens in the editor: change any hold, tap **Another** for a different one, or **Save**.
 
@@ -235,7 +241,8 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `src/local/boardlights/` | The app. `MainActivity` (screens), `BoardView` (the board), `BleLink` (Bluetooth), `Board` (boards, LEDs, colours, hold sets), `Problem`, `ProblemStore` (files, sends, favourites), `ProblemSetter` and `SetterModel` (the AI setter), `Letters` (the message font), `Updater` (new problem lists), `Sync` (backup), `Grades` |
 | `assets/problems_*.tsv.gz` | Problems per board: name, grade, setter, repeats, benchmark, angle, start, moves, end, date, stars |
 | `assets/holdsets_*.txt` | The hold set of each position on each board |
-| `assets/holds_<board>_<set>.webp` | A see-through picture of each hold set, stacked in the app to draw the board |
+| `assets/bg_<board>.jpg`, `assets/cut_<board>.png` | Photos of our four home boards, and the holds of 2016 and 2019 cut out for the mixed wall. Used when the hold sets on the wall are the ones in the photo |
+| `assets/holds_<board>_<set>.webp` | A see-through picture of each hold set, stacked in the app to draw any other board or combination of hold sets |
 | `assets/setter.bin` | The AI setter's trained network |
 | `tools/build_assets.py` | Makes the problem lists, hold sets and hold pictures from the Boardsesh data |
 | `tools/train_setter.py` | Trains the AI setter (PyTorch) and writes `setter.bin` |
@@ -255,7 +262,8 @@ adb shell am start -n local.boardlights/.MainActivity --es shot phone --ei w 360
 ```
 
 `w` and `h` are the screen size in dp; `--es board home:2024` or `gym:mini2025` picks the board;
-`do` is `problem`, `edit`, `ai:<board or mix1 or mix2>`, `message`, `sync` or `update`. The picture
+`do` is `problem`, `edit`, `ai:<board or mix2>`, `message`, `sync` or `update`; `--ez save true`
+saves the problem in the editor first; `--ei show N` picks the Show filter. The picture
 goes to `Android/data/local.boardlights/files/` on the device.
 
 ## Bluetooth messages
@@ -283,7 +291,8 @@ clears the board.
 | `release-1.3` | 3.5 (code 26) | Phones: shorter directions and legend so the board is bigger while setting a problem. Mixed wall: a line from each 2016/2019 hold to the LED it shares; row numbers no longer cut off. Grid: a pinch no longer counts as a tap; tap the zoom note to fit |
 | `release-1.4` | 3.6 (code 27) | Tablet and Fold: the short directions and legend too, editor buttons on one row, bigger board while setting a problem |
 | `release-1.5` | 4.0 (code 28) | Version 4: any MoonBoard anywhere (2010, 2016, 2017, 2019, 2024, Mini 2020, Mini 2025), drawn hold pictures for every hold set, an AI problem setter with a reach setting, messages on the board, sends, favourites and a logbook, newer problem lists downloaded by the app, backup to a computer at home, and layouts for every screen size |
+| `release-1.6` | 4.1 (code 29) | Our two boards touch, so the mixed wall is drawn with no gap and the AI takes the grid as carrying on across them. The board photos are back wherever they show the hold sets on the wall. AI problems on the mixed wall always use both boards. A "My AI climbs" filter for the AI problems you saved, and many more made-up names. Shorter board list |
 
 The newest version is the `.apk` on the
-[latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The release
-before it (3.6, `release-1.4`) keeps its `.apk` too; older versions can be built from their tags.
+[latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases
+before it (4.0, `release-1.5` and 3.6, `release-1.4`) keep their `.apk` too; older versions can be built from their tags.

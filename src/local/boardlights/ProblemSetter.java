@@ -287,12 +287,12 @@ public final class ProblemSetter {
 
     // ------------------------------------------------------------- the mixed wall
     //
-    // Positions in holes across the whole wall. Board A's column A is x = 0; board B starts
-    // BOARD_B_X further right (its column A is 44 cm from A's column K: two boards side by
-    // side, each with 22 cm of panel outside its outer columns). The second hold set on each
-    // board sits half a hole down, and half a hole left (2016) or right (2019).
+    // Positions in holes across the whole wall. Board A's column A is x = 0. The two boards
+    // touch and the grid carries on across them, so board B's column A is one hole right of
+    // board A's column K. The second hold set on each board sits half a hole down, and half a
+    // hole left (2016) or right (2019).
 
-    public static final float BOARD_B_X = 12.2f;
+    public static final float BOARD_B_X = 11f;
 
     public static boolean sideB(String set) {
         return "2017".equals(set) || "2019".equals(set);
@@ -410,13 +410,59 @@ public final class ProblemSetter {
     }
 
     /**
+     * Swap some holds of a wall problem for a neighbouring hold of the same board's other hold
+     * set, as long as no move gets longer than the cap and no two holds end up on one LED.
+     *
+     * @param walls for each of the four sets, which positions have a hold on the wall
+     */
+    public static void mixWall(WallProblem w, java.util.Map<String, boolean[]> walls, float cap, Random rnd) {
+        cap = Math.max(cap, w.crux);        // never worse than it already is
+        for (List<WallHold> seg : java.util.Arrays.asList(w.start, w.moves)) {
+            for (int i = 0; i < seg.size(); i++) {
+                if (rnd.nextInt(100) >= 35) continue;
+                WallHold old = seg.get(i);
+                String other = partner(old.set);
+                boolean[] onWall = walls.get(other);
+                if (onWall == null) continue;
+                boolean mainSet = "2024".equals(old.set) || "2017".equals(old.set);
+                int dc = "2024".equals(old.set) || "2019".equals(old.set) ? 1 : -1;
+                int dr = mainSet ? 1 : -1;
+                int c = old.pos / ROWS, row = old.pos % ROWS + 1;
+                int[][] near = {{c, row}, {c + dc, row}, {c, row + dr}, {c + dc, row + dr}};
+                int from = rnd.nextInt(4);
+                for (int k = 0; k < 4; k++) {
+                    int[] n = near[(from + k) % 4];
+                    if (n[0] < 0 || n[0] >= COLS || n[1] < 1 || n[1] > ROWS) continue;
+                    if (seg == w.start && n[1] > 6) continue;
+                    int pos = n[0] * ROWS + n[1] - 1;
+                    if (!onWall[pos]) continue;
+                    seg.set(i, new WallHold(other, pos));
+                    w.measure();
+                    if (w.crux <= cap && !w.ledClash()) break;
+                    seg.set(i, old);
+                }
+            }
+        }
+        w.measure();
+    }
+
+    /** How many of the problem's holds are on board B. */
+    public static int onBoardB(WallProblem w) {
+        int n = 0;
+        for (WallHold h : w.all()) if (sideB(h.set)) n++;
+        return n;
+    }
+
+    /**
      * Start on one board and finish on the other: the bottom of one problem and the top of
-     * another, wherever the hold where they meet is within reach. Null if no pair fits.
+     * another, joined where the two meet within reach. If no pair meets within the reach asked
+     * for, the pair that comes closest is used (its crux says how far it is), so there is an
+     * answer whenever both lists have a problem. Null only if a list is empty.
      */
     public static WallProblem acrossBoards(List<Result> a, String setA, List<Result> b, String setB,
                                            int grade, int reach) {
         float cap = capCm(grade, reach) / HOLE_CM;
-        WallProblem best = null;
+        WallProblem best = null, closest = null;
         double bestRank = -1e9;
         for (int dir = 0; dir < 2; dir++) {
             List<Result> low = dir == 0 ? a : b, high = dir == 0 ? b : a;
@@ -439,8 +485,9 @@ public final class ProblemSetter {
                         // At least a move on each board, and not a ladder of twenty holds.
                         if (fromHigh < 1 || w.moves.size() - fromHigh < 1 || n > MAX_HOLDS || n < 5) continue;
                         w.measure();
-                        if (w.crux > cap) continue;
                         w.score = (lo.score + hi.score) / 2;
+                        if (closest == null || w.crux < closest.crux) closest = w;
+                        if (w.crux > cap) continue;
                         double rank = rank(w.score, w.crux * HOLE_CM, grade, reach);
                         if (rank > bestRank) {
                             bestRank = rank;
@@ -450,21 +497,63 @@ public final class ProblemSetter {
                 }
             }
         }
-        return best;
+        return best != null ? best : closest;
     }
 
     // ------------------------------------------------------------------ names
 
     private static final String[] FIRST = {
         "Robot", "Silicon", "Electric", "Midnight", "Lucky", "Crimpy", "Burly", "Sneaky", "Spicy", "Wobbly",
-        "Golden", "Tiny", "Angry", "Lazy", "Turbo", "Frozen", "Cosmic", "Dusty", "Salty", "Feral", "Mellow", "Rowdy"
+        "Golden", "Tiny", "Angry", "Lazy", "Turbo", "Frozen", "Cosmic", "Dusty", "Salty", "Feral", "Mellow", "Rowdy",
+        "Chalky", "Greasy", "Sketchy", "Sendy", "Pumpy", "Juggy", "Slopey", "Thuggy", "Dainty", "Savage", "Gentle",
+        "Grumpy", "Sleepy", "Hungry", "Thirsty", "Jolly", "Moody", "Bashful", "Reckless", "Fearless", "Nervous",
+        "Mighty", "Humble", "Noble", "Rusty", "Shiny", "Velvet", "Granite", "Sandstone", "Plywood", "Yellow",
+        "Crimson", "Indigo", "Neon", "Pastel", "Chrome", "Copper", "Iron", "Paper", "Rubber", "Wooden",
+        "Atomic", "Lunar", "Solar", "Stellar", "Orbital", "Galactic", "Quantum", "Analog", "Digital", "Static",
+        "Thunder", "Lightning", "Monsoon", "Blizzard", "Desert", "Alpine", "Mile High", "Front Range", "Basement",
+        "Garage", "Backyard", "Weekend", "Monday", "Sunday", "After Work", "Late Night", "Early Bird", "Rest Day",
+        "Last Go", "One More", "Flash", "Project", "Warm Up", "Cool Down", "Double", "Triple", "Half", "Extra",
+        "Secret", "Forbidden", "Haunted", "Enchanted", "Cursed", "Blessed", "Ancient", "Future", "Retro", "Vintage",
+        "Funky", "Groovy", "Jazzy", "Disco", "Punk", "Heavy Metal", "Bluegrass", "Lo-Fi", "Honky Tonk",
+        "Banana", "Pickle", "Pancake", "Waffle", "Burrito", "Noodle", "Dumpling", "Biscuit", "Pretzel", "Nacho",
+        "Espresso", "Green Chile", "Hot Sauce", "Maple", "Honey", "Peanut Butter", "Sourdough", "Ramen",
+        "Sloth", "Badger", "Marmot", "Pika", "Raccoon", "Possum", "Magpie", "Otter", "Walrus", "Narwhal"
     };
     private static final String[] SECOND = {
         "Gecko", "Pinch", "Dyno", "Moon", "Sloper", "Heel Hook", "Monkey", "Crimp", "Jug Haul", "Lunge", "Yeti",
-        "Send", "Deadpoint", "Flapper", "Pocket", "Campus", "Mantel", "Barn Door", "Toe Hook", "Whipper", "Beta", "Tendon"
+        "Send", "Deadpoint", "Flapper", "Pocket", "Campus", "Mantel", "Barn Door", "Toe Hook", "Whipper", "Beta", "Tendon",
+        "Gaston", "Undercling", "Sidepull", "Drop Knee", "Knee Bar", "Bat Hang", "Flag", "Match", "Cross", "Bump",
+        "Lock Off", "Rose Move", "Figure Four", "Cut Loose", "Foot Swap", "Smear", "High Step", "Rock Over",
+        "Pogo", "Paddle", "Double Clutch", "Skate", "Run and Jump", "Top Out", "Down Climb", "Traverse",
+        "Chalk Bag", "Brush", "Tape Job", "Skin Split", "Callus", "Pulley", "Forearm", "Knuckle", "Elbow", "Lat",
+        "Pump", "Redpoint", "Onsight", "Session", "Warm Up", "Burn", "Attempt", "Whiff", "Punt", "Dab",
+        "Ladder", "Staircase", "Elevator", "Escalator", "Trampoline", "Catapult", "Rocket", "Zipline", "Slingshot",
+        "Goat", "Squirrel", "Lizard", "Spider", "Octopus", "Koala", "Gibbon", "Lemur", "Ibex", "Chameleon",
+        "Wizard", "Goblin", "Gremlin", "Ninja", "Pirate", "Cowboy", "Astronaut", "Librarian", "Plumber", "Accountant",
+        "Machine", "Engine", "Circuit", "Algorithm", "Neuron", "Glitch", "Reboot", "Firmware", "Pixel", "LED",
+        "Sunrise", "Sunset", "Eclipse", "Comet", "Crater", "Orbit", "Gravity", "Tide", "Avalanche", "Landslide",
+        "Sandwich", "Taco", "Milkshake", "Casserole", "Smoothie", "Omelette", "Stew", "Souffle", "Crumble",
+        "Boogie", "Shuffle", "Tango", "Waltz", "Polka", "Mosh", "Encore", "Remix", "Solo", "Riff",
+        "Dream", "Nightmare", "Daydream", "Rumour", "Mystery", "Riddle", "Paradox", "Shortcut", "Detour", "Plan B"
+    };
+    private static final String[] PLACE = {
+        "the Garage", "the Basement", "the Moon", "the Front Range", "Denver", "the Dark Side", "the Top Row",
+        "the Kick Board", "Column K", "the Left Board", "the Right Board", "Both Boards", "the Seam", "the Middle",
+        "Row Eighteen", "the Wooden Holds", "the Yellow Holds", "the Blue Holds", "Last Winter", "Next Summer"
     };
 
+    /** A made-up name. Tens of thousands of them, in a few shapes. */
     public static String name(Random rnd) {
-        return FIRST[rnd.nextInt(FIRST.length)] + " " + SECOND[rnd.nextInt(SECOND.length)];
+        String a = FIRST[rnd.nextInt(FIRST.length)], b = SECOND[rnd.nextInt(SECOND.length)];
+        switch (rnd.nextInt(10)) {
+            case 0: return "The " + a + " " + b;
+            case 1: return b + " of " + PLACE[rnd.nextInt(PLACE.length)];
+            case 2: return a + " " + b + " " + (2 + rnd.nextInt(8));
+            case 3: {
+                String c = SECOND[rnd.nextInt(SECOND.length)];
+                return c.equals(b) ? a + " " + b : b + " and " + c;
+            }
+            default: return a + " " + b;
+        }
     }
 }

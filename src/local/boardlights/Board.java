@@ -191,6 +191,37 @@ public final class Board {
         if (setPrefs != null) setPrefs.edit().putString(offKey(gym, setup), b.toString()).apply();
     }
 
+    /** The hold sets of a board that are not on the wall. */
+    private static java.util.Set<String> offSets(String setup) {
+        java.util.Set<String> off = new java.util.HashSet<>();
+        for (String n : holdSetNames(setup)) if (!isSetOn(setup, n)) off.add(n);
+        return off;
+    }
+
+    /**
+     * The photo of this board (assets/bg_*.jpg), if there is one showing exactly the hold sets
+     * that are on the wall; otherwise null, and the board is drawn from the hold-set pictures.
+     */
+    public static String photoName(String setup) {
+        java.util.Set<String> off = offSets(setup);
+        if ("2016".equals(setup) || "2019".equals(setup)) return off.isEmpty() ? "bg_" + setup + ".jpg" : null;
+        if ("2017".equals(setup)) {
+            return off.equals(java.util.Collections.singleton("Wooden Holds")) ? "bg_2017.jpg" : null;
+        }
+        if ("2024".equals(setup)) {
+            if (off.isEmpty()) return "bg_2024_all.jpg";
+            return off.equals(new java.util.HashSet<>(java.util.Arrays.asList(
+                    "Wooden Holds", "Wooden Holds B", "Wooden Holds C"))) ? "bg_2024.jpg" : null;
+        }
+        return null;
+    }
+
+    /** The holds of an offset set cut out of its photo (mixed wall), if all its hold sets are on the wall. */
+    public static String cutoutName(String setup) {
+        if (!"2016".equals(setup) && !"2019".equals(setup)) return null;
+        return offSets(setup).isEmpty() ? "cut_" + setup + ".png" : null;
+    }
+
     /** Picture numbers of the hold sets on the wall, e.g. "2,3" (the pictures are holds_<setup>_<n>.webp). */
     public static String onSetIds(String setup) {
         java.util.Map<String, Integer> ids = SET_IDS.get(setup);

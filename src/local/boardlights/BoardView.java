@@ -55,7 +55,7 @@ public class BoardView extends View {
             new java.util.LinkedHashMap<String, Bitmap>(8, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(java.util.Map.Entry<String, Bitmap> e) {
-                    return size() > 5;
+                    return size() > 6;
                 }
             };
     private static final java.util.Set<String> LOADING = new java.util.HashSet<>();
@@ -63,6 +63,34 @@ public class BoardView extends View {
             java.util.Collections.newSetFromMap(new java.util.WeakHashMap<BoardView, Boolean>());
     private static final java.util.concurrent.ExecutorService LOADER =
             java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    /** A photo of a board (or the cut-out holds of an offset set) from the assets; null while it loads. */
+    private Bitmap photo(final String name) {
+        final String key = "photo:" + name;
+        synchronized (PICTURES) {
+            Bitmap b = PICTURES.get(key);
+            if (b != null) return b;
+            if (!LOADING.add(key)) return null;
+        }
+        final android.content.res.AssetManager assets = getContext().getAssets();
+        LOADER.execute(() -> {
+            Bitmap out = null;
+            try (java.io.InputStream in = assets.open(name)) {
+                out = BitmapFactory.decodeStream(in);
+            } catch (java.io.IOException | OutOfMemoryError | RuntimeException e) {
+                android.util.Log.w("BoardLights", "photo " + name, e);
+            }
+            synchronized (PICTURES) {
+                if (out != null) PICTURES.put(key, out);
+                LOADING.remove(key);
+            }
+            if (out == null) return;
+            synchronized (VIEWS) {
+                for (BoardView v : VIEWS) v.postInvalidate();
+            }
+        });
+        return null;
+    }
 
     /** The stacked hold pictures for a board type, or null while they load (or with none on the wall). */
     private Bitmap pictureFor(final String set) {
@@ -129,7 +157,7 @@ public class BoardView extends View {
     // Layout in hold units. Single board: label column, then 11 columns.
     // Wall: label column, left board, a gap, right board, half a hole spare.
     private static final float LABEL = 1f;
-    private static final float GAP = 0.7f;
+    private static final float GAP = 0f;       // our two boards touch: the grid carries on across
     /** Mixed wall: room left of board A for the row numbers (0.7) and the 2016 holds (0.6). */
     private static final float MIX_LEFT = 1.3f;
 
@@ -319,10 +347,15 @@ public class BoardView extends View {
         // Board panels, with a dot at every bolt hole.
         for (String set : sets) {
             if (Board.isShifted(set) && mixed()) continue;
-            float l = ox + cell * (boardLeft(set) - (mixed() && Board.side(set) == 'A' ? 0.6f : 0.1f));
-            float r = ox + cell * (boardLeft(set) + 11 + (mixed() && Board.side(set) == 'B' ? 0.6f : 0.1f));
+            // Under a photo the panel takes the photo's yellow, so its edges don't show.
+            panelPaint.setColor(Board.photoName(set) != null ? Color.rgb(238, 223, 80) : Color.rgb(232, 184, 40));
+            // On the mixed wall the two panels meet in the middle; each has room on its outer
+            // side for the offset set's holds.
+            float l = ox + cell * (boardLeft(set) - (!mixed() ? 0.1f : Board.side(set) == 'A' ? 0.6f : 0f));
+            float r = ox + cell * (boardLeft(set) + 11 + (!mixed() ? 0.1f : Board.side(set) == 'B' ? 0.6f : 0f));
             tmp.set(l, oy, r, oy + cell * (rows + 0.6f));
-            canvas.drawRoundRect(tmp, cell * 0.25f, cell * 0.25f, panelPaint);
+            if (mixed()) canvas.drawRect(tmp, panelPaint);
+            else canvas.drawRoundRect(tmp, cell * 0.25f, cell * 0.25f, panelPaint);
             float dot = cell * 0.07f;
             for (int c = 0; c < Board.COLS; c++) {
                 for (int row = 1; row <= rows; row++) {
@@ -332,12 +365,29 @@ public class BoardView extends View {
         }
         // The holds: each set's pictures, the offset sets half a hole over on the mixed wall.
         // A picture has half a hold of margin all round.
-        for (String set : sets) {
-            Bitmap b = pictureFor(set);
-            if (b == null) continue;
-            float left = ox + cell * (u(set, 0) - 1f), top = oy + cell * (v(set, rows) - 1f);
-            photoRect.set(left, top, left + cell * (Board.COLS + 1), top + cell * (rows + 1));
-            canvas.drawBitmap(b, null, photoRect, photoPaint);
+        // Where we have a photo of the board with exactly these hold sets, the photo is used
+        // (and, for an offset set, its holds cut out of its photo). The boards first, then the
+        // offset sets on top of them.
+        for (int pass = 0; pass < 2; pass++) {
+            for (String set : sets) {
+                boolean offset = mixed() && Board.isShifted(set);
+                if (offset != (pass == 1)) continue;
+                String name = offset ? Board.cutoutName(set) : Board.photoName(set);
+                if (name != null) {
+                    Bitmap b = photo(name);
+                    if (b == null) continue;
+                    // A photo covers the grid exactly.
+                    float left = ox + cell * (u(set, 0) - 0.5f), top = oy + cell * (v(set, rows) - 0.5f);
+                    photoRect.set(left, top, left + cell * Board.COLS, top + cell * rows);
+                    canvas.drawBitmap(b, null, photoRect, photoPaint);
+                } else {
+                    Bitmap b = pictureFor(set);
+                    if (b == null) continue;
+                    float left = ox + cell * (u(set, 0) - 1f), top = oy + cell * (v(set, rows) - 1f);
+                    photoRect.set(left, top, left + cell * (Board.COLS + 1), top + cell * (rows + 1));
+                    canvas.drawBitmap(b, null, photoRect, photoPaint);
+                }
+            }
         }
 
         labelPaint.setTextSize(cell * (mixed() ? 0.45f : 0.42f));

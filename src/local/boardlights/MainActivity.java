@@ -76,8 +76,9 @@ public class MainActivity extends Activity {
     private static final int INK = Color.rgb(28, 28, 32);
 
     private static final String[] SHOW = {
-        "All problems", "Benchmarks only", "Not benchmarks", "My problems", "Favourites", "My sends"
+        "All problems", "Benchmarks only", "Not benchmarks", "My problems", "Favourites", "My sends", "My AI climbs"
     };
+    private static final String AI_SETTER = "Board Lights AI";
     private static final String[] ANGLES = {"40° and 25°", "40° only", "25° only"};
     private static final String[] SORTS = {
         "Most repeats", "Best rated", "Newest", "Grade: easiest first", "Grade: hardest first", "Name"
@@ -255,6 +256,10 @@ public class MainActivity extends Activity {
                 a.length = 3;
                 a.reach = in.getIntExtra("reach", 6);
                 a.temperature = 1f;
+                if (in.hasExtra("show")) {
+                    fShow = clamp(in.getIntExtra("show", 0), SHOW.length);
+                    refilterNow();
+                }
                 if (act.equals("problem") && !shown.isEmpty()) select(shown.get(Math.min(3, shown.size() - 1)));
                 else if (act.equals("edit")) startEditing(null);
                 else if (act.startsWith("ai")) buildAi(a);
@@ -262,7 +267,11 @@ public class MainActivity extends Activity {
                 else if (act.equals("sync")) syncNow(true);
                 else if (act.equals("update")) checkForProblems(true);
                 drawScreen(null);
-                main.postDelayed(() -> drawScreen(in.getStringExtra("shot")), wait);
+                main.postDelayed(() -> {
+                    if (in.getBooleanExtra("save", false) && editing) saveDraft();
+                    drawScreen(null);       // lets pictures asked for in this draw load
+                    main.postDelayed(() -> drawScreen(in.getStringExtra("shot")), 700);
+                }, wait);
             }, 1200);
         };
         go[0].run();
@@ -719,7 +728,7 @@ public class MainActivity extends Activity {
         keys.add(Board.MIXED);
         gyms.add(false);
         for (int i = 0; i < Board.SETUPS.length; i++) {
-            labels.add("Another board \u00B7 " + Board.SETUP_NAMES[i]);
+            labels.add(Board.SETUP_NAMES[i]);
             keys.add(Board.SETUPS[i]);
             gyms.add(true);
         }
@@ -1247,13 +1256,13 @@ public class MainActivity extends Activity {
 
     private void showHelp() {
         String t = "\u2022 Tap the board name (top left) to choose your board. \"Home wall\" is our two boards; "
-                + "\"Another board\" is for any MoonBoard anywhere: pick its type, then its LED box.\n\n"
+                + "the others are for any MoonBoard anywhere: pick its type, then its LED box.\n\n"
                 + "\u2022 Tap a problem to see it and light it up. \u25C0 \u25B6 step through the list.\n\n"
                 + "\u2022 \u2713 logs a send; \u2661 keeps a favourite. Filters can hide what you've sent.\n\n"
                 + "\u2022 + New: tap holds to set your own problem. Each tap changes a hold: start, hand, "
                 + "finish, off.\n\n"
                 + "\u2022 AI problem: the app sets one for you at the grade and reach you ask for. Change it "
-                + "if you like, then save it.\n\n"
+                + "if you like. Save keeps it under Filters, Show, My AI climbs; Another makes a new one.\n\n"
                 + "\u2022 Message: writes a word on the board, a letter at a time.\n\n"
                 + "\u2022 The dots (A, B) are the LED boxes: green means connected. Tap one to connect.\n\n"
                 + "\u2022 Pinch the board to zoom; double-tap to zoom in and out.\n\n"
@@ -1417,8 +1426,8 @@ public class MainActivity extends Activity {
         editGrade = spinner(gradeLabels(), 4);
         editAngle = spinner(new String[]{"40°", "25°"}, 0);
         LinearLayout r = row();
-        if (!wideShort && (compact || !phone)) {
-            // Room for the name and the grade on one row.
+        if (!wideShort && !twoPane && (compact || !phone)) {
+            // Room for the name and the grade on one row (not beside the board: that pane is narrow).
             r.addView(editName, new LinearLayout.LayoutParams(0, -2, 1));
         } else {
             p.addView(editName);
@@ -1601,9 +1610,10 @@ public class MainActivity extends Activity {
         final int lo = Math.min(fFrom, fTo), hi = Math.max(fFrom, fTo);
         final boolean hideSent = fHideSent;
         final String q = query.trim().toLowerCase(Locale.ROOT);
-        final List<Problem> source = new ArrayList<>(mine.size() + (show == 3 ? 0 : builtIn.size()));
+        final boolean onlyMine = show == 3 || show == 6;
+        final List<Problem> source = new ArrayList<>(mine.size() + (onlyMine ? 0 : builtIn.size()));
         for (Problem p : mine) if (!p.deleted) source.add(p);
-        if (show != 3) source.addAll(builtIn);
+        if (!onlyMine) source.addAll(builtIn);
         final boolean allGrades = lo == 0 && hi == Grades.FONT.length - 1;
         final String climbSetup = setup;
         // The worker reads these while this thread may change them: give it copies.
@@ -1629,6 +1639,7 @@ public class MainActivity extends Activity {
                 }
                 if (!q.isEmpty() && !p.name.toLowerCase(Locale.ROOT).contains(q)
                         && (p.setter == null || !p.setter.toLowerCase(Locale.ROOT).contains(q))) continue;
+                if (show == 6 && !AI_SETTER.equals(p.setter)) continue;
                 if (needKeys) {
                     long k = p.key();
                     if (show == 4 && !favKeys.contains(k)) continue;
@@ -1675,6 +1686,7 @@ public class MainActivity extends Activity {
         if (!query.trim().isEmpty()) why = "Nothing matches \"" + query.trim() + "\".";
         else if (fShow == 4) why = "No favourites yet.\nOpen a problem and tap \u2661 to keep it here.";
         else if (fShow == 5) why = "No sends logged yet.\nOpen a problem and tap \u2713 when you've climbed it.";
+        else if (fShow == 6) why = "No AI climbs saved yet.\nTap \"AI problem\", and tap Save on one you like.";
         else if (isMixed() || fShow == 3) why = "No problems of your own here yet.\nTap \"+ New\" to set one, or \"AI problem\" to have one set for you.";
         else why = "No problems match the filters.\nTap Filters to change them.";
         emptyText.setText(why);
@@ -2183,7 +2195,8 @@ public class MainActivity extends Activity {
         current = saved;
         showProblem(saved);
         refilterNow();
-        toast("Saved");
+        toast("Saved \"" + saved.name + "\". Find it under Filters \u2192 Show \u2192 "
+                + (AI_SETTER.equals(saved.setter) ? "My AI climbs." : "My problems."));
     }
 
     /** Runs it now; with unsaved changes in the editor, only after asking. Leaves the editor. */
@@ -2243,10 +2256,9 @@ public class MainActivity extends Activity {
         float temperature;
     }
 
-    private static final String[] AI_TARGETS = {"mix1", "mix2", "2016", "2017", "2019", "2024"};
+    private static final String[] AI_TARGETS = {"mix2", "2016", "2017", "2019", "2024"};
     private static final String[] AI_TARGET_LABELS = {
-        "Mixed wall \u00B7 one board, both hold sets", "Mixed wall \u00B7 across both boards",
-        "2016 (A)", "2017 (B)", "2019 (B)", "2024 (A)"
+        "Mixed wall \u00B7 both boards", "2016 (A)", "2017 (B)", "2019 (B)", "2024 (A)"
     };
     private static final String[] AI_LENGTHS = {"Any number of holds", "Few holds (6 or fewer)", "Medium (7 to 9)", "Many holds (10 or more)"};
     private static final int[] AI_LENGTH_CODES = {3, 0, 1, 2};
@@ -2262,7 +2274,7 @@ public class MainActivity extends Activity {
         p.setPadding(dp(20), dp(4), dp(20), 0);
         final Spinner target = spinner(AI_TARGET_LABELS, 0);
         if (!Board.gym) {
-            int at = isMixed() ? clamp(prefs.getInt("aiMix", 0), 2) : java.util.Arrays.asList(AI_TARGETS).indexOf(setup);
+            int at = isMixed() ? 0 : java.util.Arrays.asList(AI_TARGETS).indexOf(setup);
             target.setSelection(Math.max(0, at));
             p.addView(label("Build it on"));
             p.addView(target);
@@ -2328,7 +2340,6 @@ public class MainActivity extends Activity {
                             .putInt("aiAngle", angle.getSelectedItemPosition())
                             .putInt("aiLength", length.getSelectedItemPosition())
                             .putInt("aiStyle", style.getSelectedItemPosition()).putInt("aiReach", a.reach);
-                    if (a.target.startsWith("mix")) e.putInt("aiMix", "mix2".equals(a.target) ? 1 : 0);
                     e.apply();
                     buildAi(a);
                 })
@@ -2395,32 +2406,23 @@ public class MainActivity extends Activity {
                         }
                     }
                 } else {
+                    // The mixed wall: every problem uses both boards. The bottom of a problem on
+                    // one board is joined to the top of one on the other, where they meet within
+                    // reach; then some holds are swapped for the other hold set of the same board.
                     ProblemSetter.WallProblem best = null;
                     float cap = ProblemSetter.capCm(a.grade, a.reach) / ProblemSetter.HOLE_CM;
-                    if ("mix2".equals(a.target)) {
+                    for (int round = 0; round < 3 && (best == null || best.crux > cap); round++) {
                         String sa = rnd.nextBoolean() ? "2024" : "2016", sb = rnd.nextBoolean() ? "2017" : "2019";
-                        best = ProblemSetter.acrossBoards(
+                        ProblemSetter.WallProblem w = ProblemSetter.acrossBoards(
                                 setter.several(ProblemSetter.boardIndex(sa), Board.ROWS, walls.get(sa), a.grade, a.angle,
-                                        a.length, a.temperature, a.reach, 9, rnd), sa,
+                                        a.length, a.temperature + 0.1f * round, a.reach, 8, rnd), sa,
                                 setter.several(ProblemSetter.boardIndex(sb), Board.ROWS, walls.get(sb), a.grade, a.angle,
-                                        a.length, a.temperature, a.reach, 9, rnd), sb, a.grade, a.reach);
-                        if (best == null) note = "No way across the two boards at this reach, so it's on one board. ";
+                                        a.length, a.temperature + 0.1f * round, a.reach, 8, rnd), sb, a.grade, a.reach);
+                        if (w != null && (best == null || w.crux < best.crux)) best = w;
                     }
-                    if (best == null) {
-                        // One board, both of its hold sets: start from either set and mix the other in.
-                        boolean sideB = rnd.nextBoolean();
-                        for (String set : sideB ? new String[]{"2017", "2019"} : new String[]{"2024", "2016"}) {
-                            for (ProblemSetter.Result r : setter.several(ProblemSetter.boardIndex(set), Board.ROWS,
-                                    walls.get(set), a.grade, a.angle, a.length, a.temperature, a.reach, 5, rnd)) {
-                                ProblemSetter.WallProblem w = ProblemSetter.mixSets(r, set,
-                                        walls.get(ProblemSetter.partner(set)), cap, rnd);
-                                double k = ProblemSetter.rank(w.score, w.crux * ProblemSetter.HOLE_CM, a.grade, a.reach);
-                                if (k > bestRank) {
-                                    bestRank = k;
-                                    best = w;
-                                }
-                            }
-                        }
+                    if (best != null) {
+                        if (best.crux > cap) note = "The boards only join with a longer move than you asked for. ";
+                        ProblemSetter.mixWall(best, walls, cap, rnd);
                     }
                     if (best != null) {
                         made = newAiProblem(a);
@@ -2462,7 +2464,7 @@ public class MainActivity extends Activity {
         p.name = ProblemSetter.name(rnd);
         p.grade = Grades.FONT[a.grade];
         p.angle = a.angle;
-        p.setter = "Board Lights AI";
+        p.setter = AI_SETTER;
         p.date = today();
         p.mine = true;
         return p;
@@ -3216,7 +3218,6 @@ public class MainActivity extends Activity {
 
     private class ProblemAdapter extends BaseAdapter {
         private final NumberFormat nf = NumberFormat.getInstance();
-        private int activatedBg = -1;
 
         public int getCount() {
             return shown.size();
@@ -3237,12 +3238,12 @@ public class MainActivity extends Activity {
                 t.setPadding(dp(12), dp(8), dp(12), dp(8));
                 t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
                 t.setTextColor(INK);
-                if (activatedBg == -1) {
-                    TypedValue tv = new TypedValue();
-                    getTheme().resolveAttribute(android.R.attr.activatedBackgroundIndicator, tv, true);
-                    activatedBg = tv.resourceId;
-                }
-                if (activatedBg != 0) t.setBackgroundResource(activatedBg);
+                // The problem that is open: a pale blue row (the grade stays readable on it).
+                android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+                bg.addState(new int[]{android.R.attr.state_activated},
+                        new android.graphics.drawable.ColorDrawable(Color.rgb(205, 224, 252)));
+                bg.addState(new int[0], new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+                t.setBackground(bg);
             }
             Problem p = shown.get(i);
             SpannableStringBuilder s = new SpannableStringBuilder();
