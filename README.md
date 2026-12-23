@@ -13,6 +13,9 @@ and since version 4 it also works on any MoonBoard, for example at a gym. For pr
   and reach you ask for.
 - **Sends and favourites:** log a send (✓) with how many goes it took, keep favourites (♡), hide
   what you've already sent, and see a logbook with your sends by grade.
+- **At the wall together:** a shared **queue** and "what's lit now", **rest timers** shown on the
+  wall for two climbers, the **beta** (which hand goes where), **videos** of a problem, your own
+  **lists**, **circuits** and a session builder, and the **add-on** game.
 - **Messages:** type "SEND IT" and the board shows it a letter at a time.
 - **Party mode:** random colours on the whole board for 5 seconds, then back to the last problem.
 - **Backup:** your own problems, sends and favourites are copied to a computer at home and shared
@@ -56,11 +59,26 @@ key: uninstall it first (this deletes its saved problems).
 ### The start screen
 The app opens on a start screen with the Real World Climbing picture. **Begin** (or the back
 button) goes on to the board. **▶ Real World Climbing on YouTube** opens the channel
-(youtube.com/@RealWorldClimbing) in your browser, and the two small buttons open the GitHub pages
-of the Pi's LED program and of this app. Under them are four links to the original MoonBoard by
+(youtube.com/@RealWorldClimbing) in your browser. Under it are the pictures of the channel's
+**latest videos**: swipe along them and tap one to watch it. They are fetched again each time
+the app opens (from the channel's public feed); the last ones are kept for when there is no
+connection. Further down, two small buttons open the GitHub pages of the Pi's LED program and
+of this app. Under them are four links to the original MoonBoard by
 Moon Climbing: its app on Google Play and on the App Store, its community site (moonboard.com) and
 its shop (moonclimbing.com). The screen shows once each time the app starts, not when you come back
 to it.
+
+**⚙ Set up** is where you make the app yours:
+- **Boards you have:** untick the boards you don't own and they no longer show when you choose a
+  board.
+- **Buttons to show:** each group of tools (AI, lists, queue, games, random, rest timer, beta,
+  videos, lights off) can be hidden, so the screen only has what you use.
+- **Holds on the wall**, **Missing or broken holds** and the **Light test** (see below).
+- **Sound when you press Begin:** pick any sound file on the device.
+
+**? Tutorial** walks through the app in about a minute: a pointer goes to each thing on the real
+screen and taps it. It starts by itself the first time and after each update, and has a Skip
+button. Nothing is lit or saved while it runs. In the app, **⌂ Home** comes back to this screen.
 
 Board Lights is inspired by MoonBoard but is not affiliated with MoonBoard or Moon Climbing.
 
@@ -79,9 +97,10 @@ means connected. Tap a dot, or the yellow line under the buttons, to connect.
 ### Find and light a problem
 1. Tap a problem in the list. It shows on the board with its grade, stars, repeats and setter.
 2. Tap **Light it**. (**⋮ → Light a problem when I tap it** lights every problem you tap.)
-3. **◀ ▶** step through the list. On phones and an opened-up Galaxy Fold the list has its own
-   screen, and **☰** / **☰ List** goes back to it. On a tablet held upright, **☰ List** gives the
-   list the whole screen until you pick a problem.
+3. **◀ ▶** step through the list. On an upright screen (phones, an opened-up Galaxy Fold, a
+   tablet held upright) the list and the problem each have the whole screen: **☰** (phones) or
+   **‹ Back to list** goes back to the list. On its side, the screen shows the list on the left
+   and the board on the right.
 4. Pinch the board to zoom, drag to move around, double-tap to zoom in or out.
 5. **🎲 Random** picks a problem from the list for you.
 6. Tap the text above the board for more: copy the problem, log a send, or edit and delete one of
@@ -236,13 +255,66 @@ On our home wall each LED sits between two holds, so the colour says which hold 
 - **Blue:** the hold **above** the LED (2024 on A, 2017 on B; circles in the app).
 - **Green:** the hold **beside** the LED (2016 to the left on A, 2019 to the right on B; squares
   in the app).
-- **Red (mixed wall):** both holds of that LED are in the problem.
+- **Red:** a hold for the **feet only**. Only a hold above its LED can be one (2024 on A, 2017 on
+  B). In the editor tap a hold a fourth time to make it a foot hold. The two holds that share an
+  LED can't both be in one problem.
 - On the wall both boards show plain blue or green, all at the same brightness. Which hold is
   the start, a hand or the finish is in the app's picture (light / full / dark shades).
 - **⋮ → Standard colours** gives green / blue / red on a single home board.
 
 On another board, **⋮ → Also light the LED above each hold** does what the official app's setting
 of that name does.
+
+### Tools for the open problem
+Under the problem's name is a row of small buttons (hide any of them under Set up):
+- **⏱ Rest:** a rest timer on the wall, for climber 1 (green, left side) or climber 2 (blue, right
+  side). It lights its side of the wall and runs down from the top, one light at a time; a hold
+  of the problem under it shows again once the timer has passed. When the last light goes out,
+  climb. With both timers running they share the wall, each in the columns the problem leaves
+  free. "On the wall" chooses a whole side, three columns or one column.
+- **🖐 Beta:** writes the hand sequence on the holds (the number is the order, L or R the hand).
+  ◀ ▶ step through it, and each step lights just the holds your hands are on.
+- **▶ Video:** record a video of the problem or pick one from the phone. It is kept on the device
+  and on the backup computer, where the other phones find it. Tap to pause, ½ speed to see a move.
+- **+ Queue:** lines the problem up for the wall (see below).
+- **+ List:** puts it on one of your lists.
+- **✨ Like this** (**✨ Like** on a phone)**:** the AI makes a new problem much like it: as hard, a step harder or a step easier.
+
+### Lists, circuits and sessions
+**☰ Lists** keeps your own lists per board (Projects, Warm-ups ...). A list keeps its order.
+**Climb it as a circuit** goes through it top to bottom: **Done, next ▶** lights the next problem
+and starts the rest timer beside it. **✨ Build a session** asks how long and how hard, and makes
+a list that warms up, works at your top grade and cools down, picking problems you haven't sent;
+where the board has too few it has the AI set new ones.
+
+### The queue and what's lit now
+**👥 Queue** shows what was lit on the wall last and by whom, and the problems people have lined
+up. Anyone at the wall adds to it with **+ Queue** on their own phone; **Light it** opens and
+lights the next one (switching board if needed). It is kept by the backup computer, so it works
+where that is reachable.
+
+### Find by hold
+**Filters → Find by hold…**, then tap one or more holds: the list shows only the problems that
+use all of them.
+
+### Missing holds and our own jugs
+- **Set up → Missing or broken holds:** tap a hold that is lost or spinning. It gets a cross,
+  problems that need it are hidden and the AI leaves it out. Tap again when it's back.
+- **AI problem → Use our own jugs in the empty spots:** for a wall with a jug of your own wherever
+  the MoonBoard has no hold. The AI may then use those spots (it says which), a small ring marks
+  them, and you can tap them when you set a problem.
+- **AI problem → Work on:** gastons, underclings, side pulls, long moves, small holds or crossing
+  moves. The AI picks the problem with the most of that.
+
+### Games
+**🎮 Games → Add-on:** climbers take turns; each climbs everything so far, then taps one new hold.
+A fall is a strike, three strikes is out. The wall shows the problem as it grows, and **Save**
+puts it in the editor. Messages and party lights are here too.
+
+### Light test
+**Set up → Light test** lights one column after the other, or every light at once, in green, blue
+or red, to find a dead LED. It is sent like a problem, so it works with the MoonBoard's own LED
+box and with the Pi.
 
 ### New problem lists
 The app has the problem lists built in and looks for newer ones once a week when it is on Wi-Fi
@@ -287,6 +359,9 @@ python3 tools/backup_server.py --data ~/boardlights-backup --apk BoardLights.apk
 ```
 
 - It listens on port 8765. The app finds it on the home network by itself.
+- It also keeps the **queue** and what's lit, your **lists**, and the **videos**. Videos and the
+  queue go in a second folder, `<data>-media` (or `--media <folder>`), so they stay out of the
+  online copy: videos are large.
 - `--apk` also offers that file for download at `http://<the computer>:8765/BoardLights.apk`.
 - **Online copy:** if the data folder is a git repository with a remote, changes are committed and
   pushed once things have been quiet for a minute (five minutes at most), and tried again later if
@@ -359,6 +434,7 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `tools/hold_arrows.tsv`, `tools/hold_data.py` | The holds' arrows and where each came from; makes `assets/holds.tsv` |
 | `tools/hold_sizes.py`, `tools/hold_sizes.tsv` | Every hold's size, measured in the hold pictures (for "room for two hands") |
 | `tools/DumpMoves.java`, `tools/fit_grade.py` | Fit the grade estimate in `Moves` to the real problems |
+| `src/local/boardlights/Videos.java` | The start screen's row of the channel's latest videos |
 | `src/local/boardlights/Welcome.java`, `assets/home.jpg` | The start screen and its picture (the Real World Climbing channel's banner) |
 | `tools/backup_server.py` | The backup server |
 | `data/holds_*.txt` | Hold positions per board |
@@ -412,6 +488,7 @@ clears the board.
 | `release-1.9` | 4.4 (code 32) | A new AI setter. It learned only from benchmark problems of 5+ to 7A, with its own small network for each board at 40° and at 25° and for our mixed wall. It knows which way 765 holds face, works out the hand sequence and labels every hold as a down pull, side pull, gaston or undercling, and lists the moves above the board. Problems are easier for their grade (it aims lower than the grade asked for, with shorter moves: about 74 cm for 6B+ at reach 6, it was 100), with a slider for how hard they should be for the grade. Foot holds go where the body would have nothing under it. About ten times faster. Grade guess for the mixed wall too. A Galaxy Fold opened up has the list on its own screen with a List button, and a tablet held upright has a List button that gives the list the whole screen |
 | `release-1.10` | 4.5 (code 33) | AI setter: it also learned from the problems that more than 100 people have climbed, not only the benchmarks. A gaston with no hold under it for a foot counts half a grade harder; up to 6B the setter puts a foot hold under it, from 6B+ on it leaves it bare. It knows which holds have room for two hands (no start on one small hold, matches on small holds count) and which are hard to hold apart from their size. Problems are half a grade harder for their grade than in 4.4, a whole one with foot holds, and foot holds are off by default. Reach 6 varies a little (5, 7, now and then 8). On the mixed wall one problem in four uses both holds of one light, shown red. A ⚙ button next to Another changes the AI's settings without leaving the problem. The app opens on a start screen: Begin, a button to the Real World Climbing YouTube channel, and links to the two GitHub pages. Saving a problem saves it for both angles, the grade two steps apart, and the AI setter grades the same holds two steps harder at 40° than at 25° |
 | `release-1.11` | 4.6 (code 34) | Start screen: four links to the original MoonBoard by Moon Climbing (its app on Google Play and on the App Store, moonboard.com for the community, moonclimbing.com for the shop) and a line saying this app is inspired by MoonBoard but not affiliated with it. A screen lying on its side gets its own layout: the picture on top, the buttons in a low strip under it |
+| `release-1.12` | 4.7 (code 35) | Tools for climbing together. Start screen: Set up (the boards you have, the buttons you want), a tutorial with a pointer, the channel's latest videos, your own sound on Begin; ⌂ Home goes back to it. On the wall: rest timers for one or two climbers that run down the lights, the beta written on the holds and lit move by move, red for holds that are feet only, a light test. Together: a shared queue and what's lit now, videos of a problem, lists, circuits, a session builder, an add-on game. Find by hold, missing holds, and an AI setter that can use your own jugs, work on a weakness or make a variation. Upright screens show a full list and then the problem on its own screen with a big board |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

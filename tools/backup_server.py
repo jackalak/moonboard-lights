@@ -21,6 +21,12 @@ line as deleted rather than removing it, so the deletion reaches the other devic
 different lines changed at the same moment: the deleted one wins, else the one that sorts last
 (the app uses the same rule, so all devices end up the same).
 
+The wall, live: the server also keeps what was lit on the wall last and by whom, and a queue of
+problems to climb next that every device at the wall shares (GET and POST /wall). And beta
+videos: a device sends a video of a problem and the others can fetch it (/videos, /video).
+These are kept in the media folder (--media, by default next to the data folder with "-media"
+added), which is not part of the online copy: videos are far too big for it.
+
 There is no password: anyone on the same network can read and add problems. Only run it on a
 network you trust.
 """
@@ -30,13 +36,88 @@ BOARDS = {'2010', '2016', '2017', '2019', '2024', 'mini2020', 'mini2025', 'mixed
 # section -> (file name, column of the id, column of the changed time, number of columns,
 #             what the last column says when the line is deleted)
 SECTIONS = {'mine': ('mine.tsv', 11, 12, 14, '1'), 'sends': ('sends_{user}.tsv', 0, 5, 7, '1'),
-            'favs': ('favs_{user}.tsv', 0, 1, 3, '0')}
+            'favs': ('favs_{user}.tsv', 0, 1, 3, '0'),
+            # a problem on one of a user's own lists: id, changed, list, place in it, problem, name, grade, on it
+            'lists': ('lists_{user}.tsv', 0, 1, 8, '0')}
 MAX_BODY, MAX_LINES, MAX_LINE, MAX_FILE, MAX_FILES = 4_000_000, 20000, 4000, 4_000_000, 200
 busy = threading.BoundedSemaphore(8)        # requests handled at once
 ID = re.compile(r'[A-Za-z0-9-]{1,64}\Z')
 USER = re.compile(r'[A-Za-z0-9_-]{1,24}\Z')
 lock = threading.Lock()
 DAY = 86_400_000
+VIDEO = re.compile(r'[0-9a-f]{1,16}_[0-9]{10,14}_[A-Za-z0-9_-]{1,30}\.mp4\Z')
+MAX_VIDEO, MAX_VIDEOS = 400_000_000, 2000       # one video; videos kept for one board
+QUEUE_MOST, LIT_KEPT, MAX_PROBLEM = 50, 20, 3000
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+class Wall:
+    """What is lit on the wall, and the queue of problems to climb next, shared by every device.
+
+    A line is: kind (lit or queue), id, time, user, board, gym (0 or 1), then the problem as the
+    app writes it (empty for "lights off"). The newest lit line comes first."""
+
+    def __init__(self, path):
+        self.path, self.lock = path, threading.Lock()
+        self.lit, self.queue, self.version, self.next_id = [], [], 1, 1
+        try:
+            with open(path, encoding='utf-8') as f:
+                for line in f.read().split('\n'):
+                    e = line.split('\t', 6)
+                    if len(e) == 7 and e[0] in ('lit', 'queue') and e[1].isdigit():
+                        (self.lit if e[0] == 'lit' else self.queue).append(e)
+                        self.next_id = max(self.next_id, int(e[1]) + 1)
+        except OSError:
+            pass
+        # Never the same number as before a restart, so a device asks for the lot again.
+        self.version = now_ms() % 1_000_000_000
+
+    @staticmethod
+    def good(text):
+        return len(text) <= MAX_PROBLEM and not any(ord(ch) < 32 and ch != '\t' for ch in text)
+
+    def change(self, user, ops):
+        """Carries out the lines a device sent; returns whether anything changed."""
+        changed = False
+        with self.lock:
+            for op in ops[:100]:
+                f = op.split('\t', 3)
+                if f[0] in ('lit', 'add') and len(f) == 4 and f[1] in BOARDS and f[2] in ('0', '1') and self.good(f[3]):
+                    if f[0] == 'add' and (not f[3] or len(f[3].split('\t')) < 9 or len(self.queue) >= QUEUE_MOST
+                                          or any(e[4] == f[1] and e[6] == f[3] for e in self.queue)):
+                        continue
+                    e = ['lit' if f[0] == 'lit' else 'queue', str(self.next_id), str(now_ms()), user, f[1], f[2], f[3]]
+                    self.next_id += 1
+                    if f[0] == 'lit':
+                        self.lit = [e] + self.lit[:LIT_KEPT - 1]
+                    else:
+                        self.queue.append(e)
+                    changed = True
+                elif f[0] == 'remove' and len(f) == 2:
+                    left = [e for e in self.queue if e[1] != f[1]]
+                    changed |= len(left) != len(self.queue)
+                    self.queue = left
+                elif f[0] == 'clear' and self.queue:
+                    self.queue, changed = [], True
+            if changed:
+                self.version += 1
+                try:
+                    os.makedirs(os.path.dirname(self.path), exist_ok=True)
+                    with open(self.path + '.tmp', 'w', encoding='utf-8', newline='\n') as out:
+                        out.write('\n'.join('\t'.join(e) for e in self.lit + self.queue) + '\n')
+                    os.replace(self.path + '.tmp', self.path)
+                except OSError as err:
+                    print('wall not saved:', err, flush=True)
+        return changed
+
+    def text(self, have=None):
+        with self.lock:
+            if have == self.version:
+                return 'same %d\n' % now_ms()
+            return 'wall %d %d\n' % (self.version, now_ms()) + ''.join('\t'.join(e) + '\n' for e in self.lit + self.queue)
 
 
 def parse(line, idcol, modcol):
@@ -208,7 +289,7 @@ class Pusher(threading.Thread):
 
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version = 'BoardLightsBackup/1'
-    data = apk = pusher = None
+    data = apk = pusher = media = wall = None
     timeout = 20        # a phone that goes quiet mid-request doesn't hold a thread for ever
 
     def log_message(self, fmt, *args):
@@ -225,12 +306,76 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
         if path == '/ping':
-            self.reply(200, 'boardlights-backup 1\n')
+            self.reply(200, 'boardlights-backup 2\n')
+        elif path == '/wall':
+            v = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get('v', [''])[0]
+            self.reply(200, self.wall.text(int(v) if v.isdigit() else None))
+        elif re.match(r'^/videos/[a-z0-9]+$', path) and path[8:] in BOARDS:
+            self.reply(200, ''.join('%s\t%d\n' % v for v in self.videos(path[8:])))
+        elif re.match(r'^/video/[a-z0-9]+/[^/]+$', path):
+            _, _, board, name = path.split('/')
+            f = os.path.join(self.media, 'video', board, name)
+            if board not in BOARDS or not VIDEO.match(name) or not os.path.isfile(f):
+                self.reply(404, 'not here\n')
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', 'video/mp4')
+            self.send_header('Content-Length', str(os.path.getsize(f)))
+            self.end_headers()
+            with open(f, 'rb') as src:
+                shutil.copyfileobj(src, self.wfile, 256 * 1024)
         elif path == '/BoardLights.apk' and self.apk and os.path.exists(self.apk):
             with open(self.apk, 'rb') as f:
                 self.reply(200, f.read(), 'application/vnd.android.package-archive')
         else:
             self.reply(404, 'not here\n')
+
+    def videos(self, board):
+        """(file name, size) of each video kept for a board."""
+        folder = os.path.join(self.media, 'video', board)
+        try:
+            return sorted((n, os.path.getsize(os.path.join(folder, n))) for n in os.listdir(folder) if VIDEO.match(n))
+        except OSError:
+            return []
+
+    def take_video(self, board, name, size):
+        folder = os.path.join(self.media, 'video', board)
+        target = os.path.join(folder, name)
+        os.makedirs(self.media, exist_ok=True)
+        full = len(self.videos(board)) >= MAX_VIDEOS or shutil.disk_usage(self.media).free < size + 2_000_000_000
+        if os.path.exists(target) or full:
+            # The upload is read to its end first, or the device sees a broken connection instead of the answer.
+            left = size
+            while left > 0:
+                part = self.rfile.read(min(left, 256 * 1024))
+                if not part:
+                    break
+                left -= len(part)
+            if os.path.exists(target):
+                self.reply(200, 'have it\n')   # sent before; the answer got lost
+            else:
+                self.reply(507, 'full\n')
+            return
+        os.makedirs(folder, exist_ok=True)
+        tmp = '%s.%d.part' % (target, threading.get_ident())
+        left = size
+        try:
+            with open(tmp, 'wb') as out:
+                while left > 0:
+                    part = self.rfile.read(min(left, 256 * 1024))
+                    if not part:
+                        break
+                    out.write(part)
+                    left -= len(part)
+            if left:
+                self.reply(400, 'cut short\n')
+                return
+            os.replace(tmp, target)
+            print('video kept:', board, name, size, flush=True)
+            self.reply(200, 'kept\n')
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
 
     def do_POST(self):
         u = urllib.parse.urlparse(self.path)
@@ -240,6 +385,44 @@ class Handler(http.server.BaseHTTPRequestHandler):
             size = int(self.headers.get('Content-Length', '0'))
         except ValueError:
             size = -1
+        v = re.match(r'^/(video|video-delete)/([a-z0-9]+)/([^/]+)$', u.path)
+        if u.path == '/wall' or v:
+            if not busy.acquire(blocking=False):
+                self.reply(503, 'busy\n')
+                return
+            try:
+                if v and (v.group(2) not in BOARDS or not VIDEO.match(v.group(3))):
+                    self.reply(400, 'bad request\n')
+                elif v and v.group(1) == 'video':
+                    if 0 < size <= MAX_VIDEO:
+                        self.take_video(v.group(2), v.group(3), size)
+                    else:
+                        self.reply(413 if size > MAX_VIDEO else 400, 'too big\n' if size > MAX_VIDEO else 'bad request\n')
+                elif v:
+                    # Only the one who made a video takes it away (its name ends in theirs).
+                    f = os.path.join(self.media, 'video', v.group(2), v.group(3))
+                    if v.group(3)[:-4].split('_', 2)[2] != user:
+                        self.reply(403, 'not yours\n')
+                    else:
+                        if os.path.isfile(f):
+                            os.remove(f)
+                        self.reply(200, 'gone\n')
+                elif not USER.match(user) or size < 0 or size > 200_000:
+                    self.reply(400, 'bad request\n')
+                else:
+                    body = self.rfile.read(size)
+                    try:
+                        ops = [line.rstrip('\r') for line in body.decode('utf-8').split('\n') if line.strip()]
+                    except UnicodeDecodeError:
+                        ops = None
+                    if ops is None or len(body) != size:
+                        self.reply(400, 'bad text\n')
+                    else:
+                        self.wall.change(user, ops)
+                        self.reply(200, self.wall.text())
+            finally:
+                busy.release()
+            return
         if not m or m.group(1) not in BOARDS or not USER.match(user) or size < 0 or size > MAX_BODY:
             self.reply(400, 'bad request\n')
             return
@@ -306,8 +489,12 @@ def main():
     ap.add_argument('--data', default=os.path.expanduser('~/boardlights-backup'))
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--apk', help='an APK to offer at /BoardLights.apk')
+    ap.add_argument('--media', help='folder for the videos and the queue (default: the data folder with -media added)')
     a = ap.parse_args()
     os.makedirs(a.data, exist_ok=True)
+    Handler.media = a.media or os.path.abspath(a.data).rstrip('/') + '-media'
+    os.makedirs(Handler.media, exist_ok=True)
+    Handler.wall = Wall(os.path.join(Handler.media, 'wall.tsv'))
     Handler.data, Handler.apk, Handler.pusher = a.data, a.apk, Pusher(a.data)
     Handler.pusher.start()
     threading.Thread(target=answer_broadcasts, args=(a.port,), daemon=True).start()

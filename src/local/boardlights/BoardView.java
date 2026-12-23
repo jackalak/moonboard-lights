@@ -156,6 +156,24 @@ public class BoardView extends View {
         invalidate();
     }
 
+    // The moves, written on the holds ("L", "2R"), and the holds of the move being shown.
+    private java.util.Map<String, String> beta;
+    private java.util.Set<String> focus;
+    private final Paint betaPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint markPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /**
+     * Writes the hand sequence on the holds.
+     *
+     * @param labels hold -> what to write on it; null for nothing
+     * @param focus  the holds of the move being shown (the others are dimmed); null for all
+     */
+    public void setBeta(java.util.Map<String, String> labels, java.util.Set<String> focus) {
+        beta = labels;
+        this.focus = focus;
+        invalidate();
+    }
+
     private final RectF tmp = new RectF();
     private final RectF photoRect = new RectF();
 
@@ -427,13 +445,62 @@ public class BoardView extends View {
             drawPixels(canvas, sets, rows);
             return;
         }
+        drawSpots(canvas, sets, rows);
         if (problem != null) {
-            // The LEDs that two holds share (they light red), looked up once for the whole draw.
-            sharedA = mixed() ? problem.sharedLeds('A', setup) : NONE;
-            sharedB = mixed() ? problem.sharedLeds('B', setup) : NONE;
             drawHolds(canvas, problem.start, 0);
             drawHolds(canvas, problem.moves, 1);
             drawHolds(canvas, problem.end, 2);
+            drawHolds(canvas, problem.feet, 3);
+            if (beta != null) drawBeta(canvas);
+        }
+    }
+
+    /** A cross on each hold marked as missing, and a small ring where one of our own jugs is. */
+    private void drawSpots(Canvas canvas, String[] sets, int rows) {
+        markPaint.setStyle(Paint.Style.STROKE);
+        markPaint.setStrokeCap(Paint.Cap.ROUND);
+        for (String set : sets) {
+            for (String h : Board.missing(set)) {
+                if (Board.row(h) > rows) continue;
+                float x = ox + cell * u(set, Board.col(h)), y = oy + cell * v(set, Board.row(h)), r = cell * 0.3f;
+                for (int pass = 0; pass < 2; pass++) {
+                    markPaint.setColor(pass == 0 ? 0xE6FFFFFF : 0xFFC81E1E);
+                    markPaint.setStrokeWidth(cell * (pass == 0 ? 0.2f : 0.1f));
+                    canvas.drawLine(x - r, y - r, x + r, y + r, markPaint);
+                    canvas.drawLine(x - r, y + r, x + r, y - r, markPaint);
+                }
+            }
+            if (!Board.jugs) continue;
+            markPaint.setColor(0xB0FFFFFF);
+            markPaint.setStrokeWidth(cell * 0.06f);
+            for (int c = 0; c < Board.COLS; c++) {
+                for (int r = 1; r <= rows; r++) {
+                    if (!Board.jugSpot(set, Board.name(c, r))) continue;
+                    canvas.drawCircle(ox + cell * u(set, c), oy + cell * v(set, r), cell * 0.2f, markPaint);
+                }
+            }
+        }
+    }
+
+    private void drawBeta(Canvas canvas) {
+        betaPaint.setTextAlign(Paint.Align.CENTER);
+        betaPaint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        for (java.util.Map.Entry<String, String> e : beta.entrySet()) {
+            String token = e.getKey(), text = e.getValue();
+            if (!uses(token)) continue;
+            String set = Board.setOf(token, setup), h = Board.holdOf(token);
+            if (Board.row(h) > rows()) continue;
+            float x = ox + cell * u(set, Board.col(h)), y = oy + cell * v(set, Board.row(h));
+            boolean dim = focus != null && !focus.contains(token);
+            betaPaint.setTextSize(cell * (text.length() > 3 ? 0.3f : text.length() > 2 ? 0.38f : 0.5f));
+            float dy = betaPaint.getTextSize() * 0.36f;
+            betaPaint.setStyle(Paint.Style.STROKE);
+            betaPaint.setStrokeWidth(cell * 0.12f);
+            betaPaint.setColor(dim ? 0x70000000 : 0xFF000000);
+            canvas.drawText(text, x, y + dy, betaPaint);
+            betaPaint.setStyle(Paint.Style.FILL);
+            betaPaint.setColor(dim ? 0x90FFFFFF : 0xFFFFFFFF);
+            canvas.drawText(text, x, y + dy, betaPaint);
         }
     }
 
@@ -469,9 +536,6 @@ public class BoardView extends View {
         }
     }
 
-    private static final java.util.Set<Integer> NONE = java.util.Collections.<Integer>emptySet();
-    private java.util.Set<Integer> sharedA = NONE, sharedB = NONE;
-
     private void drawHolds(Canvas canvas, List<String> holds, int role) {
         final int rows = rows();
         for (String token : holds) {
@@ -479,17 +543,18 @@ public class BoardView extends View {
             String h = Board.holdOf(token);
             if (Board.row(h) > rows) continue;
             int color = Board.color(set, role, mixed());
-            // Both holds of one LED are used: it lights red, so draw them red too.
-            if ((Board.side(set) == 'A' ? sharedA : sharedB).contains(Board.ledIndex(h, Board.ROWS))) color = 0xFFEB2828;
+            // Showing one move: the holds that aren't part of it step back.
+            boolean dim = focus != null && beta != null && !focus.contains(token);
+            if (dim) color = (color & 0x00ffffff) | 0x66000000;
             boolean shifted = mixed() && Board.isShifted(set);
             float radius = cell * (shifted ? 0.36f : 0.42f);
             float x = ox + cell * u(set, Board.col(h)), y = oy + cell * v(set, Board.row(h));
             ringPaint.setColor(color);
             ringPaint.setStrokeWidth(cell * 0.12f);
-            fillPaint.setColor((color & 0x00ffffff) | 0x40000000);
+            fillPaint.setColor((color & 0x00ffffff) | (dim ? 0x00000000 : 0x40000000));
             // A dark edge round each ring, so it shows on any hold colour and on the yellow.
             outlinePaint.setStyle(Paint.Style.STROKE);
-            outlinePaint.setColor(0xE6000000);
+            outlinePaint.setColor(dim ? 0x40000000 : 0xE6000000);
             outlinePaint.setStrokeWidth(cell * 0.24f);
             if (shifted) {
                 // Offset-set holds are squares, so they can't be mixed up with grid holds.
@@ -529,7 +594,7 @@ public class BoardView extends View {
     private boolean multiTouch;
 
     private boolean uses(String token) {
-        return problem != null && (problem.start.contains(token) || problem.moves.contains(token) || problem.end.contains(token));
+        return problem != null && problem.uses(token);
     }
 
     /** A tap at a point in unzoomed view coordinates. */
@@ -545,7 +610,8 @@ public class BoardView extends View {
                 for (int r = 1, rows = rows(); r <= rows; r++) {
                     String h = Board.name(c, r);
                     // A hold that isn't on the wall can still be taken out of a problem that has it.
-                    if (!Board.hasHold(set, h) && !uses(mixed() ? Board.canonicalToken(set + ":" + h) : h)) continue;
+                    if (!Board.hasHold(set, h) && !Board.jugSpot(set, h)
+                            && !uses(mixed() ? Board.canonicalToken(set + ":" + h) : h)) continue;
                     float du = u(set, c) - tu, dv = v(set, r) - tv;
                     float d = du * du + dv * dv;
                     if (d < bestD) {

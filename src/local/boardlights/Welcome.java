@@ -30,7 +30,7 @@ import java.io.InputStream;
 
 /**
  * The screen the app opens on: the Real World Climbing picture, a button to its YouTube channel,
- * two smaller ones to the GitHub pages of the Pi's LED program and of this app, four to the
+ * its newest videos (see Videos), two smaller ones to the GitHub pages of the Pi's LED program and of this app, four to the
  * original MoonBoard (its app in the two stores, its community site, its shop), Begin, and a
  * line saying this app is not MoonBoard's.
  */
@@ -209,7 +209,7 @@ final class Welcome {
     }
 
     /** Builds the screen. begin runs when Begin is pressed. */
-    static View build(final Activity a, String version, final Runnable begin) {
+    static View build(final Activity a, String version, final Runnable begin, final Runnable setup, final Runnable tour) {
         final LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         final FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -255,44 +255,63 @@ final class Welcome {
         shop.setOnClickListener(v -> open(a, SHOP));
         final TextView go = button(a, "Begin", 20, ORANGE, 0, 0xFF1A1A1A);
         go.setOnClickListener(v -> begin.run());
+        go.setTag("begin");
+        final TextView set = button(a, "\u2699 Set up", 15, 0x33FFFFFF, Color.WHITE, Color.WHITE);
+        set.setOnClickListener(v -> setup.run());
+        set.setTag("setup");
+        final TextView learn = button(a, "? Tutorial", 15, 0x33FFFFFF, Color.WHITE, Color.WHITE);
+        learn.setOnClickListener(v -> tour.run());
+        final Videos videos = new Videos(a);
 
         FrameLayout all = new FrameLayout(a) {
-            private int shape = -1;             // 0 upright, 1 wide
+            private int shape = -1;             // 0 upright, 1 upright with room across, 2 wide
 
             /** Upright: one column under the picture. Wide: a low strip, the picture above it. */
-            private void arrange(boolean wide) {
+            private void arrange(boolean wide, boolean roomy) {
                 col.removeAllViews();
                 words(pi, "Pi LED code", "GitHub", wide);
                 words(app, "Board Lights", "GitHub", wide);
                 if (wide) {
                     col.setPadding(dp(a, 14), dp(a, 6), dp(a, 14), dp(a, 6));
-                    col.addView(row(a, 42, pi, app, play, apple, club, shop));
-                    col.addView(row(a, 48, tube, go), under(a, -1, 8));
+                    col.addView(videos, under(a, -1, 0));
+                    col.addView(row(a, 42, pi, app, play, apple, club, shop), under(a, -1, 6));
+                    col.addView(row(a, 48, row(a, 48, set, learn), tube, go), under(a, -1, 8));
                     col.addView(not, under(a, -1, 5));
                     return;
                 }
-                // Not wider than a hand: on a tablet the buttons sit in the middle.
-                col.setPadding(dp(a, 20), dp(a, 12), dp(a, 20), dp(a, 14));
+                // Not wider than a hand: on a tablet the buttons sit in the middle. Kept close
+                // together, so the column stays under the name on the picture.
+                col.setPadding(dp(a, 20), dp(a, 10), dp(a, 20), dp(a, 12));
                 col.addView(title);
                 col.addView(sub);
-                col.addView(row(a, 50, tube), under(a, -1, 16));
-                col.addView(row(a, 38, pi, app), under(a, -1, 10));
-                col.addView(from, under(a, -1, 14));
-                col.addView(row(a, 44, play, apple), under(a, -1, 6));
-                col.addView(row(a, 44, club, shop), under(a, -1, 8));
-                col.addView(row(a, 58, go), under(a, -1, 18));
-                col.addView(not, under(a, -1, 10));
+                col.addView(row(a, 44, tube), under(a, -1, 10));
+                col.addView(videos, under(a, -1, 8));
+                col.addView(row(a, 36, pi, app), under(a, -1, 8));
+                col.addView(from, under(a, -1, 8));
+                col.addView(row(a, 40, play, apple), under(a, -1, 5));
+                col.addView(row(a, 40, club, shop), under(a, -1, 6));
+                if (roomy) {
+                    col.addView(row(a, 54, row(a, 54, set, learn), go), under(a, -1, 10));
+                } else {
+                    col.addView(row(a, 44, set, learn), under(a, -1, 10));
+                    col.addView(row(a, 56, go), under(a, -1, 8));
+                }
+                col.addView(not, under(a, -1, 7));
             }
 
             @Override
             protected void onMeasure(int wSpec, int hSpec) {
                 int w = MeasureSpec.getSize(wSpec), h = MeasureSpec.getSize(hSpec);
                 // A wide screen is nearly all picture, and the picture has its own name on it.
-                boolean wide = w > h * 1.2f;
-                if (shape != (wide ? 1 : 0)) {
-                    shape = wide ? 1 : 0;
-                    arrange(wide);
+                boolean wide = w > h * 1.2f, roomy = w >= dp(a, 440);
+                int now = wide ? 2 : roomy ? 1 : 0;
+                if (shape != now) {
+                    shape = now;
+                    arrange(wide, roomy);
                 }
+                // Smaller pictures where the height is short: the buttons come first.
+                float high = h / a.getResources().getDisplayMetrics().density;
+                videos.shape(wide ? (high < 420 ? 3 : 2) : (high < 840 ? 1 : 0));
                 cl.width = Math.min(w, dp(a, wide ? 920 : 460));
                 super.onMeasure(wSpec, hSpec);
                 back.strip(wide ? scroll.getMeasuredHeight() : 0);

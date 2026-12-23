@@ -108,8 +108,19 @@ public final class Board {
         return (isAbove(set) ? "UVW" : "XYZ").charAt(role);
     }
 
-    /** Colours for drawing a hold in the app (the shades show start / hand / finish). */
+    /**
+     * Whether a hold of this set can be marked "for the feet" and light red: only with the
+     * direction colours (red is the finish otherwise), and only a hold above its light.
+     */
+    public static boolean footOk(String set, boolean mixed) {
+        return !plainColors(mixed) && isAbove(set);
+    }
+
+    public static final int FOOT_RED = 0xFFEB2828;
+
+    /** Colours for drawing a hold in the app (the shades show start / hand / finish; role 3 = for the feet). */
     public static int color(String set, int role, boolean mixed) {
+        if (role == 3) return plainColors(mixed) ? 0xFF2878FF : FOOT_RED;
         if (plainColors(mixed)) return role == 0 ? 0xFF00C846 : role == 1 ? 0xFF2878FF : 0xFFEB2828;
         if (isAbove(set)) return role == 0 ? 0xFF8CC8FF : role == 1 ? 0xFF2878FF : 0xFF0A2A8C;
         return role == 0 ? 0xFFA0F0A0 : role == 1 ? 0xFF00C846 : 0xFF0A6420;
@@ -240,23 +251,94 @@ public final class Board {
         return m == null || m.containsKey(hold);
     }
 
-    /** Whether the wall has a hold here: the position has one, and its hold set is on the wall. */
+    /**
+     * Whether the wall has a hold here: the position has one, its hold set is on the wall, and
+     * the hold isn't marked as missing.
+     */
     public static boolean hasHold(String set, String hold) {
         java.util.Map<String, String> m = SET_OF_HOLD.get(set);
         if (m == null) return true;
         String name = m.get(hold);
-        return name != null && isSetOn(set, name);
+        return name != null && isSetOn(set, name) && !isMissing(set, hold);
+    }
+
+    // Holds that are lost or broken, per place and board: problems that need one are hidden and
+    // the AI leaves it out, until it is back.
+    private static final java.util.Map<String, java.util.Set<String>> MISSING = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static String missingKey(boolean gymPlace, String setup) {
+        return (gymPlace ? "gymMissing_" : "missing_") + setup;
+    }
+
+    public static void loadMissing(android.content.SharedPreferences prefs) {
+        for (String setup : SETUPS) {
+            for (boolean g : new boolean[]{false, true}) {
+                java.util.Set<String> got = new java.util.HashSet<>();
+                for (String h : prefs.getString(missingKey(g, setup), "").split("\\|")) {
+                    String c = canonical(h);
+                    if (c != null) got.add(c);
+                }
+                MISSING.put(missingKey(g, setup), got);
+            }
+        }
+        indexMissing();
+    }
+
+    // The same sets by place and board, without building a name each time: this is asked for
+    // every hold of every problem when the list is filtered.
+    private static final java.util.Map<String, java.util.Set<String>> MISSING_HOME = new java.util.concurrent.ConcurrentHashMap<>(),
+            MISSING_GYM = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static void indexMissing() {
+        for (String setup : SETUPS) {
+            for (boolean g : new boolean[]{false, true}) {
+                java.util.Set<String> m = MISSING.get(missingKey(g, setup));
+                (g ? MISSING_GYM : MISSING_HOME).put(setup, m == null ? java.util.Collections.<String>emptySet() : m);
+            }
+        }
+    }
+
+    public static java.util.Set<String> missing(String setup) {
+        java.util.Set<String> m = (gym ? MISSING_GYM : MISSING_HOME).get(setup);
+        return m == null ? java.util.Collections.<String>emptySet() : m;
+    }
+
+    public static boolean isMissing(String set, String hold) {
+        java.util.Set<String> m = (gym ? MISSING_GYM : MISSING_HOME).get(set);
+        return m != null && !m.isEmpty() && m.contains(hold);
+    }
+
+    public static void setMissing(String setup, java.util.Set<String> holds) {
+        MISSING.put(missingKey(gym, setup), new java.util.HashSet<>(holds));
+        indexMissing();
+        StringBuilder b = new StringBuilder();
+        for (String s : holds) b.append(b.length() == 0 ? "" : "|").append(s);
+        if (setPrefs != null) setPrefs.edit().putString(missingKey(gym, setup), b.toString()).apply();
+    }
+
+    /** "Our own jugs fill the empty spots": chosen for the AI setter, and then the editor takes them too. */
+    public static volatile boolean jugs;
+
+    /**
+     * A spot on the board with no MoonBoard hold, where we have a jug of our own: a position
+     * above a light (on the home wall the offset sets have no spots of their own) that has no
+     * hold on the wall and isn't a hold marked as missing.
+     */
+    public static boolean jugSpot(String set, String hold) {
+        if (!jugs || (!gym && !isAbove(set)) || row(hold) > rows(set)) return false;
+        return SET_OF_HOLD.get(set) != null && !hasHold(set, hold) && !isMissing(set, hold);
     }
 
     /** Whether every hold of a problem is on the wall. */
     public static boolean canClimb(Problem p, String defaultSet) {
-        return allOn(p.start, defaultSet) && allOn(p.moves, defaultSet) && allOn(p.end, defaultSet);
+        return allOn(p.start, defaultSet) && allOn(p.moves, defaultSet) && allOn(p.end, defaultSet) && allOn(p.feet, defaultSet);
     }
 
     private static boolean allOn(java.util.List<String> l, String defaultSet) {
         for (int i = 0, n = l.size(); i < n; i++) {
             String t = l.get(i);
-            if (!hasHold(setOf(t, defaultSet), holdOf(t))) return false;
+            String set = setOf(t, defaultSet), hold = holdOf(t);
+            if (!hasHold(set, hold) && !jugSpot(set, hold)) return false;
         }
         return true;
     }

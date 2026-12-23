@@ -159,6 +159,8 @@ public final class Maker {
         public int pairs;
         /** A gaston with no hold under it gets one for a foot (the easier grades). */
         public boolean gastonFeet;
+        /** The holds a foot may be given (on the home wall: only those above their light); null = any. */
+        public List<Spot> footSpots;
     }
 
     /**
@@ -190,6 +192,20 @@ public final class Maker {
         public final int led;         // two hold sets of one board share its lights
         public final Moves.Hold hold;
         final int token;              // in the model, counted from its first hold
+        /** One of our own jugs, in a spot with no MoonBoard hold: the model has never seen it. */
+        public final boolean jug;
+
+        /** A jug of our own: big, pulled straight down, room for both hands. */
+        Spot(String set, int pos, float x, float y, int led, int token, String label) {
+            this.set = set;
+            this.pos = pos;
+            this.x = x;
+            this.y = y;
+            this.led = led;
+            this.token = token;
+            this.jug = true;
+            this.hold = new Moves.Hold(x, y, 0f, 0f, label + " jug", 1f, -1.5f);
+        }
 
         Spot(String set, int pos, float x, float y, int led, int token, HoldInfo info, int angle, String label) {
             this.set = set;
@@ -198,6 +214,7 @@ public final class Maker {
             this.y = y;
             this.led = led;
             this.token = token;
+            this.jug = false;
             this.hold = new Moves.Hold(x, y, info.arrow[pos], info.grade(pos, angle), label, info.room[pos], info.hard(pos, angle));
         }
 
@@ -206,33 +223,52 @@ public final class Maker {
         }
     }
 
+    /** Tells where our own jugs are (see Board.jugSpot); null when there are none. */
+    public interface Jugs {
+        boolean at(String set, String hold);
+    }
+
+    public static volatile Jugs jugs;
+
     /** One board's holds that are on the wall. */
     public static List<Spot> boardSpots(String board, boolean[] onWall, int rows, int angle) {
+        return boardSpots(board, onWall, null, rows, angle);
+    }
+
+    /** @param jug where our own jugs are, like onWall; may be null */
+    public static List<Spot> boardSpots(String board, boolean[] onWall, boolean[] jug, int rows, int angle) {
         HoldInfo info = HoldInfo.of(board);
         List<Spot> out = new ArrayList<>();
         for (int pos = 0; pos < onWall.length; pos++) {
             int row = pos % ROWS + 1;
-            if (!onWall[pos] || row > rows) continue;
+            if (row > rows) continue;
             String name = String.valueOf((char) ('A' + pos / ROWS)) + row;
-            out.add(new Spot(board, pos, pos / ROWS, row, pos, pos, info, angle, name));
+            if (onWall[pos]) out.add(new Spot(board, pos, pos / ROWS, row, pos, pos, info, angle, name));
+            else if (jug != null && jug[pos]) out.add(new Spot(board, pos, pos / ROWS, row, pos, pos, name));
         }
         return out;
     }
 
     /** The mixed wall's holds: all four hold sets, each where it really is. */
     public static List<Spot> mixSpots(java.util.Map<String, boolean[]> walls, int angle) {
+        return mixSpots(walls, null, angle);
+    }
+
+    public static List<Spot> mixSpots(java.util.Map<String, boolean[]> walls, java.util.Map<String, boolean[]> jugWalls, int angle) {
         List<Spot> out = new ArrayList<>();
         for (int s = 0; s < MIX_SETS.length; s++) {
             String set = MIX_SETS[s];
-            boolean[] on = walls.get(set);
+            boolean[] on = walls.get(set), jug = jugWalls == null ? null : jugWalls.get(set);
             if (on == null) continue;
             HoldInfo info = HoldInfo.of(set);
             for (int pos = 0; pos < on.length; pos++) {
-                if (!on[pos]) continue;
+                boolean j = !on[pos] && jug != null && jug[pos];
+                if (!on[pos] && !j) continue;
                 int row = pos % ROWS + 1;
                 String name = set + " " + (char) ('A' + pos / ROWS) + row;
-                out.add(new Spot(set, pos, ProblemSetter.wallX(set, pos / ROWS), ProblemSetter.wallY(set, row),
-                        (ProblemSetter.sideB(set) ? 1000 : 0) + pos, s * 11 * ROWS + pos, info, angle, name));
+                float x = ProblemSetter.wallX(set, pos / ROWS), y = ProblemSetter.wallY(set, row);
+                int led = (ProblemSetter.sideB(set) ? 1000 : 0) + pos, token = s * 11 * ROWS + pos;
+                out.add(j ? new Spot(set, pos, x, y, led, token, name) : new Spot(set, pos, x, y, led, token, info, angle, name));
             }
         }
         return out;
@@ -253,10 +289,13 @@ public final class Maker {
         }
         if (col < 0 || col >= 11 || row < 1 || row > ROWS) return null;
         int pos = col * ROWS + row - 1;
+        Jugs j = jugs;
+        boolean jug = j != null && j.at(set, name);
         HoldInfo info = HoldInfo.of(set);
-        if (!wall) return new Spot(set, pos, col, row, pos, pos, info, angle, name);
-        return new Spot(set, pos, ProblemSetter.wallX(set, col), ProblemSetter.wallY(set, row),
-                (ProblemSetter.sideB(set) ? 1000 : 0) + pos, si * 11 * ROWS + pos, info, angle, set + " " + name);
+        if (!wall) return jug ? new Spot(set, pos, col, row, pos, pos, name) : new Spot(set, pos, col, row, pos, pos, info, angle, name);
+        float x = ProblemSetter.wallX(set, col), y = ProblemSetter.wallY(set, row);
+        int led = (ProblemSetter.sideB(set) ? 1000 : 0) + pos, token = si * 11 * ROWS + pos;
+        return jug ? new Spot(set, pos, x, y, led, token, set + " " + name) : new Spot(set, pos, x, y, led, token, info, angle, set + " " + name);
     }
 
     /** A problem that was made. */
@@ -427,7 +466,8 @@ public final class Maker {
         int pairs = 0;
         final int pairFrom = q.pairs > 0 ? rnd.nextInt(5) : 0;
         for (int guard = 0; guard < model.maxLen - 7; guard++) {
-            int n = 0;
+            int n = 0, jugCount = 0;
+            float bestReal = Float.NEGATIVE_INFINITY;
             List<Spot> here = segment == 0 ? out.start : segment == 1 ? out.moves : out.end;
             boolean mayAdd = segment == 1 ? picked.size() < MAX_HOLDS - 1 : here.size() < 2;
             if (mayAdd) {
@@ -448,17 +488,31 @@ public final class Maker {
                     cand[n] = i;
                     // Holds that mostly turn up in harder problems are steered away from.
                     nudge[n] = pull * far - EASE * Math.max(0, s.hold.grade - aim - 1f) + (second ? PAIR : 0);
-                    logits[n++] = model.score(model.pos0 + s.token);
+                    if (s.jug) {
+                        logits[n++] = Float.NaN;        // filled in below
+                        jugCount++;
+                    } else {
+                        logits[n] = model.score(model.pos0 + s.token);
+                        bestReal = Math.max(bestReal, logits[n++]);
+                    }
                 }
             }
             int next = segment == 0 ? SEP_M : segment == 1 ? SEP_E : EOS;
             boolean mayMoveOn = segment == 1 || !here.isEmpty();
             // Starting on one hold is with both hands on it: not on a hold without room for two.
             if (segment == 0 && here.size() == 1 && n > 0 && here.get(0).hold.room < ONE_START_ROOM) mayMoveOn = false;
+            float nextScore = mayMoveOn ? model.score(next) : Float.NEGATIVE_INFINITY;
+            if (jugCount > 0) {
+                // The model has never seen our jugs. Together they get about half the chance of
+                // the hold it likes best here, so that a jug turns up now and then.
+                float base = Math.max(bestReal, nextScore);
+                float each = (base == Float.NEGATIVE_INFINITY ? 0 : base) - (float) Math.log(jugCount) - 0.7f;
+                for (int i = 0; i < n; i++) if (Float.isNaN(logits[i])) logits[i] = each;
+            }
             if (mayMoveOn) {
                 cand[n] = -1;
                 nudge[n] = 0;
-                logits[n++] = model.score(next);
+                logits[n++] = nextScore;
             }
             if (n == 0) return null;
             int pick = sample(n, temperature, rnd);
@@ -472,7 +526,7 @@ public final class Maker {
                 continue;
             }
             Spot s = spots.get(cand[pick]);
-            model.step(model.pos0 + s.token);
+            if (!s.jug) model.step(model.pos0 + s.token);
             if (!leds.add(s.led)) pairs++;
             picked.add(s);
             here.add(s);
@@ -483,7 +537,7 @@ public final class Maker {
         if (out.start.isEmpty() || out.end.isEmpty()) return null;
         out.score = logp / Math.max(1, choices);
         measure(out, angle);
-        if (q.gastonFeet) gastonFeet(out, spots, angle, rnd);
+        if (q.gastonFeet) gastonFeet(out, q.footSpots != null ? q.footSpots : spots, angle, rnd);
         return out;
     }
 

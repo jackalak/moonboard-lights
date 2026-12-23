@@ -21,6 +21,8 @@ public class Problem {
     public final List<String> start = new ArrayList<>(2);
     public final List<String> moves = new ArrayList<>(8);
     public final List<String> end = new ArrayList<>(2);
+    /** Holds for the feet only (they light red on the home wall). Written with the hand holds, each with an "f" after it. */
+    public final List<String> feet = new ArrayList<>(2);
     private long key;
     private String rankOf;     // the grade that rank is for
     private int rank;
@@ -45,7 +47,7 @@ public class Problem {
     }
 
     public int holdCount() {
-        return start.size() + moves.size() + end.size();
+        return start.size() + moves.size() + end.size() + feet.size();
     }
 
     /**
@@ -57,7 +59,7 @@ public class Problem {
         long k = key;
         if (k == 0) {
             k = 0x9E3779B97F4A7C15L * (angle + 1);
-            k += part(start, 1) + part(moves, 2) + part(end, 3);
+            k += part(start, 1) + part(moves, 2) + part(end, 3) + part(feet, 4);
             if (k == 0) k = 1;
             key = k;
         }
@@ -84,23 +86,56 @@ public class Problem {
     /** Same holds in the same roles (any order), whatever the name. */
     public boolean sameHolds(Problem o) {
         return o != null && start.size() == o.start.size() && moves.size() == o.moves.size()
-                && end.size() == o.end.size() && start.containsAll(o.start) && moves.containsAll(o.moves)
-                && end.containsAll(o.end);
+                && end.size() == o.end.size() && feet.size() == o.feet.size() && start.containsAll(o.start)
+                && moves.containsAll(o.moves) && end.containsAll(o.end) && feet.containsAll(o.feet);
     }
 
     static void split(String s, List<String> out) {
+        split(s, out, null);
+    }
+
+    /** @param feet where the holds marked for the feet ("E5f") go; null to leave them out */
+    static void split(String s, List<String> out, List<String> feet) {
         out.clear();
+        if (feet != null) feet.clear();
         if (s == null || s.isEmpty()) return;
         int from = 0;
         while (from <= s.length()) {
             int to = s.indexOf(',', from);
             if (to < 0) to = s.length();
             if (to > from) {
-                String h = Board.canonicalToken(s.substring(from, to));
-                if (h != null && !out.contains(h)) out.add(h);
+                String t = s.substring(from, to).trim();
+                boolean foot = t.endsWith("f");
+                String h = Board.canonicalToken(foot ? t.substring(0, t.length() - 1) : t);
+                List<String> into = foot ? feet : out;
+                if (h != null && into != null && !out.contains(h) && (feet == null || !feet.contains(h))) into.add(h);
             }
             from = to + 1;
         }
+    }
+
+    /** The hand holds, then the holds for the feet with an "f" after each. */
+    private String movesText() {
+        StringBuilder b = new StringBuilder(join(moves));
+        for (String h : feet) {
+            if (b.length() > 0) b.append(',');
+            b.append(h).append('f');
+        }
+        return b.toString();
+    }
+
+    /** Every hold of the problem, whatever it is for. */
+    public List<String> allHolds() {
+        List<String> all = new ArrayList<>(holdCount());
+        all.addAll(start);
+        all.addAll(moves);
+        all.addAll(end);
+        all.addAll(feet);
+        return all;
+    }
+
+    public boolean uses(String token) {
+        return start.contains(token) || moves.contains(token) || end.contains(token) || feet.contains(token);
     }
 
     static String join(List<String> holds) {
@@ -132,7 +167,7 @@ public class Problem {
         p.benchmark = "1".equals(f[4]);
         p.angle = toInt(f[5]);
         split(f[6], p.start);
-        split(f[7], p.moves);
+        split(f[7], p.moves, p.feet);
         split(f[8], p.end);
         p.date = f.length > 9 ? f[9] : "";
         if (f.length > 10 && !f[10].isEmpty()) {
@@ -151,13 +186,13 @@ public class Problem {
             }
         }
         p.deleted = f.length > 13 && "1".equals(f[13]);
-        if (p.start.isEmpty() && p.moves.isEmpty() && p.end.isEmpty() && !p.deleted) return null;
+        if (p.start.isEmpty() && p.moves.isEmpty() && p.end.isEmpty() && p.feet.isEmpty() && !p.deleted) return null;
         return p;
     }
 
     String toTsv() {
         return clean(name) + "\t" + clean(grade) + "\t" + clean(setter) + "\t" + repeats + "\t"
-                + (benchmark ? 1 : 0) + "\t" + angle + "\t" + join(start) + "\t" + join(moves)
+                + (benchmark ? 1 : 0) + "\t" + angle + "\t" + join(start) + "\t" + movesText()
                 + "\t" + join(end) + "\t" + clean(date) + "\t" + (stars > 0 ? String.valueOf(stars) : "")
                 + "\t" + clean(id) + "\t" + modified + "\t" + (deleted ? 1 : 0);
     }
@@ -171,7 +206,8 @@ public class Problem {
      * S = start, P = hand hold, E = finish.
      *
      * Home wall: only the holds on the given controller side ('A' or 'B') are included, and
-     * the letters are the direction colours (see Board.marker). Holds are plain ("E5", in hold
+     * the letters are the direction colours (see Board.marker), and a hold for the feet is red.
+     * Two holds that share a light: the light shows the first of them. Holds are plain ("E5", in hold
      * set defaultSet) or carry their set ("2016:E5") in a mixed-wall problem.
      * Another board (Board.gym): every hold, plain S / P / E.
      * With no holds the message is "l##", which clears the board.
@@ -182,12 +218,11 @@ public class Problem {
         roles.add(start);
         roles.add(moves);
         roles.add(end);
+        roles.add(feet);
         boolean mixed = Board.MIXED.equals(defaultSet);
         int rows = Board.rows(defaultSet);
-        // Mixed wall: an LED whose hold above and hold beside are both used lights red, once.
-        java.util.Set<Integer> both = mixed ? sharedLeds(side, defaultSet) : java.util.Collections.<Integer>emptySet();
         java.util.Set<Integer> sent = new java.util.HashSet<>();
-        for (int role = 0; role < 3; role++) {
+        for (int role = 0; role < 4; role++) {
             for (String h : roles.get(role)) {
                 String set = Board.setOf(h, defaultSet);
                 if (!Board.gym && Board.side(set) != side) continue;
@@ -196,7 +231,9 @@ public class Problem {
                 int led = Board.ledIndex(hold, rows);
                 if (!sent.add(led)) continue;          // one LED, one colour
                 if (holds.length() > 0) holds.append(',');
-                if (both.contains(led)) holds.append('E').append(led);
+                // With green, blue and red for start, hand and finish there is no colour left
+                // for the feet: such a hold shows as a hand hold.
+                if (role == 3) holds.append(Board.plainColors(mixed) ? 'P' : 'E').append(led);
                 else holds.append(Board.marker(set, role, mixed)).append(led);
             }
         }
@@ -208,7 +245,7 @@ public class Problem {
     java.util.Set<Integer> sharedLeds(char side, String defaultSet) {
         java.util.Map<Integer, String> setAt = new java.util.HashMap<>();
         java.util.Set<Integer> both = new java.util.HashSet<>();
-        for (List<String> l : java.util.Arrays.asList(start, moves, end)) {
+        for (List<String> l : java.util.Arrays.asList(start, moves, end, feet)) {
             for (String h : l) {
                 String set = Board.setOf(h, defaultSet);
                 if (Board.side(set) != side) continue;
@@ -229,7 +266,7 @@ public class Problem {
 
     /** True if any hold is on that side. */
     boolean usesSide(char side, String defaultSet) {
-        for (List<String> l : java.util.Arrays.asList(start, moves, end)) {
+        for (List<String> l : java.util.Arrays.asList(start, moves, end, feet)) {
             for (String h : l) if (Board.side(Board.setOf(h, defaultSet)) == side) return true;
         }
         return false;

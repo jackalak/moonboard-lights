@@ -536,6 +536,7 @@ public class BleLink {
     public boolean send(String message) {
         lastMessage = message;
         lastDelivered = false;
+        sendCount++;
         if (!ready || rx == null) {
             if (standby && device != null) {
                 // Connect just for this; the message goes out once set up.
@@ -550,6 +551,18 @@ public class BleLink {
         }
         transmit(message);
         return true;
+    }
+
+    private int sendCount;
+
+    /** The problem the box shows, or is to come back to; null for none. */
+    public String lastMessage() {
+        return lastMessage;
+    }
+
+    /** Goes up each time the box is given a problem: whatever was shown on top of the last one is gone. */
+    public int sendCount() {
+        return sendCount;
     }
 
     /** Ready, and nothing still being sent. */
