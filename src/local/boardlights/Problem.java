@@ -70,6 +70,12 @@ public class Problem {
         key = 0;
     }
 
+    /** The holds alone, so the same at 25 and at 40 degrees: what a climber's own beta is kept under. */
+    public long holdsKey() {
+        long k = part(start, 1) + part(moves, 2) + part(end, 3) + part(feet, 4);
+        return k == 0 ? 1 : k;
+    }
+
     private static long part(List<String> holds, int role) {
         long sum = 0;
         for (int i = 0, n = holds.size(); i < n; i++) {

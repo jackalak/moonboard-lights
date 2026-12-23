@@ -290,6 +290,11 @@ Under the problem's name is a row of small buttons (hide any of them under Set u
   free. "On the wall" chooses a whole side, three columns or one column.
 - **🖐 Beta:** writes the hand sequence on the holds (the number is the order, L or R the hand).
   ◀ ▶ step through it, and each step lights just the holds your hands are on.
+  **Edit** lets you write your own in its place: tap the holds in the order your hands take them.
+  The hands take turns; **L↔R** gives the last step to the other hand, tapping a hold twice in a
+  row brings the second hand onto it, and **More** adds a short note (a heel hook, a drop knee),
+  starts over, or deletes yours so the app's comes back. **Save** keeps it on the device, for that
+  problem at both angles. It stays through updates of the app; uninstalling the app removes it.
 - **▶ Video:** record a video of the problem or pick one from the phone. It is kept on the device
   and on the backup computer, where the other phones find it. Tap to pause, ½ speed to see a move.
 - **+ Queue:** lines the problem up for the wall (see below).
@@ -507,6 +512,7 @@ clears the board.
 | `release-1.11` | 4.6 (code 34) | Start screen: four links to the original MoonBoard by Moon Climbing (its app on Google Play and on the App Store, moonboard.com for the community, moonclimbing.com for the shop) and a line saying this app is inspired by MoonBoard but not affiliated with it. A screen lying on its side gets its own layout: the picture on top, the buttons in a low strip under it |
 | `release-1.12` | 4.7 (code 35) | Tools for climbing together. Start screen: Set up (the boards you have, the buttons you want), a tutorial with a pointer, the channel's latest videos, your own sound on Begin; ⌂ Home goes back to it. On the wall: rest timers for one or two climbers that run down the lights, the beta written on the holds and lit move by move, red for holds that are feet only, a light test. Together: a shared queue and what's lit now, videos of a problem, lists, circuits, a session builder, an add-on game. Find by hold, missing holds, and an AI setter that can use your own jugs, work on a weakness or make a variation. Upright screens show a full list and then the problem on its own screen with a big board |
 | `release-1.13` | 4.8 (code 36) | For a MoonBoard with only its own LED box (a friend's board, another gym). A first-start question, and **Set up → Boards you have → Official boards only**, hide the home wall and everything that needs the Raspberry Pi: no search for "Moonboard B", one dot, the AI setter offers only the boards you have. The Queue buttons stay hidden until a backup computer has been found. "Every light at once" asks first on MoonBoard's own box; the rest timer there starts at three columns and keeps the box while it runs. The AI's own-jugs choice is kept apart for the home wall and other boards. |
+| `release-1.14` | 4.9 (code 37) | Your own beta. With the beta showing, **Edit** lets you tap the holds in the order your hands take them (the hands take turns; L↔R, Undo, a second tap on a hold brings the other hand on), add a short note, and **Save** it on the device for that problem at both angles. It is shown in place of the app's from then on, stays through updates, and can be deleted again. An edit closed before saving is kept until the app closes. |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

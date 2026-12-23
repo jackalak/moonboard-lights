@@ -351,6 +351,50 @@ public final class ProblemStore {
         }
     }
 
+    // ------------------------------------------------------------- your own beta
+    // The hand sequence a climber wrote for a problem (UserBeta). A line: key of the holds (hex)
+    // TAB when it was changed (ms since 1970) TAB the steps TAB a note. No steps: taken off again.
+    // In the app's own files, so an update of the app keeps it.
+
+    static File betaFile(Context ctx, String setup) {
+        return new File(ctx.getFilesDir(), "beta_" + setup + ".tsv");
+    }
+
+    /** key -> {changed, steps, note} */
+    static synchronized Map<Long, String[]> loadBetas(Context ctx, String setup) throws IOException {
+        Map<Long, String[]> out = new java.util.LinkedHashMap<>();
+        File f = betaFile(ctx, setup);
+        if (!f.exists()) return out;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] c = line.split("\t", -1);
+                if (c.length < 3 || c[0].isEmpty() || c[0].charAt(0) == '#') continue;
+                try {
+                    out.put(Long.parseUnsignedLong(c[0], 16), new String[]{c[1], c[2], c.length > 3 ? c[3] : ""});
+                } catch (NumberFormatException e) {
+                    // not one of ours
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Saves the steps for one problem; empty steps take the climber's beta off again. */
+    static synchronized void saveBeta(Context ctx, String setup, long key, String steps, String note) throws IOException {
+        Map<Long, String[]> all = loadBetas(ctx, setup);
+        all.put(key, new String[]{String.valueOf(System.currentTimeMillis()), steps, steps.isEmpty() ? "" : UserBeta.cleanNote(note)});
+        try (Atomic out = new Atomic(betaFile(ctx, setup))) {
+            Writer w = new OutputStreamWriter(out.stream, StandardCharsets.UTF_8);
+            for (Map.Entry<Long, String[]> e : all.entrySet()) {
+                String[] v = e.getValue();
+                w.write(Long.toHexString(e.getKey()) + "\t" + v[0] + "\t" + v[1] + "\t" + v[2] + "\n");
+            }
+            w.flush();
+            out.commit();
+        }
+    }
+
     // ------------------------------------------------------------------ merging
     // What the backup sends back is merged into what we have: for each id the copy changed
     // last wins, and anything of ours the backup didn't send back stays. Changed at the same

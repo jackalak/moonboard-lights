@@ -406,6 +406,7 @@ public class MainActivity extends Activity {
                         if (what.equals("rest")) startRest(0, 60);
                         else if (what.equals("rest2")) startRest(1, 120);
                         else if (what.equals("beta")) showBeta(tp);
+                        else if (what.equals("betaedit")) main.postDelayed(this::betaStartEdit, 2500);
                         else if (what.equals("like")) {
                             AiParams la = new AiParams();
                             la.target = Board.gym ? setup : isMixed() ? "mix2" : setup;
@@ -1000,6 +1001,9 @@ public class MainActivity extends Activity {
             board.setProblem(pickShown, setup);
             board.setEditing(true, this::pickTap);
             infoText.setText(picking == 1 ? "Find by hold" : picking == 2 ? "Missing holds" : "Add-on");
+        } else if (betaEdit != null) {
+            board.setEditing(true, this::betaTap);
+            betaEditShow();
         } else if (betaMoves != null) {
             int was = betaAt;
             betaAt = -1;
@@ -1690,7 +1694,7 @@ public class MainActivity extends Activity {
                 + "finish, off.\n\n"
                 + "\u2022 AI problem: the app sets one for you at the grade and reach you ask for. Change it "
                 + "if you like. Save keeps it under Filters, Show, My AI climbs; Another makes a new one.\n\n"
-                + "\u2022 With a problem open: Rest puts a timer on the wall in lights, Beta shows which hand goes where, "
+                + "\u2022 With a problem open: Rest puts a timer on the wall in lights, Beta shows which hand goes where (Edit there writes your own, kept on this device), "
                 + "Video keeps clips of the problem, " + (tool("queue") ? "+ Queue lines it up for the next climber, " : "") + "+ List keeps it on a list, "
                 + "Like this makes a new problem much like it.\n\n"
                 + "\u2022 Lists: your own lists, circuits (a list climbed in order with rests) and sessions the app builds.\n\n"
@@ -1782,6 +1786,8 @@ public class MainActivity extends Activity {
             addOnAskQuit();
         } else if (picking != 0) {
             endPick(false);
+        } else if (betaEdit != null) {
+            betaLeaveEdit();
         } else if (betaMoves != null) {
             closeBeta();
         } else if (editing) {
@@ -2725,6 +2731,7 @@ public class MainActivity extends Activity {
                     }
                     if (current != null && current.mine && current.id.equals(id)) {
                         current = null;
+                        betaGone();
                         showProblem(null);
                     }
                     refilterNow();
@@ -3911,6 +3918,11 @@ public class MainActivity extends Activity {
 
     /** One line of the bar under the problem's name: what is going on, and its buttons. */
     private LinearLayout modeRow(CharSequence text, Object... buttons) {
+        return modeRow(phone && buttons.length >= 8, text, buttons);
+    }
+
+    /** @param stack the words above and the buttons below, where there are too many for one line */
+    private LinearLayout modeRow(boolean stack, CharSequence text, Object... buttons) {
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setBackgroundColor(Color.rgb(255, 243, 205));
@@ -3920,8 +3932,8 @@ public class MainActivity extends Activity {
         t.setTextColor(Color.rgb(70, 50, 0));
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, compact ? 13 : 14);
         LinearLayout to = r;
-        if (phone && buttons.length >= 8) {
-            // Too many buttons to share a phone's width with the words: words above, buttons below.
+        if (stack) {
+            // Too many buttons to share the width with the words: words above, buttons below.
             r.setOrientation(LinearLayout.VERTICAL);
             r.addView(t, new LinearLayout.LayoutParams(-1, -2));
             to = new LinearLayout(this);
@@ -3998,11 +4010,28 @@ public class MainActivity extends Activity {
                             .setNegativeButton("Keep going", null)
                             .show()));
         }
-        if (betaMoves != null) {
-            String t = betaAt < 0 ? "Beta \u00B7 " + betaCount + " moves" + (phone ? "" : " \u00B7 \"move \u25B6\" lights them one at a time")
-                    : betaMoves.get(betaAt).text;
-            modeBox.addView(modeRow(t, "\u25C0 move", (Runnable) () -> betaStep(-1), "move \u25B6", (Runnable) () -> betaStep(1),
-                    "\u2715", (Runnable) this::closeBeta));
+        if (betaEdit != null) {
+            // Writing your own: the words say the step added last.
+            UserBeta.Shown es = betaEdit.show(current == null ? new ArrayList<String>() : current.start, this::holdName);
+            String t = es.text.isEmpty() ? "Your beta \u00B7 tap the holds in the order your hands take them"
+                    : es.text.get(es.text.size() - 1) + (phone ? "" : " \u00B7 tap the next hold");
+            modeBox.addView(modeRow(phone || twoPane, t, "Undo", (Runnable) this::betaUndo, "L\u2194R", (Runnable) this::betaFlip,
+                    "More", (Runnable) this::betaMore, "Save", (Runnable) this::betaSave, "\u2715", (Runnable) this::betaLeaveEdit));
+        } else if (betaMoves != null) {
+            String t;
+            if (betaAt >= 0) {
+                t = betaMoves.get(betaAt).text;
+            } else if (betaMoves.isEmpty()) {
+                t = "No beta worked out for this one \u00B7 Edit writes your own";
+            } else if (betaMine) {
+                t = "Your beta \u00B7 " + betaCount + " moves" + (betaOwn == null || betaOwn.note.isEmpty() ? "" : " \u00B7 " + betaOwn.note);
+            } else {
+                t = "Beta \u00B7 " + betaCount + " moves" + (phone ? "" : " \u00B7 \"move \u25B6\" lights them one at a time");
+            }
+            // A phone keeps the short names, so the four buttons and the words share one line.
+            modeBox.addView(modeRow(false, t, phone ? "\u25C0" : "\u25C0 move", (Runnable) () -> betaStep(-1),
+                    phone ? "\u25B6" : "move \u25B6", (Runnable) () -> betaStep(1),
+                    "Edit", (Runnable) this::betaStartEdit, "\u2715", (Runnable) this::closeBeta));
         }
         // Two timers share one row where there is the width for it.
         LinearLayout pair = null;
@@ -4387,8 +4416,25 @@ public class MainActivity extends Activity {
     private List<BetaMove> betaMoves;
     private Map<String, String> betaLabels;
     private int betaAt = -1, betaCount;
+    // The app's own sequence stays at hand while a climber's is shown, and to start an edit from.
+    private List<BetaMove> appMoves;
+    private Map<String, String> appLabels;
+    private int appCount;
+    private UserBeta betaApp, betaOwn, betaEdit;    // the app's steps, the climber's saved ones, the ones being written
+    private boolean betaMine, betaDirty;            // the climber's is the one shown; the edit has changes
+    private String betaSetup;                       // the board the open beta was read for
+    private long betaKey;                           // the holds of the problem it was read for
+    // An edit that was closed before it was saved waits here, so that nothing typed is lost
+    // by picking another problem or switching the lights off. Gone when the app closes.
+    private UserBeta betaStash;
+    private long betaStashKey;
+    private String betaStashSetup;
 
     private void showBeta(final Problem p) {
+        if (betaEdit != null) {
+            betaLeaveEdit();
+            return;
+        }
         if (betaMoves != null) {
             closeBeta();
             return;
@@ -4408,7 +4454,21 @@ public class MainActivity extends Activity {
         ai.execute(() -> {
             List<BetaMove> moves = null;
             final Map<String, String> labels = new LinkedHashMap<>();
+            final UserBeta steps = new UserBeta();
+            UserBeta mine = null;
             int count = 0;
+            try {
+                String[] saved = ProblemStore.loadBetas(this, boardKey).get(copy.holdsKey());
+                if (saved != null && !saved[1].isEmpty()) {
+                    mine = UserBeta.parse(saved[1], saved[2]);
+                    List<String> hands = new ArrayList<>(copy.start);
+                    hands.addAll(copy.moves);
+                    hands.addAll(copy.end);
+                    if (mine.size() == 0 || !mine.fits(hands)) mine = null;
+                }
+            } catch (Exception e) {
+                android.util.Log.w("BoardLights", "own beta", e);
+            }
             try {
                 holdInfo();
                 Map<Moves.Hold, String> tokens = new java.util.IdentityHashMap<>();
@@ -4435,31 +4495,289 @@ public class MainActivity extends Activity {
                         String had = labels.get(b.token);
                         labels.put(b.token, had == null ? lab : had + "+" + lab);
                         moves.add(b);
+                        if (two) {
+                            steps.add(b.token, 0);
+                            steps.add(b.token, 1);
+                        } else {
+                            steps.add(b.token, s.hand);
+                        }
                     }
                 }
             } catch (Exception | OutOfMemoryError e) {
                 android.util.Log.w("BoardLights", "beta", e);
             }
-            final List<BetaMove> got = moves;
+            final List<BetaMove> got = moves == null ? new ArrayList<BetaMove>() : moves;
             final int n = count;
+            final UserBeta own = mine;
             main.post(() -> {
-                if (destroyed || current != p || editing || picking != 0) return;
-                if (got == null || got.isEmpty()) {
-                    toast("Can't work out the moves for this one");
-                    return;
-                }
-                betaMoves = got;
-                betaLabels = labels;
-                betaCount = n;
+                if (destroyed || current != p || editing || picking != 0 || betaMoves != null) return;
+                if (got.isEmpty() && own == null) toast("Can't work out the moves for this one. Edit writes your own.");
+                appMoves = got;
+                appLabels = labels;
+                appCount = n;
+                betaApp = steps;
+                betaOwn = own;
+                betaSetup = boardKey;
+                betaKey = p.holdsKey();
                 betaAt = -1;
-                board.setBeta(labels, null);
-                showModes();
+                useBeta(own != null);
             });
         });
     }
 
+    /** The beta belongs to the problem it was opened for: when that is gone or has other holds, it closes. */
+    private boolean betaGone() {
+        if (betaMoves == null) return false;
+        if (current != null && current.holdsKey() == betaKey) return false;
+        closeBeta();
+        return true;
+    }
+
+    /** What a hold is called in the words: "F12", or with its set on the mixed wall. */
+    private String holdName(String token) {
+        return token.indexOf(':') < 0 ? token : Board.setOf(token, "") + " " + Board.holdOf(token);
+    }
+
+    /** Shows the climber's own sequence, or the app's. */
+    private void useBeta(boolean mine) {
+        if (current == null || appMoves == null) return;
+        if (mine && betaOwn != null) {
+            UserBeta.Shown s = betaOwn.show(current.start, this::holdName);
+            List<BetaMove> l = new ArrayList<>();
+            for (int i = 0; i < s.token.size(); i++) {
+                BetaMove b = new BetaMove();
+                b.token = s.token.get(i);
+                b.other = s.other.get(i);
+                b.text = s.text.get(i);
+                l.add(b);
+            }
+            betaMoves = l;
+            betaLabels = s.labels;
+            betaCount = s.count;
+            betaMine = true;
+        } else {
+            betaMoves = appMoves;
+            betaLabels = appLabels;
+            betaCount = appCount;
+            betaMine = false;
+        }
+        betaAt = -1;
+        board.setBeta(betaLabels, null);
+        showModes();
+    }
+
+    // Writing your own: tap the holds in the order the hands take them. The hands take turns;
+    // "L<->R" gives the last step to the other hand, and tapping a hold twice in a row brings
+    // the second hand onto it.
+
+    private void betaStartEdit() {
+        if (betaMoves == null || betaEdit != null || touring || betaGone()) return;
+        if (betaAt >= 0) betaStep(-1 - betaAt);        // the wall goes back to the whole problem
+        if (betaStash != null && betaStashKey == betaKey && betaStashSetup != null && betaStashSetup.equals(betaSetup)) {
+            // What was being written when the beta was closed comes back.
+            betaEdit = betaStash;
+            betaDirty = true;
+            toast("Your unsaved changes are back. Save keeps them.");
+        } else {
+            UserBeta from = betaMine && betaOwn != null ? betaOwn : betaApp;
+            betaEdit = from == null ? new UserBeta() : from.copy();
+            if (!betaMine) betaEdit.note = "";
+            betaDirty = false;
+        }
+        betaStash = null;
+        board.setEditing(true, this::betaTap);
+        betaEditShow();
+    }
+
+    /** The board as the edit stands: every step written on its hold, the last one standing out. */
+    private void betaEditShow() {
+        if (betaEdit == null || current == null) return;
+        UserBeta.Shown s = betaEdit.show(current.start, this::holdName);
+        java.util.Set<String> focus = null;
+        int n = s.token.size();
+        if (n > 0) {
+            focus = new java.util.HashSet<>();
+            focus.add(s.token.get(n - 1));
+            if (s.other.get(n - 1) != null) focus.add(s.other.get(n - 1));
+        }
+        board.setBeta(s.labels, focus);
+        showModes();
+    }
+
+    private void betaTap(String token) {
+        if (betaEdit == null || betaGone()) return;
+        if (!current.start.contains(token) && !current.moves.contains(token) && !current.end.contains(token)) {
+            toast(current.feet.contains(token) ? "That one is for the feet" : "That hold isn't part of this problem");
+            return;
+        }
+        if (betaEdit.size() >= UserBeta.MAX_STEPS) {
+            toast("That's as many moves as a beta can have");
+            return;
+        }
+        int hand = betaEdit.nextHand();
+        if (betaEdit.size() == 0 && current.start.size() > 1 && current.start.contains(token)) {
+            // The first hand on a start hold: the right hand if another start hold is to its left.
+            for (String o : current.start) if (holdX(o) < holdX(token)) hand = 1;
+        }
+        betaEdit.add(token, hand);
+        betaDirty = true;
+        betaEditShow();
+    }
+
+    /** How far right a hold is, across both boards of the mixed wall. */
+    private static float holdX(String token) {
+        String set = Board.setOf(token, "");
+        float x = Board.col(Board.holdOf(token));
+        if (!set.isEmpty()) x += (Board.side(set) == 'B' ? Board.COLS : 0) + (Board.isShifted(set) ? (Board.side(set) == 'B' ? 0.5f : -0.5f) : 0f);
+        return x;
+    }
+
+    private void betaUndo() {
+        if (betaEdit == null) return;
+        if (betaEdit.size() == 0) {
+            toast("Nothing to undo");
+            return;
+        }
+        betaEdit.removeLast();
+        betaDirty = true;
+        betaEditShow();
+    }
+
+    private void betaFlip() {
+        if (betaEdit == null) return;
+        if (betaEdit.size() == 0) {
+            toast("Tap a hold first");
+            return;
+        }
+        betaEdit.flipLast();
+        betaDirty = true;
+        betaEditShow();
+    }
+
+    private void betaMore() {
+        if (betaEdit == null) return;
+        final List<String> names = new ArrayList<>();
+        final List<Runnable> acts = new ArrayList<>();
+        names.add(betaEdit.note.isEmpty() ? "Add a note (a heel hook, a drop knee ...)" : "Change the note");
+        acts.add(this::betaNote);
+        names.add("Start over: take every move off");
+        acts.add(() -> {
+            if (betaEdit == null) return;
+            String note = betaEdit.note;
+            betaEdit = new UserBeta();
+            betaEdit.note = note;
+            betaDirty = true;
+            betaEditShow();
+        });
+        if (betaApp != null && betaApp.size() > 0) {
+            names.add("Start from the app's beta");
+            acts.add(() -> {
+                if (betaEdit == null) return;
+                String note = betaEdit.note;
+                betaEdit = betaApp.copy();
+                betaEdit.note = note;
+                betaDirty = true;
+                betaEditShow();
+            });
+        }
+        if (betaOwn != null) {
+            names.add("Delete my beta and show the app's again");
+            acts.add(() -> new AlertDialog.Builder(this)
+                    .setMessage("Delete your beta for this problem? The app's own comes back.")
+                    .setPositiveButton("Delete it", (d, w) -> betaDelete())
+                    .setNegativeButton("Keep it", null)
+                    .show());
+        }
+        new AlertDialog.Builder(this)
+                .setItems(names.toArray(new String[0]), (d, w) -> acts.get(w).run())
+                .show();
+    }
+
+    private void betaNote() {
+        if (betaEdit == null) return;
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setSingleLine(true);
+        in.setText(betaEdit.note);
+        in.setHint("Heel hook on move 3, drop knee to finish ...");
+        in.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(UserBeta.MAX_NOTE)});
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setPadding(dp(20), dp(4), dp(20), 0);
+        box.addView(in);
+        new AlertDialog.Builder(this)
+                .setTitle("A note for this problem")
+                .setView(box)
+                .setPositiveButton("OK", (d, w) -> {
+                    if (betaEdit == null) return;
+                    String note = UserBeta.cleanNote(in.getText().toString());
+                    if (!note.equals(betaEdit.note)) betaDirty = true;
+                    betaEdit.note = note;
+                    showModes();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void betaSave() {
+        if (betaEdit == null || betaGone()) return;
+        if (betaEdit.size() == 0) {
+            toast("Tap the holds first, in the order your hands take them");
+            return;
+        }
+        try {
+            ProblemStore.saveBeta(this, betaSetup == null ? setup : betaSetup, betaKey, betaEdit.text(), betaEdit.note);
+        } catch (Exception e) {
+            toast("Could not save your beta: " + e.getMessage());
+            return;
+        }
+        betaOwn = betaEdit;
+        betaEdit = null;
+        betaStash = null;
+        betaDirty = false;
+        board.setEditing(false, null);
+        useBeta(true);
+        toast("Your beta is saved on this " + (phone ? "phone" : "tablet"));
+    }
+
+    private void betaDelete() {
+        if (betaMoves == null || betaGone()) return;
+        try {
+            ProblemStore.saveBeta(this, betaSetup == null ? setup : betaSetup, betaKey, "", "");
+        } catch (Exception e) {
+            toast("Could not delete it: " + e.getMessage());
+            return;
+        }
+        betaOwn = null;
+        betaEdit = null;
+        betaStash = null;
+        betaDirty = false;
+        board.setEditing(false, null);
+        useBeta(false);
+    }
+
+    /** Out of the edit, back to the beta as it was; asks first when something was changed. */
+    private void betaLeaveEdit() {
+        if (betaEdit == null) return;
+        if (betaDirty) {
+            new AlertDialog.Builder(this)
+                    .setMessage("Leave without saving your changes to the beta?")
+                    .setPositiveButton("Leave", (d, w) -> {
+                        betaDirty = false;
+                        betaLeaveEdit();
+                    })
+                    .setNegativeButton("Keep editing", null)
+                    .show();
+            return;
+        }
+        betaEdit = null;
+        if (board != null) {
+            board.setEditing(false, null);
+            board.setBeta(betaLabels, null);
+        }
+        showModes();
+    }
+
     private void betaStep(int by) {
-        if (betaMoves == null) return;
+        if (betaMoves == null || betaGone()) return;
         int to = Math.max(-1, Math.min(betaMoves.size() - 1, betaAt + by));
         if (to == betaAt) return;
         betaAt = to;
@@ -4488,8 +4806,20 @@ public class MainActivity extends Activity {
     private void closeBeta() {
         if (betaMoves == null) return;
         boolean onWall = betaAt >= 0 && !resting();
-        betaMoves = null;
-        betaLabels = null;
+        if (betaEdit != null && board != null) board.setEditing(false, null);
+        if (betaEdit != null && betaDirty && current != null && current.holdsKey() == betaKey
+                && (betaEdit.size() > 0 || !betaEdit.note.isEmpty())) {
+            betaStash = betaEdit;
+            betaStashKey = betaKey;
+            betaStashSetup = betaSetup;
+            toast("Your beta isn't saved yet. Open Beta and Edit on this problem to carry on.");
+        }
+        betaEdit = null;
+        betaDirty = false;
+        betaMoves = appMoves = null;
+        betaLabels = appLabels = null;
+        betaApp = betaOwn = null;
+        betaMine = false;
         betaAt = -1;
         if (board != null) board.setBeta(null, null);
         if (onWall) endOverlay(true);
@@ -6533,6 +6863,7 @@ public class MainActivity extends Activity {
         if (current != null && current.mine) {
             Problem again = mineById(current.id);
             current = again == null || again.deleted ? null : again;
+            betaGone();     // deleted or set again on another device: its beta is no longer this one
         }
         try {
             if (m1) ProblemStore.saveMine(this, setup, mine);
