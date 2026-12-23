@@ -399,6 +399,13 @@ public class MainActivity extends Activity {
                     addOnStrikes = new int[]{0, 1};
                     addOnTurn = 0;
                     startPick(3);
+                } else if (act.startsWith("endless")) {
+                    // endless:grade:pace:minutes, e.g. endless:1:3:5
+                    String[] f = act.split(":");
+                    int ang = fAngle == 2 ? 25 : 40;
+                    startEndless(f.length > 1 ? Integer.parseInt(f[1]) : Endless.base(ang), ang, 6, 0,
+                            f.length > 2 ? Integer.parseInt(f[2]) : 5, f.length > 3 ? Integer.parseInt(f[3]) : 10, true,
+                            !(f.length > 4 && f[4].equals("any")));
                 } else if (act.startsWith("tool:") && !shown.isEmpty()) {
                     Problem tp = shown.get(Math.min(3, shown.size() - 1));
                     select(tp);
@@ -523,6 +530,7 @@ public class MainActivity extends Activity {
     /** Out of sight: leave Bluetooth alone, apart from a connection that works. */
     @Override
     protected void onStop() {
+        if (picking == 4) endlessPause();
         inSight = false;
         linkA.setHold(false);
         linkG.setHold(false);
@@ -753,6 +761,7 @@ public class MainActivity extends Activity {
         }));
         // Which of these show is chosen under Set up.
         if (tool("ai")) actions.addView(pillAi = pill("\u2728 AI problem", false, v -> leaveForAi(this::showAi)));
+        if (tool("ai")) actions.addView(pill("\u221E Climb", false, v -> showEndless()));
         if (tool("lists")) actions.addView(pillLists = pill("\u2630 Lists", false, v -> showLists()));
         if (tool("queue")) {
             actions.addView(pillQueue = pill("\uD83D\uDC65 Queue", false, v -> showQueue()));
@@ -1000,7 +1009,8 @@ public class MainActivity extends Activity {
         if (picking != 0) {
             board.setProblem(pickShown, setup);
             board.setEditing(true, this::pickTap);
-            infoText.setText(picking == 1 ? "Find by hold" : picking == 2 ? "Missing holds" : "Add-on");
+            infoText.setText(picking == 1 ? "Find by hold" : picking == 2 ? "Missing holds" : picking == 4 ? "Endless route" : "Add-on");
+            if (picking == 4) endlessDraw(false);
         } else if (betaEdit != null) {
             board.setEditing(true, this::betaTap);
             betaEditShow();
@@ -1277,6 +1287,7 @@ public class MainActivity extends Activity {
     private int partyCap = 20;
 
     private void startParty() {
+        if (picking == 4) endPick(false);
         stopMessage(false);
         wallForShow();
         int leds = Board.COLS * Board.rows(setup);
@@ -1463,6 +1474,7 @@ public class MainActivity extends Activity {
             toast("Nothing to show: use letters, numbers and ! ? . , - + : /");
             return;
         }
+        if (picking == 4) endPick(false);
         wallForShow();
         if (editing) stopEditing();
         main.removeCallbacks(partyTick);
@@ -1588,6 +1600,7 @@ public class MainActivity extends Activity {
 
     /** Clear the boards. */
     private void lightsOff() {
+        if (picking == 4) endPick(false);
         final boolean rested = resting();
         stopMessage(false);
         stopRest(-1);
@@ -1699,6 +1712,13 @@ public class MainActivity extends Activity {
                 + "Like this makes a new problem much like it.\n\n"
                 + "\u2022 Lists: your own lists, circuits (a list climbed in order with rests) and sessions the app builds.\n\n"
                 + (tool("queue") ? "\u2022 Queue: what is on the wall now and who is up next, shared by every phone at the wall.\n\n" : "")
+                + "\u2022 \u221E Climb: an endless route. Two holds light to get on; after 20 seconds they flash, and from then on a new hold "
+                + "lights every few seconds (3 to 20, yours to set), for 5 to 30 minutes or with no limit. It goes up (straight, on a "
+                + "diagonal, or some of each), across the top row until one hand is at the far side, down to the very bottom on the "
+                + "biggest holds, and up again another way. With hands and feet, four holds are lit and the board on screen says which "
+                + "are for the hands (L, R) and which for the feet (ft); going down the feet lead, and at the bottom they go on to the "
+                + "kicker, so only the two hand holds are lit for a moment. With any feet, the last three hand holds are lit. Grades "
+                + "run from \"Jugs only\" (our own jugs) to 6C.\n\n"
                 + "\u2022 Games: the add-on game, a message written on the wall a letter at a time, and party lights.\n\n"
                 + "\u2022 Filters has \"Find by hold\": tap holds and see the problems that use them.\n\n"
                 + "\u2022 \u2302 Home goes to the start screen: Set up (your boards, which buttons show, missing holds, "
@@ -1784,6 +1804,8 @@ public class MainActivity extends Activity {
             stopMessage(true);
         } else if (picking == 3) {
             addOnAskQuit();
+        } else if (picking == 4 && endStage < 4) {
+            endlessAskStop();
         } else if (picking != 0) {
             endPick(false);
         } else if (betaEdit != null) {
@@ -2295,6 +2317,7 @@ public class MainActivity extends Activity {
         if (p != current) closeBeta();
         if (picking != 0) {
             // Out of picking holds: the board shows the problem again (the holds picked still filter the list).
+            if (picking == 4) stopEndless();
             picking = 0;
             board.setEditing(false, null);
             arrangeBody();
@@ -2348,7 +2371,8 @@ public class MainActivity extends Activity {
                     sl.append(" ").append(roles[r]);
                 }
             }
-            if (wall || Board.isAbove(setup)) {
+            // (Not in an endless route: there the lights are the same for hands and feet.)
+            if ((wall || Board.isAbove(setup)) && picking != 4) {
                 lg.append(wall && !oneLine ? "\n" : "   ");
                 append(lg, "\u25CF", new ForegroundColorSpan(Board.FOOT_RED));
                 lg.append(" Red = feet");
@@ -2362,6 +2386,10 @@ public class MainActivity extends Activity {
             legend.setText("Red ring = marked as missing");
             sideLegend.setText("Red ring =\nmarked as\nmissing");
             return;
+        }
+        if (picking == 4 && endless != null && endless.feetShown()) {
+            lg.append("   L R = your hands \u00B7 ft = feet");
+            sl.append("\n\nL R = your hands\nft = for the feet");
         }
         legend.setText(lg);
         sideLegend.setText(sl);
@@ -3439,6 +3467,500 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    // ------------------------------------------------------------- the endless route
+    // A route that goes on: two holds to get on, then one more hand hold every few seconds, four
+    // lit at a time. Up the wall, across the top to the far side, down on the best holds, and up
+    // again another way (Endless). It runs as one of the "picking" modes (4): the board on screen
+    // shows the holds that are lit, and the wall gets them as a frame for now.
+
+    private static final int[] END_MINUTES = {5, 10, 15, 20, 30, 0};
+    private static final int END_GET_ON = 20000;
+    private Endless endless, endlessNext;
+    private boolean endJugsNext;
+    private long[] endSetNext;          // pace, time limit, grade and angle of the route about to start
+    private List<Endless.Lit> endLit = new ArrayList<>();       // the holds lit now, and what each is for
+    private int endStage;               // 0 getting on, 1 flashing, 2 climbing, 3 paused, 4 over
+    private int endWas;                 // paused: the stage to go back to
+    private int endFlash, endPace = 5, endGrade, endAngle, endSaid = -1;
+    private int endCount;               // holds lit since the start
+    private boolean endJugs;            // our own jugs are part of this route
+    private long endAt, endLeft;        // when the next thing happens; paused: how long it was away
+    private long endLimit, endClimbed, endClimbFrom;
+    private TextView endLabel;
+    private final Runnable endTick = this::endTick;
+    private android.media.ToneGenerator endTone;
+
+    private void showEndless() {
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setPadding(dp(20), dp(4), dp(20), 0);
+        TextView what = new TextView(this);
+        what.setText("Two holds light up to get on. After 20 seconds they flash and the next two light; from then on a new "
+                + "hold lights every few seconds and an old one goes out. It goes up the wall (straight up, on a diagonal, or "
+                + "some of each), across the top row until one hand is at the far side, down to the very bottom on the "
+                + "biggest holds with small moves, and up again another way.\n"
+                + "On " + (isMixed() ? "the mixed wall" : Board.setupName(setup)) + ", the board on screen.");
+        what.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        what.setPadding(dp(6), dp(4), dp(6), dp(6));
+        p.addView(what);
+        final Spinner angle = spinner(new String[]{"40\u00B0", "25\u00B0"}, prefs.getInt("aiAngle", fAngle == 2 ? 1 : 0) == 1 ? 1 : 0);
+        // One list of grades for each angle: three steps under the usual setter's easiest, up to 6C.
+        final Spinner[] grade = new Spinner[2];
+        for (int k = 0; k < 2; k++) {
+            int ang = k == 1 ? 25 : 40, low = Endless.lowest(ang);
+            String[] names = new String[Endless.MAX_GRADE - low + 1];
+            for (int g = low; g <= Endless.MAX_GRADE; g++) names[g - low] = Endless.label(g, ang) + (g == low ? " (our own jugs)" : "");
+            grade[k] = spinner(names, clamp(prefs.getInt("endGrade" + ang, Endless.base(ang)) - low, names.length));
+        }
+        LinearLayout r = row();
+        r.addView(label("Grade"));
+        r.addView(grade[0], new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(grade[1], new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(angle);
+        p.addView(r);
+        final TextView paceText = new TextView(this), reachText = new TextView(this), feelText = new TextView(this);
+        final TextView jugNote = new TextView(this);
+        jugNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        jugNote.setPadding(dp(6), 0, dp(6), dp(8));
+        final SeekBar pace = new SeekBar(this), reach = new SeekBar(this), feel = new SeekBar(this);
+        pace.setMax(17);
+        pace.setProgress(Math.max(3, Math.min(20, prefs.getInt("endPace", 5))) - 3);
+        reach.setMax(10);
+        reach.setProgress(Math.max(1, Math.min(11, prefs.getInt("aiReach", 6))) - 1);
+        feel.setMax(2 * Maker.MAX_FEEL);
+        feel.setProgress(Math.max(-Maker.MAX_FEEL, Math.min(Maker.MAX_FEEL, prefs.getInt("aiFeel", 0))) + Maker.MAX_FEEL);
+        final android.widget.CheckBox jugs = new android.widget.CheckBox(this);
+        jugs.setText(Board.gym ? "Use jugs of my own in the empty spots" : "Use our own jugs in the empty spots");
+        final boolean[] ownJugs = {prefs.getBoolean(jugsKey(), false)};
+        jugs.setChecked(ownJugs[0]);
+        jugs.setOnCheckedChangeListener((b, on) -> {
+            if (b.isEnabled()) ownJugs[0] = on;       // not when it is ticked for the lowest step
+        });
+        int empty = 0;
+        for (String set : isMixed() ? Board.HOME_SETUPS : new String[]{setup}) {
+            for (int c = 0; c < Board.COLS; c++) {
+                for (int rw = 1, rows = Board.rows(set); rw <= rows; rw++) if (Board.emptySpot(set, Board.name(c, rw))) empty++;
+            }
+        }
+        final int emptySpots = empty;
+        final Runnable say = () -> {
+            int k = angle.getSelectedItemPosition() == 1 ? 1 : 0, ang = k == 1 ? 25 : 40;
+            grade[k].setVisibility(View.VISIBLE);
+            grade[1 - k].setVisibility(View.GONE);
+            int g = Endless.lowest(ang) + grade[k].getSelectedItemPosition(), f = feel.getProgress() - Maker.MAX_FEEL;
+            paceText.setText("A new hold every " + (pace.getProgress() + 3) + " seconds");
+            float cm = 0.85f * Maker.targetCm(Maker.moveAim(Math.max(g, Endless.lowest(ang) + 1), f), reach.getProgress() + 1);
+            reachText.setText(String.format(Locale.ROOT, "Reach %d of 11: the hands about %.0f cm apart on the way up",
+                    reach.getProgress() + 1, cm));
+            feelText.setText("How hard for the grade: " + (f == 0 ? "usual" : Math.abs(f) + (f < 0 ? " easier" : " harder")));
+            // The lowest step is our own jugs and nothing else; above it the box is yours again.
+            boolean lowest = g == Endless.lowest(ang);
+            if (lowest) {
+                jugs.setEnabled(false);
+                jugs.setChecked(true);
+            } else {
+                jugs.setChecked(ownJugs[0]);
+                jugs.setEnabled(true);
+            }
+            jugNote.setText(emptySpots == 0
+                    ? "This board has no empty spots: every hold set is marked as on the wall (Home, Set up)."
+                            + (lowest ? " Jugs only then takes the best MoonBoard holds instead." : "")
+                    : emptySpots + " empty spots on this board" + (lowest && emptySpots < 30
+                            ? ". With so few, the jugs can be far apart; where none is in reach it takes a good MoonBoard hold." : "."));
+        };
+        for (SeekBar bar : new SeekBar[]{pace, reach, feel}) {
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                public void onProgressChanged(SeekBar sb, int v, boolean user) { say.run(); }
+                public void onStartTrackingTouch(SeekBar sb) {}
+                public void onStopTrackingTouch(SeekBar sb) {}
+            });
+        }
+        for (Spinner sp : new Spinner[]{grade[0], grade[1], angle}) {
+            sp.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                public void onItemSelected(android.widget.AdapterView<?> a, View v, int pos, long id) { say.run(); }
+                public void onNothingSelected(android.widget.AdapterView<?> a) {}
+            });
+        }
+        for (TextView t : new TextView[]{paceText, reachText, feelText}) t.setPadding(dp(6), dp(10), dp(6), 0);
+        p.addView(paceText);
+        p.addView(pace);
+        final String[] times = new String[END_MINUTES.length];
+        for (int i = 0; i < times.length; i++) times[i] = END_MINUTES[i] == 0 ? "No time limit" : END_MINUTES[i] + " minutes";
+        final Spinner time = spinner(times, clamp(prefs.getInt("endTime", 1), times.length));
+        LinearLayout r2 = row();
+        r2.addView(label("For"));
+        r2.addView(time, new LinearLayout.LayoutParams(0, -2, 1));
+        p.addView(r2);
+        p.addView(reachText);
+        p.addView(reach);
+        p.addView(feelText);
+        p.addView(feel);
+        final Spinner feetPick = spinner(new String[]{"Hands and feet: 4 lit, 2 of them for the feet", "Any feet: the last 3 hand holds lit"},
+                prefs.getBoolean("endFeet", true) ? 0 : 1);
+        LinearLayout r3 = row();
+        r3.addView(label("Feet"));
+        r3.addView(feetPick, new LinearLayout.LayoutParams(0, -2, 1));
+        p.addView(r3);
+        TextView feetNote = new TextView(this);
+        feetNote.setText("With hands and feet the board on screen says what each lit hold is for (L, R, ft); the lights on the wall "
+                + "are the same for both. Going up the hands lead and a hold you let go of is the next one for a foot; "
+                + "when a move goes far to the side, a foot hold under the new place lights first (sooner at the easier grades). "
+                + "Across the top the feet get holds of their own lower down. Going down the feet lead: the new hold is "
+                + "for a foot, and your hands follow onto the holds your feet were on. At the bottom your feet go on to "
+                + "the kicker, which has no lights: for a moment only the two hand holds are lit, then it goes up again.");
+        feetNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        feetNote.setPadding(dp(6), 0, dp(6), dp(8));
+        p.addView(feetNote);
+        p.addView(jugs);
+        p.addView(jugNote);
+        TextView note = new TextView(this);
+        note.setText("The grade is that of each way up, as the AI setter grades a problem; across the top and down it takes "
+                + "the best holds there are" + (Board.gym ? "." : ", and your jugs where you have them."));
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        note.setPadding(dp(6), 0, dp(6), 0);
+        p.addView(note);
+        say.run();
+        ScrollView sv = new ScrollView(this);
+        sv.addView(p);
+        testDialogView = sv;
+        new AlertDialog.Builder(this)
+                .setTitle("\u221E Endless route")
+                .setView(sv)
+                .setPositiveButton("Start", (d, w) -> {
+                    int k = angle.getSelectedItemPosition() == 1 ? 1 : 0, ang = k == 1 ? 25 : 40;
+                    int g = Endless.lowest(ang) + grade[k].getSelectedItemPosition();
+                    prefs.edit().putInt("endGrade" + ang, g).putInt("aiAngle", k).putInt("endPace", pace.getProgress() + 3)
+                            .putInt("endTime", time.getSelectedItemPosition()).putInt("aiReach", reach.getProgress() + 1)
+                            .putInt("aiFeel", feel.getProgress() - Maker.MAX_FEEL)
+                            .putBoolean("endFeet", feetPick.getSelectedItemPosition() == 0).apply();
+                    // Ticked for you on the lowest step: your own choice is kept as it was.
+                    prefs.edit().putBoolean(jugsKey(), ownJugs[0]).apply();
+                    startEndless(g, ang, reach.getProgress() + 1, feel.getProgress() - Maker.MAX_FEEL, pace.getProgress() + 3,
+                            END_MINUTES[clamp(time.getSelectedItemPosition(), END_MINUTES.length)], jugs.isChecked(),
+                            feetPick.getSelectedItemPosition() == 0);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Works the route out for the board on screen (off the main thread) and starts it. */
+    private void startEndless(final int grade, final int angle, final int reach, final int feel, int pace, int minutes, boolean jugs,
+            final boolean feetShown) {
+        if (loading) {
+            toast("Still loading this board. Try again in a moment.");
+            return;
+        }
+        if (picking == 3) {
+            toast("End the add-on game first");
+            return;
+        }
+        if (picking == 1 || picking == 2) endPick(false);
+        final boolean mix = isMixed();
+        final String boardKey = setup, target = mix ? "mix2" : setup;
+        // The lowest step is our own jugs and nothing else, whatever the box says.
+        final boolean jugOn = jugs || grade == Endless.lowest(angle);
+        final Map<String, boolean[]> walls = new HashMap<>();
+        final Map<String, boolean[]> jugWalls = jugOn ? new HashMap<String, boolean[]>() : null;
+        for (String set : mix ? Board.HOME_SETUPS : new String[]{setup}) {
+            walls.put(set, wallOf(set));
+            if (jugWalls == null) continue;
+            boolean[] on = new boolean[Board.COLS * Board.ROWS];
+            for (int c = 0; c < Board.COLS; c++) {
+                for (int r = 1, n = Board.rows(set); r <= n; r++) on[c * Board.ROWS + r - 1] = Board.emptySpot(set, Board.name(c, r));
+            }
+            jugWalls.put(set, on);
+        }
+        final int rows = Board.rows(setup);
+        final int paceNext = Math.max(3, Math.min(20, pace));
+        final long limitNext = Math.max(0, minutes) * 60000L;
+        final int gen = ++aiGeneration;
+        final boolean[] anyJug = new boolean[1];
+        ai.execute(() -> {
+            Endless made = null;
+            try {
+                holdInfo();
+                List<Maker.Spot> spots = mix ? Maker.mixSpots(walls, jugWalls, angle)
+                        : Maker.boardSpots(boardKey, walls.get(boardKey), jugWalls == null ? null : jugWalls.get(boardKey), rows, angle);
+                for (Maker.Spot sp : spots) anyJug[0] |= sp.jug;
+                if (spots.size() >= 8) made = Endless.tuned(spots, grade, angle, reach, feel, feetShown, target, new Random());
+            } catch (Exception | OutOfMemoryError e) {
+                android.util.Log.w("BoardLights", "endless", e);
+            }
+            final Endless e = made;
+            main.post(() -> {
+                // Not over something else begun in the meantime, and not with nobody looking.
+                if (destroyed || gen != aiGeneration || !boardKey.equals(setup) || !inSight || mix != isMixed()
+                        || (picking != 0 && picking != 4)) {
+                    return;
+                }
+                if (e == null) {
+                    toast("Couldn't make a route on this board");
+                    return;
+                }
+                if (grade == Endless.lowest(angle) && !anyJug[0]) {
+                    toast("No empty spots for jugs on this board: it uses the best holds there are instead");
+                }
+                endlessNext = e;
+                endJugsNext = jugOn;
+                endSetNext = new long[]{paceNext, limitNext, grade, angle};
+                startPick(4);
+            });
+        });
+    }
+
+    /** The token of a hold of the route, as problems have them. */
+    private String endToken(Maker.Spot spot) {
+        return isMixed() ? Board.canonicalToken(spot.set + ":" + spot.name()) : Board.canonical(spot.name());
+    }
+
+    /** One more hold of the route is lit. */
+    private void endlessNext() {
+        endless.next();
+        endLit = endless.lit();
+        endCount++;
+    }
+
+    /** Inside startPick: the route that was worked out begins, with its two start holds. */
+    private void endlessBegin() {
+        main.removeCallbacks(endTick);
+        endless = endlessNext;
+        endlessNext = null;
+        endLit = new ArrayList<>();
+        endCount = 0;
+        endLabel = null;
+        if (endless == null) return;
+        if (resting()) stopRest(-1);
+        // Our jugs show on the board, and their lights work, while the route uses them.
+        endJugs = endJugsNext;
+        Board.jugs = endJugs;
+        if (endSetNext != null) {
+            endPace = (int) endSetNext[0];
+            endLimit = endSetNext[1];
+            endGrade = (int) endSetNext[2];
+            endAngle = (int) endSetNext[3];
+        }
+        endlessNext();
+        endlessNext();
+        endStage = 0;
+        endSaid = -1;
+        endClimbed = 0;
+        endAt = SystemClock.uptimeMillis() + END_GET_ON;
+        main.postDelayed(endTick, 200);
+    }
+
+    /** The holds lit now, on the board on screen (with the hand that takes each) and, if asked, on the wall. */
+    private void endlessDraw(boolean wall) {
+        if (picking != 4 || board == null) return;
+        fillPick();
+        Map<String, String> labels = new LinkedHashMap<>();
+        // What each lit hold is for: a hand, or the feet. (The lights on the wall are the same for all.)
+        // A hand hold just left: with the feet shown it is the next hold for a foot; with any feet it has no part.
+        boolean feetShown = endless != null && endless.feetShown();
+        for (Endless.Lit l : endLit) {
+            if (l.role == Endless.PAST && !feetShown) continue;
+            labels.put(endToken(l.spot), l.role == Endless.LEFT ? "L" : l.role == Endless.RIGHT ? "R" : "ft");
+        }
+        board.setProblem(pickShown, setup);
+        board.setBeta(labels, null);
+        if (wall) endlessLights(true);
+    }
+
+    private void endlessLights(boolean on) {
+        Problem show = on ? pickShown : new Problem();
+        for (Map.Entry<BleLink, String> e : frames(show).entrySet()) overlay(e.getKey(), e.getValue());
+    }
+
+    private long endClimbedNow() {
+        return endClimbed + (endStage == 2 ? SystemClock.uptimeMillis() - endClimbFrom : 0);
+    }
+
+    private void endTick() {
+        main.removeCallbacks(endTick);
+        if (picking != 4 || endless == null || destroyed) return;
+        if (endStage >= 3) {
+            // Paused or over: only that the wall still shows the holds (a box that came back
+            // from a lost connection would show the old problem).
+            pumpOverlay();
+            main.postDelayed(endTick, 1000);
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (endStage == 0 && now >= endAt) {
+            endStage = 1;
+            endFlash = 0;
+            showModes();
+        }
+        if (endStage == 1 && now >= endAt) {
+            if (endFlash < 6) {
+                // The two holds flash: off, on, three times over.
+                endlessLights(endFlash % 2 == 1);
+                endFlash++;
+                endAt = now + 400;
+            } else {
+                endStage = 2;
+                endClimbFrom = now;
+                endlessNext();
+                endlessNext();
+                endAt = now + endPace * 1000L;
+                endBeep(180);
+                endlessDraw(true);
+                showModes();
+            }
+        }
+        if (endStage == 2) {
+            if (endLimit > 0 && endClimbedNow() >= endLimit) {
+                endlessOver();
+                return;
+            }
+            if (now >= endAt) {
+                endlessNext();
+                // Kept in step with the clock; after a hold-up it doesn't race to catch up.
+                endAt = Math.max(endAt + endPace * 1000L, now + endPace * 500L);
+                endlessDraw(true);
+            }
+        }
+        int sec = (int) (Math.max(0, endAt - now) / 1000) + (int) (endClimbedNow() / 1000) * 100;
+        if (sec != endSaid && endLabel != null) {
+            endSaid = sec;
+            endLabel.setText(endlessText());
+            pumpOverlay();          // once a second: sent again if a box came back with the old problem
+        }
+        main.postDelayed(endTick, 100);
+    }
+
+    private static String clock(long ms) {
+        long s = Math.max(0, ms) / 1000;
+        return String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
+    }
+
+    private String endlessText() {
+        String head = "\u221E Endless \u00B7 " + Endless.label(endGrade, endAngle);
+        long now = SystemClock.uptimeMillis();
+        if (endless == null) return head;
+        int stage = endStage == 3 ? endWas : endStage;
+        long left = endStage == 3 ? endLeft : endAt - now;
+        if (stage <= 1) {
+            return head + (stage == 1 ? " \u00B7 go!" : " \u00B7 get on the two lit holds \u00B7 starts in " + (Math.max(0, left) + 999) / 1000 + " s")
+                    + (endStage == 3 ? " \u00B7 paused" : "");
+        }
+        String time = clock(endClimbedNow()) + (endLimit > 0 ? " of " + clock(endLimit) : "");
+        if (endStage == 4) return head + " \u00B7 done \u00B7 " + time + " \u00B7 " + endCount + " holds \u00B7 " + endless.laps() + (endless.laps() == 1 ? " lap" : " laps");
+        return head + " \u00B7 " + time + " \u00B7 hold " + endCount + " \u00B7 "
+                + (endless.onKicker() ? "at the bottom, feet on the kicker" : Endless.PHASE[endless.phase()]
+                + (endless.feetShown() && endless.phase() == Endless.DOWN ? ", feet first" : ""))
+                + (endStage == 3 ? " \u00B7 paused" : " \u00B7 next in " + (Math.max(0, left) + 999) / 1000 + " s (every " + endPace + ")");
+    }
+
+    private void showEndlessBar() {
+        if (endless == null) return;
+        LinearLayout row;
+        if (endStage == 4) {
+            row = modeRow(endlessText(), "\u2715", (Runnable) () -> endPick(false));
+        } else if (endStage == 3) {
+            row = modeRow(endlessText(), "Go", (Runnable) this::endlessResume, "\u2715", (Runnable) this::endlessAskStop);
+        } else if (endStage <= 1) {
+            row = modeRow(endlessText(), "Go now", (Runnable) () -> {
+                if (endStage == 0) endAt = SystemClock.uptimeMillis();
+            }, "Pause", (Runnable) this::endlessPause, "\u2715", (Runnable) () -> endPick(false));
+        } else {
+            row = modeRow(phone || twoPane, endlessText(), "Slower", (Runnable) () -> endlessPace(1), "Faster", (Runnable) () -> endlessPace(-1),
+                    "Pause", (Runnable) this::endlessPause, "\u2715", (Runnable) this::endlessAskStop);
+        }
+        endLabel = (TextView) row.getChildAt(0);
+        endSaid = -1;
+        modeBox.addView(row);
+    }
+
+    private void endlessPace(int by) {
+        int to = Math.max(3, Math.min(20, endPace + by));
+        if (to == endPace) {
+            toast(by < 0 ? "3 seconds is the quickest" : "20 seconds is the slowest");
+            return;
+        }
+        // The hold that is on its way comes that much sooner or later.
+        endAt += (to - endPace) * 1000L;
+        endPace = to;
+        prefs.edit().putInt("endPace", to).apply();
+        endSaid = -1;
+        if (endLabel != null) endLabel.setText(endlessText());
+    }
+
+    private void endlessPause() {
+        if (picking != 4 || endless == null || endStage >= 3) return;
+        long now = SystemClock.uptimeMillis();
+        endClimbed = endClimbedNow();
+        endWas = endStage;
+        endLeft = Math.max(0, endAt - now);
+        endStage = 3;
+        main.removeCallbacks(endTick);
+        if (endWas == 1) endlessLights(true);       // not left dark in the middle of a flash
+        main.postDelayed(endTick, 1000);
+        showModes();
+    }
+
+    private void endlessResume() {
+        if (picking != 4 || endless == null || endStage != 3) return;
+        long now = SystemClock.uptimeMillis();
+        endStage = endWas;
+        endAt = now + endLeft;
+        endClimbFrom = now;
+        showModes();
+        endlessLights(true);
+        main.removeCallbacks(endTick);
+        main.postDelayed(endTick, 100);
+    }
+
+    /** Time is up: the last holds flash once and stay. */
+    private void endlessOver() {
+        endClimbed = endClimbedNow();
+        endStage = 4;
+        main.removeCallbacks(endTick);
+        endBeep(600);
+        endlessLights(false);
+        main.postDelayed(() -> {
+            if (picking == 4 && endStage == 4 && endless != null) endlessLights(true);
+        }, 600);
+        main.postDelayed(endTick, 1500);
+        toast("Time! " + clock(endClimbed) + " on the wall, " + endCount + " holds");
+        showModes();
+    }
+
+    private void endlessAskStop() {
+        if (picking != 4) return;
+        // Not ended by a slip of the finger in the middle of a long one.
+        if (endStage < 2 || endCount < 12) {
+            endPick(false);
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage("Stop the endless route?")
+                .setPositiveButton("Stop it", (d, w) -> endPick(false))
+                .setNegativeButton("Keep going", null)
+                .show();
+    }
+
+    private void stopEndless() {
+        main.removeCallbacks(endTick);
+        boolean was = endless != null;
+        endless = null;
+        endLit = new ArrayList<>();
+        endLabel = null;
+        if (board != null) board.setBeta(null, null);
+        if (was) {
+            Board.jugs = prefs.getBoolean(jugsKey(), false);
+            endOverlay(true);
+        }
+    }
+
+    private void endBeep(int ms) {
+        try {
+            if (endTone == null) endTone = new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 70);
+            endTone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, ms);
+        } catch (RuntimeException e) {
+            // no sound, then
+        }
+    }
+
     /** Which positions of a board type have a hold on the wall: [column * 18 + row - 1]. */
     private static boolean[] wallOf(String set) {
         boolean[] on = new boolean[Board.COLS * Board.ROWS];
@@ -3844,7 +4366,7 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------ which buttons show
     private static final String[][] TOOLS = {
-        {"ai", "\u2728 AI problems, and \"more like this\""},
+        {"ai", "\u2728 AI problems, \"more like this\" and \u221E Climb"},
         {"lists", "\u2630 Lists, circuits and sessions"},
         {"queue", "\uD83D\uDC65 Queue and what's lit now (with a backup computer)"},
         {"games", "\uD83C\uDFAE Games: add-on, messages, party lights"},
@@ -3959,7 +4481,7 @@ public class MainActivity extends Activity {
     /** Builds the bar again from what is going on. */
     /** A box shared with other phones is let go between messages: not while a timer or a test runs on it in sight. */
     private void holdBoxes() {
-        boolean keep = inSight && (restEnd[0] != 0 || restEnd[1] != 0 || lightTest != 0);
+        boolean keep = inSight && (restEnd[0] != 0 || restEnd[1] != 0 || lightTest != 0 || (picking == 4 && endStage < 4));
         linkA.setHold(keep);
         linkG.setHold(keep);
     }
@@ -3990,6 +4512,8 @@ public class MainActivity extends Activity {
                     }, "Done", (Runnable) () -> endPick(false)));
         } else if (picking == 3) {
             showAddOnBar();
+        } else if (picking == 4) {
+            showEndlessBar();
         } else if (!fList.isEmpty() && circuit == null) {
             modeBox.addView(modeRow("List \u00B7 " + fList + " \u00B7 " + shown.size() + (shown.size() == 1 ? " problem" : " problems"),
                     "All problems", (Runnable) () -> showList("")));
@@ -4844,6 +5368,7 @@ public class MainActivity extends Activity {
             endModes();
             stopMessage(true);
             picking = mode;
+            if (mode == 4) endlessBegin();
             updateLegend();
             fillPick();
             board.setBeta(null, null);
@@ -4854,8 +5379,9 @@ public class MainActivity extends Activity {
                 listOnly = false;
             }
             arrangeBody();
-            infoText.setText(mode == 1 ? "Find by hold" : mode == 2 ? "Missing holds" : "Add-on");
+            infoText.setText(mode == 1 ? "Find by hold" : mode == 2 ? "Missing holds" : mode == 4 ? "Endless route" : "Add-on");
             showModes();
+            if (mode == 4) endlessDraw(true);
         });
     }
 
@@ -4880,6 +5406,9 @@ public class MainActivity extends Activity {
         } else if (picking == 3) {
             int n = addOnHolds.size();
             for (int i = 0; i < n; i++) (i < Math.min(2, n - 1) ? pickShown.start : i == n - 1 ? pickShown.end : pickShown.moves).add(addOnHolds.get(i));
+        } else if (picking == 4) {
+            // The holds lit now, hands and feet alike: one kind of light for all of them.
+            for (Endless.Lit l : endLit) pickShown.moves.add(endToken(l.spot));
         }
         pickShown.holdsChanged();
     }
@@ -4910,6 +5439,7 @@ public class MainActivity extends Activity {
     /** @param toList on a phone, go and look at the list */
     private void endPick(boolean toList) {
         if (picking == 0) return;
+        if (picking == 4) stopEndless();
         picking = 0;
         board.setEditing(false, null);
         if (toList && pages) showingProblem = false;

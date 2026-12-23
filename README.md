@@ -259,6 +259,50 @@ How it works (all inside the app, no internet):
   like another grade, the note says so. It can't feel how good a hold is, so treat the grade as
   a guess and adjust.
 
+### The endless route
+**∞ Climb** (in the row with **+ New** and **AI problem**; Set up shows and hides it together
+with the AI setter) is a route that goes on, for training on the board on screen:
+
+1. Two hand holds light up. You have 20 seconds to get on (**Go now** skips the wait).
+2. They flash, and the next two holds light. From then on a new hold lights every few seconds
+   and an old one goes out.
+3. It climbs to the top, goes across the top row until one hand is at the side that is furthest
+   away, comes down to the very bottom on the biggest holds with small moves (our own jugs, if
+   they are turned on), and sets off up again on other holds. A third of the ways up go
+   straight up, a third on a diagonal, and a third some of each; one way down in three is
+   straight down, the others go part of the way on a diagonal.
+
+**Feet** has two settings:
+
+- **Hands and feet:** four holds are lit, two for the hands and two for the feet. The app's
+  board says what each is for: **L** and **R** for the hands, **ft** for the feet. The lights on
+  the wall are the same for all four.
+  - Going up the hands lead: the new hold is a hand hold, the hold that hand lets go of becomes
+    one for the feet, and the lowest foot hold goes out. When a move goes so far to the side
+    that no foot hold would be under you, a foot hold under the new place lights first and the
+    hand moves on the next step. How far is too far grows with the grade: about 1.3 holds to
+    the side on the easiest step, a third of a hold more for each grade.
+  - Across the top the hands are on the top row and the feet get holds of their own a few rows
+    lower: lead hand, other hand, a foot hold, and again.
+  - Going down the feet lead: the new hold is a foot hold under your feet, your higher hand
+    comes down onto the hold your upper foot was on (the other hand, if that would cross your
+    arms), and the hold that hand was on goes out. Off the top row one foot and one hand step
+    down first, to get the hands and feet close enough.
+  - At the bottom of the board your feet go on to the kicker, which has holds but no lights:
+    your hands come down onto the last two foot holds, and for one step only those two are
+    lit. The next hold is the first one up.
+- **Any feet:** only hand holds are lit, the last three, and the hands lead all the way.
+
+Choose the **pace** (a new hold every 3 to 20 seconds, 5 to begin with; **Slower** and **Faster**
+change it while you climb), **how long** (5, 10, 15, 20 or 30 minutes, or no limit; the clock
+runs only while you climb), the **reach**, and the **grade**. The grades start three steps under
+the AI setter's easiest and stop at 6C: at 40° "Jugs only", 5+, 6A, then 6A+ to 6C; at 25°
+"Jugs only", 4+, 5, then 5+ to 6C. "Jugs only" uses our own jugs in the empty spots; it takes a
+jug that is further away before any MoonBoard hold, and a MoonBoard hold only where no jug is
+in reach (on a board with no empty spots, the best holds there are). The grade is that of each
+way up, graded the way the AI setter grades a problem; across the top and down it always takes
+the best holds. **Pause** stops the clock, **✕** or **Lights off** ends it.
+
 ### Messages
 **💬 Message**: type some words (or tap a ready-made one), choose the colour and speed, and tap
 **Send**. The board shows one letter at a time; the app shows the same letters. It can
@@ -513,6 +557,7 @@ clears the board.
 | `release-1.12` | 4.7 (code 35) | Tools for climbing together. Start screen: Set up (the boards you have, the buttons you want), a tutorial with a pointer, the channel's latest videos, your own sound on Begin; ⌂ Home goes back to it. On the wall: rest timers for one or two climbers that run down the lights, the beta written on the holds and lit move by move, red for holds that are feet only, a light test. Together: a shared queue and what's lit now, videos of a problem, lists, circuits, a session builder, an add-on game. Find by hold, missing holds, and an AI setter that can use your own jugs, work on a weakness or make a variation. Upright screens show a full list and then the problem on its own screen with a big board |
 | `release-1.13` | 4.8 (code 36) | For a MoonBoard with only its own LED box (a friend's board, another gym). A first-start question, and **Set up → Boards you have → Official boards only**, hide the home wall and everything that needs the Raspberry Pi: no search for "Moonboard B", one dot, the AI setter offers only the boards you have. The Queue buttons stay hidden until a backup computer has been found. "Every light at once" asks first on MoonBoard's own box; the rest timer there starts at three columns and keeps the box while it runs. The AI's own-jugs choice is kept apart for the home wall and other boards. |
 | `release-1.14` | 4.9 (code 37) | Your own beta. With the beta showing, **Edit** lets you tap the holds in the order your hands take them (the hands take turns; L↔R, Undo, a second tap on a hold brings the other hand on), add a short note, and **Save** it on the device for that problem at both angles. It is shown in place of the app's from then on, stays through updates, and can be deleted again. An edit closed before saving is kept until the app closes. |
+| `release-1.15` | 4.10 (code 38) | The endless route. **∞ Climb** lights two holds to get on, then a new hold every 3 to 20 seconds, for 5 to 30 minutes or with no limit: up the wall (straight, diagonal, or some of each), across the top row to the far side, down to the very bottom on the biggest holds, and up again another way. With hands and feet, four holds are lit and the app says which are for the hands and which for the feet (the feet lead on the way down and finish on the kicker); with any feet, the last three hand holds. Grades from "Jugs only" (our own jugs) to 6C. |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

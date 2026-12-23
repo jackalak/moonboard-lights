@@ -325,7 +325,12 @@ public final class Board {
      * hold on the wall and isn't a hold marked as missing.
      */
     public static boolean jugSpot(String set, String hold) {
-        if (!jugs || (!gym && !isAbove(set)) || row(hold) > rows(set)) return false;
+        return jugs && emptySpot(set, hold);
+    }
+
+    /** A spot where a jug of our own can be, whether or not they are in use. */
+    public static boolean emptySpot(String set, String hold) {
+        if ((!gym && !isAbove(set)) || row(hold) > rows(set)) return false;
         return SET_OF_HOLD.get(set) != null && !hasHold(set, hold) && !isMissing(set, hold);
     }
 
