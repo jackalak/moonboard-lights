@@ -13,12 +13,16 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -26,12 +30,21 @@ import java.io.InputStream;
 
 /**
  * The screen the app opens on: the Real World Climbing picture, a button to its YouTube channel,
- * two smaller ones to the GitHub pages of the Pi's LED program and of this app, and Begin.
+ * two smaller ones to the GitHub pages of the Pi's LED program and of this app, four to the
+ * original MoonBoard (its app in the two stores, its community site, its shop), Begin, and a
+ * line saying this app is not MoonBoard's.
  */
 final class Welcome {
     static final String YOUTUBE = "https://www.youtube.com/@RealWorldClimbing";
     static final String PI_REPO = "https://github.com/jackalak/moonboard-pi";
     static final String APP_REPO = "https://github.com/jackalak/moonboard-lights";
+    /** The original MoonBoard app by Moon Climbing, in the two stores. */
+    static final String PLAY = "https://play.google.com/store/apps/details?id=com.trainingboard.moon";
+    static final String APP_STORE = "https://apps.apple.com/app/id6446842142";
+    /** MoonBoard's own site (problems, logbook, rankings) and Moon Climbing's shop. */
+    static final String COMMUNITY = "https://www.moonboard.com/";
+    static final String SHOP = "https://moonclimbing.com/";
+    static final String NOT_MOONBOARD = "This app is inspired by MoonBoard but is not affiliated with MoonBoard or Moon Climbing.";
     private static final int ORANGE = 0xFFF2A33A;
 
     private Welcome() {
@@ -42,6 +55,7 @@ final class Welcome {
         private Bitmap picture;
         private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG), fade = new Paint();
         private final RectF to = new RectF();
+        private int strip;
 
         Backdrop(Activity a) {
             super(a);
@@ -59,18 +73,41 @@ final class Welcome {
             picture = null;
         }
 
+        /** On a wide screen: how much of the bottom the buttons take. 0 on an upright one. */
+        void strip(int px) {
+            if (px == strip) return;
+            strip = px;
+            invalidate();
+        }
+
         @Override
         protected void onDraw(Canvas c) {
             int w = getWidth(), h = getHeight();
             c.drawColor(Color.BLACK);
             if (picture == null || picture.isRecycled() || w == 0 || h == 0) return;
             float pw = picture.getWidth(), ph = picture.getHeight();
-            // At least the whole width; on an upright screen closer in, up to where the two
-            // boards and the name (the middle 64% of the picture) just fill the width, as long
-            // as the picture takes no more than six tenths of the height. A wide screen is filled.
+            if (strip > 0 && strip < h) {
+                // Wide: the picture fills what is left above the buttons, held on the boards
+                // and the name (they are around 47% across and 48% down the picture).
+                float area = h - strip, scale = Math.max(w / pw, area / ph);
+                float dw = pw * scale, dh = ph * scale;
+                float left = Math.max(w - dw, Math.min(0, w / 2f - 0.47f * dw));
+                float top = Math.max(area - dh, Math.min(0, area / 2f - 0.48f * dh));
+                c.save();
+                c.clipRect(0, 0, w, area);
+                to.set(left, top, left + dw, top + dh);
+                c.drawBitmap(picture, null, to, paint);
+                c.restore();
+                float from = area * 0.8f;
+                fade.setShader(new LinearGradient(0, from, 0, area, 0x00000000, 0xFF000000, Shader.TileMode.CLAMP));
+                c.drawRect(0, from, w, area, fade);
+                return;
+            }
+            // Upright: at least the whole width; closer in, up to where the two boards and the
+            // name (the middle 64% of the picture) just fill the width, as long as the picture
+            // takes no more than six tenths of the height.
             float whole = w / pw, close = w / (0.64f * pw), tall = 0.6f * h / ph;
             float scale = Math.max(whole, Math.min(close, tall));
-            if (w > h * 1.2f) scale = Math.max(whole, h / ph);
             float dw = pw * scale, dh = ph * scale;
             float left = Math.max(w - dw, Math.min(0, w / 2f - 0.47f * dw));
             to.set(left, 0, left + dw, dh);
@@ -105,6 +142,56 @@ final class Welcome {
         return t;
     }
 
+    /** A small button's words: what it is and where it goes, on two lines or on one. */
+    private static void words(TextView t, String what, String where, boolean twoLines) {
+        if (!twoLines) {
+            t.setMaxLines(1);
+            t.setText(what + " \u00B7 " + where);
+            return;
+        }
+        SpannableString s = new SpannableString(what + "\n" + where);
+        s.setSpan(new RelativeSizeSpan(0.86f), what.length() + 1, s.length(), 0);
+        s.setSpan(new ForegroundColorSpan(0xFFBDBDBD), what.length() + 1, s.length(), 0);
+        t.setMaxLines(2);
+        t.setText(s);
+    }
+
+    private static TextView link(Activity a, String what, String where) {
+        TextView t = button(a, "", 12.5f, 0x22000000, 0x99FFFFFF, 0xFFE6E6E6);
+        t.setPadding(dp(a, 6), 0, dp(a, 6), 0);
+        words(t, what, where, true);
+        return t;
+    }
+
+    /** Buttons side by side, all as wide as each other. */
+    private static LinearLayout row(Activity a, int height, View... buttons) {
+        LinearLayout row = new LinearLayout(a);
+        for (int i = 0; i < buttons.length; i++) {
+            if (buttons[i].getParent() instanceof ViewGroup) ((ViewGroup) buttons[i].getParent()).removeView(buttons[i]);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(a, height), 1);
+            if (i > 0) p.leftMargin = dp(a, 4);
+            if (i < buttons.length - 1) p.rightMargin = dp(a, 4);
+            row.addView(buttons[i], p);
+        }
+        return row;
+    }
+
+    private static LinearLayout.LayoutParams under(Activity a, int height, int gap) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                height < 0 ? ViewGroup.LayoutParams.WRAP_CONTENT : dp(a, height));
+        lp.topMargin = dp(a, gap);
+        return lp;
+    }
+
+    /** Opens a page the way the device likes best: a store page in the store app if there is one. */
+    static void openAny(Activity a, String url) {
+        try {
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            open(a, url);
+        }
+    }
+
     /** Opens a web page in the default browser (not in an app that has claimed the address). */
     static void open(Activity a, String url) {
         Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -124,73 +211,98 @@ final class Welcome {
     /** Builds the screen. begin runs when Begin is pressed. */
     static View build(final Activity a, String version, final Runnable begin) {
         final LinearLayout col = new LinearLayout(a);
+        col.setOrientation(LinearLayout.VERTICAL);
         final FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        // Not wider than a hand: on a tablet the buttons sit in the middle.
-        final int max = dp(a, 460);
-        final TextView title = new TextView(a), sub = new TextView(a);
-        FrameLayout all = new FrameLayout(a) {
-            @Override
-            protected void onMeasure(int wSpec, int hSpec) {
-                int w = MeasureSpec.getSize(wSpec), h = MeasureSpec.getSize(hSpec);
-                cl.width = Math.min(w, max);
-                // A wide screen is all picture, and the picture has its own name on it.
-                int show = w > h * 1.2f ? View.GONE : View.VISIBLE;
-                title.setVisibility(show);
-                sub.setVisibility(show);
-                super.onMeasure(wSpec, hSpec);
-            }
-        };
-        all.setClickable(true);                 // nothing behind it is touched
-        all.setBackgroundColor(Color.BLACK);
         final Backdrop back = new Backdrop(a);
-        all.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        all.setTag(back);
+        // On a screen too low for all of it the buttons scroll.
+        final ScrollView scroll = new ScrollView(a);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(col, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(a, 20), dp(a, 12), dp(a, 20), dp(a, 22));
-        all.addView(col, cl);
-
+        final TextView title = new TextView(a), sub = new TextView(a), from = new TextView(a), not = new TextView(a);
         title.setText("Board Lights");
         title.setTextColor(Color.WHITE);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setGravity(Gravity.CENTER);
         title.setShadowLayer(dp(a, 4), 0, dp(a, 1), Color.BLACK);
-        col.addView(title);
         sub.setText("MoonBoard lights and problems for the home wall" + (version.isEmpty() ? "" : "\n" + version));
         sub.setTextColor(0xFFD8D8D8);
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         sub.setGravity(Gravity.CENTER);
         sub.setShadowLayer(dp(a, 3), 0, dp(a, 1), Color.BLACK);
-        col.addView(sub);
+        from.setText("The original MoonBoard, by Moon Climbing");
+        from.setTextColor(0xFFC8C8C8);
+        from.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        from.setGravity(Gravity.CENTER);
+        from.setShadowLayer(dp(a, 3), 0, dp(a, 1), Color.BLACK);
+        not.setText(NOT_MOONBOARD);
+        not.setTextColor(0xFFB4B4B4);
+        not.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        not.setGravity(Gravity.CENTER);
 
-        TextView tube = button(a, "\u25B6  Real World Climbing on YouTube", 16, 0x33FFFFFF, Color.WHITE, Color.WHITE);
+        final TextView tube = button(a, "\u25B6  Real World Climbing on YouTube", 16, 0x33FFFFFF, Color.WHITE, Color.WHITE);
         tube.setOnClickListener(v -> open(a, YOUTUBE));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 50));
-        lp.topMargin = dp(a, 16);
-        col.addView(tube, lp);
-
-        LinearLayout row = new LinearLayout(a);
-        TextView pi = button(a, "Pi LED code \u00B7 GitHub", 12.5f, 0x22000000, 0x99FFFFFF, 0xFFE6E6E6);
+        final TextView pi = link(a, "Pi LED code", "GitHub"), app = link(a, "Board Lights", "GitHub");
         pi.setOnClickListener(v -> open(a, PI_REPO));
-        TextView app = button(a, "Board Lights \u00B7 GitHub", 12.5f, 0x22000000, 0x99FFFFFF, 0xFFE6E6E6);
         app.setOnClickListener(v -> open(a, APP_REPO));
-        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(a, 38), 1);
-        half.rightMargin = dp(a, 5);
-        row.addView(pi, half);
-        half = new LinearLayout.LayoutParams(0, dp(a, 38), 1);
-        half.leftMargin = dp(a, 5);
-        row.addView(app, half);
-        lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(a, 10);
-        col.addView(row, lp);
-
-        TextView go = button(a, "Begin", 20, ORANGE, 0, 0xFF1A1A1A);
+        final TextView play = link(a, "MoonBoard app", "Google Play"), apple = link(a, "MoonBoard app", "App Store");
+        play.setOnClickListener(v -> openAny(a, PLAY));
+        apple.setOnClickListener(v -> openAny(a, APP_STORE));
+        final TextView club = link(a, "Community", "moonboard.com"), shop = link(a, "Shop", "moonclimbing.com");
+        club.setOnClickListener(v -> open(a, COMMUNITY));
+        shop.setOnClickListener(v -> open(a, SHOP));
+        final TextView go = button(a, "Begin", 20, ORANGE, 0, 0xFF1A1A1A);
         go.setOnClickListener(v -> begin.run());
-        lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 58));
-        lp.topMargin = dp(a, 20);
-        col.addView(go, lp);
+
+        FrameLayout all = new FrameLayout(a) {
+            private int shape = -1;             // 0 upright, 1 wide
+
+            /** Upright: one column under the picture. Wide: a low strip, the picture above it. */
+            private void arrange(boolean wide) {
+                col.removeAllViews();
+                words(pi, "Pi LED code", "GitHub", wide);
+                words(app, "Board Lights", "GitHub", wide);
+                if (wide) {
+                    col.setPadding(dp(a, 14), dp(a, 6), dp(a, 14), dp(a, 6));
+                    col.addView(row(a, 42, pi, app, play, apple, club, shop));
+                    col.addView(row(a, 48, tube, go), under(a, -1, 8));
+                    col.addView(not, under(a, -1, 5));
+                    return;
+                }
+                // Not wider than a hand: on a tablet the buttons sit in the middle.
+                col.setPadding(dp(a, 20), dp(a, 12), dp(a, 20), dp(a, 14));
+                col.addView(title);
+                col.addView(sub);
+                col.addView(row(a, 50, tube), under(a, -1, 16));
+                col.addView(row(a, 38, pi, app), under(a, -1, 10));
+                col.addView(from, under(a, -1, 14));
+                col.addView(row(a, 44, play, apple), under(a, -1, 6));
+                col.addView(row(a, 44, club, shop), under(a, -1, 8));
+                col.addView(row(a, 58, go), under(a, -1, 18));
+                col.addView(not, under(a, -1, 10));
+            }
+
+            @Override
+            protected void onMeasure(int wSpec, int hSpec) {
+                int w = MeasureSpec.getSize(wSpec), h = MeasureSpec.getSize(hSpec);
+                // A wide screen is nearly all picture, and the picture has its own name on it.
+                boolean wide = w > h * 1.2f;
+                if (shape != (wide ? 1 : 0)) {
+                    shape = wide ? 1 : 0;
+                    arrange(wide);
+                }
+                cl.width = Math.min(w, dp(a, wide ? 920 : 460));
+                super.onMeasure(wSpec, hSpec);
+                back.strip(wide ? scroll.getMeasuredHeight() : 0);
+            }
+        };
+        all.setClickable(true);                 // nothing behind it is touched
+        all.setBackgroundColor(Color.BLACK);
+        all.addView(back, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        all.setTag(back);
+        all.addView(scroll, cl);
         return all;
     }
 

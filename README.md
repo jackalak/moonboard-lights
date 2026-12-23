@@ -57,8 +57,12 @@ key: uninstall it first (this deletes its saved problems).
 The app opens on a start screen with the Real World Climbing picture. **Begin** (or the back
 button) goes on to the board. **▶ Real World Climbing on YouTube** opens the channel
 (youtube.com/@RealWorldClimbing) in your browser, and the two small buttons open the GitHub pages
-of the Pi's LED program and of this app. It shows once each time the app starts, not when you
-come back to it.
+of the Pi's LED program and of this app. Under them are four links to the original MoonBoard by
+Moon Climbing: its app on Google Play and on the App Store, its community site (moonboard.com) and
+its shop (moonclimbing.com). The screen shows once each time the app starts, not when you come back
+to it.
+
+Board Lights is inspired by MoonBoard but is not affiliated with MoonBoard or Moon Climbing.
 
 ### Pick your board
 Tap the board name at the top left.
@@ -407,6 +411,7 @@ clears the board.
 | `release-1.8` | 4.3 (code 31) | A check of the whole app. AI setter: foot holds can no longer open an easier way up (in 4.2 about 3 in 100 problems with foot holds had one), the grade is checked by the network itself, it uses several processor cores, and Cancel really stops it. Setting problems: undo, a grade guess, nothing unsaved is lost without asking or when Android closes the app, and easier tapping on the mixed wall. Lights: a problem that was cut off is sent again, and nothing stays lit from a message or the other board. Backup: every board with changes is backed up, not only the one on screen, and wrong clocks can't wipe anything. New problem lists that look broken are refused |
 | `release-1.9` | 4.4 (code 32) | A new AI setter. It learned only from benchmark problems of 5+ to 7A, with its own small network for each board at 40° and at 25° and for our mixed wall. It knows which way 765 holds face, works out the hand sequence and labels every hold as a down pull, side pull, gaston or undercling, and lists the moves above the board. Problems are easier for their grade (it aims lower than the grade asked for, with shorter moves: about 74 cm for 6B+ at reach 6, it was 100), with a slider for how hard they should be for the grade. Foot holds go where the body would have nothing under it. About ten times faster. Grade guess for the mixed wall too. A Galaxy Fold opened up has the list on its own screen with a List button, and a tablet held upright has a List button that gives the list the whole screen |
 | `release-1.10` | 4.5 (code 33) | AI setter: it also learned from the problems that more than 100 people have climbed, not only the benchmarks. A gaston with no hold under it for a foot counts half a grade harder; up to 6B the setter puts a foot hold under it, from 6B+ on it leaves it bare. It knows which holds have room for two hands (no start on one small hold, matches on small holds count) and which are hard to hold apart from their size. Problems are half a grade harder for their grade than in 4.4, a whole one with foot holds, and foot holds are off by default. Reach 6 varies a little (5, 7, now and then 8). On the mixed wall one problem in four uses both holds of one light, shown red. A ⚙ button next to Another changes the AI's settings without leaving the problem. The app opens on a start screen: Begin, a button to the Real World Climbing YouTube channel, and links to the two GitHub pages. Saving a problem saves it for both angles, the grade two steps apart, and the AI setter grades the same holds two steps harder at 40° than at 25° |
+| `release-1.11` | 4.6 (code 34) | Start screen: four links to the original MoonBoard by Moon Climbing (its app on Google Play and on the App Store, moonboard.com for the community, moonclimbing.com for the shop) and a line saying this app is inspired by MoonBoard but not affiliated with it. A screen lying on its side gets its own layout: the picture on top, the buttons in a low strip under it |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases
