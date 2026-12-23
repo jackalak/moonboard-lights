@@ -8,8 +8,9 @@ The app reads it as HoldInfo.
 Columns: board, hold, arrow, how sure, usual grade x 10 at 40 degrees, at 25 degrees, room for two
 hands (0 to 100), hard to hold x 10 at 40 degrees, at 25 degrees.
 
-Arrows come from tools/hold_arrows.tsv (see the README: from the hold setup lists where there
-is one, and by matching hold pictures where there isn't).
+Arrows come from tools/hold_arrows.tsv: from MoonBoard's hold setup lists ("file": all of 2016,
+2017, 2019 and 2024, and most of the Mini 2020) and by matching hold pictures where there is no
+list ("matched": the 2010 board and the Mini 2025).
 
 The usual grade of a hold is the average grade of the problems with 5 or more repeats that use it,
 at 40 and at 25 degrees, pulled toward the board's average where a hold is seldom used. Where a

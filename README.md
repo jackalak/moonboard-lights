@@ -209,11 +209,12 @@ How it works (all inside the app, no internet):
   is a short one, using only holds on our wall.
   The 2010 board has no benchmarks, so no AI setter; the Minis only have 40°.
 - **Which way each hold faces.** Every MoonBoard hold has an arrow, and its best edge faces the
-  arrow. The app knows the arrows of 765 holds: from the hold setup lists of 2016, 2017, 2019
-  and Mini 2020, and for the rest by matching hold pictures to holds whose arrow is known
-  (right for 95 in 100 where it could be checked). It does **not** know them for hold sets D, E
-  and F (the 2024 board), Wooden C and the Mini 2025's set F: those holds are taken as neutral
-  and get no label.
+  arrow. The app knows the arrows of 934 of the 1022 holds. For the 2016, 2017, 2019 and 2024
+  boards they are all from MoonBoard's hold setup lists (hold number, position, direction for
+  every position), so every hold on our wall is known. The Mini 2020 has a list for 96 of its
+  120 holds; the Mini 2025 and the 2010 board have none, and their arrows come from matching
+  hold pictures to holds whose arrow is known (right for 126 of the 136 that the lists later
+  let us check). Holds without an arrow are taken as neutral and get no label.
 - **The moves.** For each candidate the app works out the easiest hand sequence (left and right
   hands, matches, crosses, where the body hangs), and from the hold's arrow and where the body
   is, whether each hold is a straight **down** pull, a **side pull**, a **gaston** or an
@@ -223,13 +224,14 @@ How it works (all inside the app, no internet):
 - **Gastons.** A hold whose good edge faces sideways is a side pull from one side and a gaston
   from the other: a hold best pulled to the left (arrow to the right) is a side pull when the
   hand you come from, and so your body, is to its left, and a gaston when you come to it from
-  the right. On our wall 66 holds of 2016, 66 of 2017 and 81 of 2019 can be gastons that way. A
+  the right. On our wall 64 holds of 2016, 67 of 2017, 98 of 2019 and 53 of 2024 can be gastons
+  that way. A
   gaston needs a foot under it to push against, and the feet only have the problem's own holds:
   with none of them 60 to 160 cm below the gaston and within a column and a half (and the
   gaston too high for the kickboard) it is a **bare gaston**. In the real problems a bare gaston
   adds 0.2 to 0.3 of a grade over one with a foot; the app counts half a grade, because on our
   wall they felt clearly harder and the fit undercounts what it can only guess at.
-  It can't see gastons on holds whose arrow it doesn't know (the whole 2024 board).
+  It can't see gastons on holds whose arrow it doesn't know (some holds of the Minis).
 - **Room for two hands.** Matching on a hold, or starting on one hold with both hands, is easy
   on a hold with room and hard on one without. Each hold's room comes from its length in the
   pictures and from how often real problems start on it alone. The setter never starts a
@@ -558,6 +560,7 @@ clears the board.
 | `release-1.13` | 4.8 (code 36) | For a MoonBoard with only its own LED box (a friend's board, another gym). A first-start question, and **Set up → Boards you have → Official boards only**, hide the home wall and everything that needs the Raspberry Pi: no search for "Moonboard B", one dot, the AI setter offers only the boards you have. The Queue buttons stay hidden until a backup computer has been found. "Every light at once" asks first on MoonBoard's own box; the rest timer there starts at three columns and keeps the box while it runs. The AI's own-jugs choice is kept apart for the home wall and other boards. |
 | `release-1.14` | 4.9 (code 37) | Your own beta. With the beta showing, **Edit** lets you tap the holds in the order your hands take them (the hands take turns; L↔R, Undo, a second tap on a hold brings the other hand on), add a short note, and **Save** it on the device for that problem at both angles. It is shown in place of the app's from then on, stays through updates, and can be deleted again. An edit closed before saving is kept until the app closes. |
 | `release-1.15` | 4.10 (code 38) | The endless route. **∞ Climb** lights two holds to get on, then a new hold every 3 to 20 seconds, for 5 to 30 minutes or with no limit: up the wall (straight, diagonal, or some of each), across the top row to the far side, down to the very bottom on the biggest holds, and up again another way. With hands and feet, four holds are lit and the app says which are for the hands and which for the feet (the feet lead on the way down and finish on the kicker); with any feet, the last three hand holds. Grades from "Jugs only" (our own jugs) to 6C. |
+| `release-1.16` | 4.11 (code 39) | Every hold's direction on the 2016, 2017, 2019 and 2024 boards now comes from MoonBoard's hold setup lists: the whole 2024 board (sets D, E, F and the wooden sets) is known for the first time, 24 more holds of 2019, and nine directions that had been guessed from pictures are put right. The AI setter is trained again with them, so it sees side pulls, gastons and underclings on every hold of our wall |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases
