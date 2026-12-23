@@ -209,7 +209,7 @@ final class Welcome {
     }
 
     /** Builds the screen. begin runs when Begin is pressed. */
-    static View build(final Activity a, String version, final Runnable begin, final Runnable setup, final Runnable tour) {
+    static View build(final Activity a, String version, boolean homeWall, final Runnable begin, final Runnable setup, final Runnable tour) {
         final LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         final FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -227,7 +227,7 @@ final class Welcome {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setGravity(Gravity.CENTER);
         title.setShadowLayer(dp(a, 4), 0, dp(a, 1), Color.BLACK);
-        sub.setText("MoonBoard lights and problems for the home wall" + (version.isEmpty() ? "" : "\n" + version));
+        sub.setText("MoonBoard lights and problems" + (homeWall ? " for the home wall" : "") + (version.isEmpty() ? "" : "\n" + version));
         sub.setTextColor(0xFFD8D8D8);
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         sub.setGravity(Gravity.CENTER);

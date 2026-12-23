@@ -82,7 +82,18 @@ public class BleLink {
     private static final long RELEASE_MS = 4000;
     private final Runnable releaseNow = this::releaseIfIdle;
 
+    private boolean hold;
+
+    /** Keep the controller while something is running on it (a rest timer, a light test). */
+    public void setHold(boolean on) {
+        hold = on;
+    }
+
     private void releaseIfIdle() {
+        if (hold) {
+            if (release) main.postDelayed(releaseNow, RELEASE_MS);     // look again when it may be over
+            return;
+        }
         if (release && ready && queue.isEmpty() && !writing) {
             wantConnected = false;
             closeGatt();
@@ -203,7 +214,8 @@ public class BleLink {
             return;
         }
         scanning = true;
-        if (!ready) status("Looking for boards...", false);
+        // A box let go for other phones stays "Ready": a scan for another board mustn't say otherwise.
+        if (!ready && !standby) status("Looking for boards...", false);
         ScanSettings settings = new ScanSettings.Builder()
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
         // Filtered, so Android keeps scanning while the screen is off.

@@ -173,7 +173,7 @@ public class MainActivity extends Activity {
         Board.standardColors = prefs.getBoolean("standardColors", false);
         Board.loadHoldSets(this, prefs);
         Board.loadMissing(prefs);
-        Board.jugs = prefs.getBoolean("aiJugs", false);
+        Board.jugs = prefs.getBoolean(Board.gym ? "aiJugsGym" : "aiJugs", false);
         Maker.jugs = Board::jugSpot;
         linkA = new BleLink(this, (t, c) -> onLinkStatus('A', t, c));
         linkB = new BleLink(this, (t, c) -> onLinkStatus('B', t, c));
@@ -199,9 +199,18 @@ public class MainActivity extends Activity {
         // A fresh start opens on the start screen; coming back to where you were doesn't.
         if (saved == null && !welcomed) showWelcome();
         // The tutorial: the first time, and once after every update.
+        // A new install is asked once what it climbs on; one that has been used before is the home wall's.
+        final boolean fresh = !prefs.contains("wallAsked") && !prefs.contains("setupKey") && !prefs.contains("setup")
+                && !prefs.contains("dev_A") && !prefs.contains("dev_B") && !prefs.contains("dev_G")
+                && !prefs.contains("boardsOff") && !prefs.contains("gym") && prefs.getInt("tourSeen", 0) == 0;
+        if (!fresh && !prefs.contains("wallAsked")) prefs.edit().putBoolean("wallAsked", true).apply();
         if (welcome != null && prefs.getInt("tourSeen", 0) != versionCode() && getIntent().getStringExtra("do") == null) {
             main.postDelayed(() -> {
-                if (!destroyed && !testing) startTour();
+                if (destroyed || testing) return;
+                if (fresh && welcome != null) askWall(() -> {
+                    if (!destroyed && welcome != null) startTour();
+                });
+                else startTour();
             }, 700);
         }
         startBluetooth();
@@ -224,7 +233,7 @@ public class MainActivity extends Activity {
             version = "version " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception ignored) {
         }
-        welcome = Welcome.build(this, version, () -> {
+        welcome = Welcome.build(this, version, piInUse(), () -> {
             welcomed = true;
             closeWelcome();
             playBeginSound();
@@ -503,6 +512,7 @@ public class MainActivity extends Activity {
         super.onStart();
         inSight = true;
         for (BleLink l : new BleLink[]{linkA, linkB, linkG}) l.setPaused(false);
+        holdBoxes();
         if (board != null) board.invalidate();      // its pictures may have been let go
         if (!unsynced.isEmpty()) syncSoon(2000);
         main.removeCallbacks(wallPoll);
@@ -513,6 +523,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         inSight = false;
+        linkA.setHold(false);
+        linkG.setHold(false);
         for (BleLink l : new BleLink[]{linkA, linkB, linkG}) l.setPaused(true);
         super.onStop();
     }
@@ -1144,6 +1156,8 @@ public class MainActivity extends Activity {
         linkG.forgetLast();
         Board.gym = gym;
         setup = key;
+        if (!gym && !piInUse()) linkB.disconnect();
+        Board.jugs = prefs.getBoolean(jugsKey(), false);
         prefs.edit().putBoolean("gym", gym).putString(gym ? "gymSetup" : "setupKey", key).apply();
         current = null;
         showingProblem = false;
@@ -1158,7 +1172,8 @@ public class MainActivity extends Activity {
                 else l.disconnect();
             }
             startBluetooth();
-            if (gym && prefs.getString("dev_G", null) == null && hasBluetoothPermissions() && linkG.isBluetoothOn()) {
+            if (gym && welcome == null && !touring && prefs.getString("dev_G", null) == null
+                    && hasBluetoothPermissions() && linkG.isBluetoothOn()) {
                 pickGymBox(false);
             }
         }
@@ -1274,7 +1289,7 @@ public class MainActivity extends Activity {
 
     /** The LED boxes of the place we're in. */
     private BleLink[] links() {
-        return Board.gym ? new BleLink[]{linkG} : new BleLink[]{linkA, linkB};
+        return Board.gym ? new BleLink[]{linkG} : piInUse() ? new BleLink[]{linkA, linkB} : new BleLink[]{linkA};
     }
 
     private void partyTick() {
@@ -1603,7 +1618,7 @@ public class MainActivity extends Activity {
         android.view.Menu mm = m.getMenu();
         mm.add(0, 2, 0, "Light a problem when I tap it").setCheckable(true).setChecked(autoLight);
         mm.add(0, 3, 0, Board.gym ? "Board: connect / choose another" : "Boards: connect / disconnect");
-        mm.add(0, 6, 0, Board.gym ? "Let other phones use the board too" : "Share Moonboard A with other phones")
+        mm.add(0, 6, 0, Board.gym || !piInUse() ? "Let other phones use the board too" : "Share Moonboard A with other phones")
                 .setCheckable(true).setChecked(prefs.getBoolean(Board.gym ? "shareG" : "shareA", true));
         mm.add(0, 7, 0, "Holds on the wall\u2026");
         if (!Board.gym && !isMixed()) {
@@ -1667,8 +1682,8 @@ public class MainActivity extends Activity {
     }
 
     private void showHelp() {
-        String t = "\u2022 Tap the board name (top left) to choose your board. \"Home wall\" is our two boards; "
-                + "the others are for any MoonBoard anywhere: pick its type, then its LED box.\n\n"
+        String t = "\u2022 Tap the board name (top left) to choose your board. " + (piInUse() ? "\"Home wall\" is our two boards; "
+                + "the others are for any MoonBoard anywhere: pick its type, then its LED box.\n\n" : "Pick your MoonBoard's type, then its LED box.\n\n")
                 + "\u2022 Tap a problem to see it and light it up. \u25C0 \u25B6 step through the list.\n\n"
                 + "\u2022 \u2713 logs a send; \u2661 keeps a favourite. Filters can hide what you've sent.\n\n"
                 + "\u2022 + New: tap holds to set your own problem. Each tap changes a hold: start, hand, "
@@ -1676,15 +1691,16 @@ public class MainActivity extends Activity {
                 + "\u2022 AI problem: the app sets one for you at the grade and reach you ask for. Change it "
                 + "if you like. Save keeps it under Filters, Show, My AI climbs; Another makes a new one.\n\n"
                 + "\u2022 With a problem open: Rest puts a timer on the wall in lights, Beta shows which hand goes where, "
-                + "Video keeps clips of the problem, + Queue lines it up for the next climber, + List keeps it on a list, "
+                + "Video keeps clips of the problem, " + (tool("queue") ? "+ Queue lines it up for the next climber, " : "") + "+ List keeps it on a list, "
                 + "Like this makes a new problem much like it.\n\n"
                 + "\u2022 Lists: your own lists, circuits (a list climbed in order with rests) and sessions the app builds.\n\n"
-                + "\u2022 Queue: what is on the wall now and who is up next, shared by every phone at the wall.\n\n"
+                + (tool("queue") ? "\u2022 Queue: what is on the wall now and who is up next, shared by every phone at the wall.\n\n" : "")
                 + "\u2022 Games: the add-on game, a message written on the wall a letter at a time, and party lights.\n\n"
                 + "\u2022 Filters has \"Find by hold\": tap holds and see the problems that use them.\n\n"
                 + "\u2022 \u2302 Home goes to the start screen: Set up (your boards, which buttons show, missing holds, "
                 + "the light test) and the tutorial.\n\n"
-                + "\u2022 The dots (A, B) are the LED boxes: green means connected. Tap one to connect.\n\n"
+                + (piInUse() && !Board.gym ? "\u2022 The dots (A, B) are the LED boxes: green means connected. Tap one to connect.\n\n"
+                        : "\u2022 The dot at the top is the LED box: green means connected. Tap it to connect.\n\n")
                 + "\u2022 Pinch the board to zoom; double-tap to zoom in and out.\n\n"
                 + "\u2022 Hold a finger on a problem in the list for more: copy, edit, delete.\n\n"
                 + "\u2022 The \u22EE menu has the logbook, updates to the problems, backup and the hold sets on your wall.";
@@ -2630,7 +2646,7 @@ public class MainActivity extends Activity {
         } else {
             items.add("Copy into a new problem of mine");
             acts.add(() -> leaveDraft(() -> startEditing(copyOf(p, false))));
-            if (!Board.gym && !isMixed()) {
+            if (!Board.gym && !isMixed() && boardOn(Board.MIXED, false)) {
                 items.add("Copy onto the mixed wall");
                 acts.add(() -> copyToWall(p));
             }
@@ -3269,9 +3285,21 @@ public class MainActivity extends Activity {
         LinearLayout p = new LinearLayout(this);
         p.setOrientation(LinearLayout.VERTICAL);
         p.setPadding(dp(20), dp(4), dp(20), 0);
-        final Spinner target = spinner(AI_TARGET_LABELS, 0);
+        final List<String> tKeys = new ArrayList<>(), tLabels = new ArrayList<>();
+        for (int i = 0; i < AI_TARGETS.length; i++) {
+            boolean mixT = AI_TARGETS[i].startsWith("mix");
+            boolean here = !Board.gym && (mixT ? isMixed() : AI_TARGETS[i].equals(setup));
+            if (!here && !boardOn(mixT ? Board.MIXED : AI_TARGETS[i], false)) continue;
+            tKeys.add(AI_TARGETS[i]);
+            tLabels.add(AI_TARGET_LABELS[i]);
+        }
+        if (tKeys.isEmpty()) {
+            tKeys.add(AI_TARGETS[0]);
+            tLabels.add(AI_TARGET_LABELS[0]);
+        }
+        final Spinner target = spinner(tLabels.toArray(new String[0]), 0);
         if (!Board.gym) {
-            int at = isMixed() ? 0 : java.util.Arrays.asList(AI_TARGETS).indexOf(setup);
+            int at = isMixed() ? tKeys.indexOf(AI_TARGETS[0]) : tKeys.indexOf(setup);
             target.setSelection(Math.max(0, at));
             p.addView(label("Build it on"));
             p.addView(target);
@@ -3307,7 +3335,7 @@ public class MainActivity extends Activity {
             feelText.setText("How hard for the grade: " + (f == 0 ? "usual" : Math.abs(f) + (f < 0 ? " easier" : " harder"))
                     + ". Slide left if the problems feel too hard for their grade, right if too easy.");
             int deg = angle.getSelectedItemPosition() == 1 ? 25 : 40;
-            final String where = Board.gym ? setup : AI_TARGETS[target.getSelectedItemPosition()];
+            final String where = Board.gym ? setup : tKeys.get(clamp(target.getSelectedItemPosition(), tKeys.size()));
             float aim = Maker.aim(g, f, false, deg, where);
             float cm = Maker.targetCm(Maker.moveAim(g, f), level);
             String how = level == 6 ? "the usual for " + Grades.FONT[g] + " (now and then a little shorter or longer, to mix it up)"
@@ -3351,8 +3379,8 @@ public class MainActivity extends Activity {
         r3.addView(focus, new LinearLayout.LayoutParams(0, -2, 1));
         p.addView(r3);
         final android.widget.CheckBox jugs = new android.widget.CheckBox(this);
-        jugs.setText("Use our own jugs in the empty spots");
-        jugs.setChecked(prefs.getBoolean("aiJugs", false));
+        jugs.setText(Board.gym ? "Use jugs of my own in the empty spots" : "Use our own jugs in the empty spots");
+        jugs.setChecked(prefs.getBoolean(jugsKey(), false));
         p.addView(jugs);
         TextView jugNote = new TextView(this);
         jugNote.setText("For a wall with a jug of your own wherever the MoonBoard has no hold. A small ring on the "
@@ -3367,7 +3395,7 @@ public class MainActivity extends Activity {
         p.addView(feet);
         TextView feetNote = new TextView(this);
         feetNote.setText("Up to three, on top of the number of holds above, and only where using one as a hand "
-                + "hold wouldn't open an easier way. On the home wall they light red: feet only.");
+                + "hold wouldn't open an easier way." + (Board.gym ? "" : " On the home wall they light red: feet only."));
         feetNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         feetNote.setPadding(dp(6), 0, dp(6), 0);
         p.addView(feetNote);
@@ -3379,7 +3407,7 @@ public class MainActivity extends Activity {
                 .setView(sv)
                 .setPositiveButton("Set a problem", (d, w) -> {
                     AiParams a = new AiParams();
-                    a.target = Board.gym ? setup : AI_TARGETS[target.getSelectedItemPosition()];
+                    a.target = Board.gym ? setup : tKeys.get(clamp(target.getSelectedItemPosition(), tKeys.size()));
                     a.grade = grade.getSelectedItemPosition();
                     a.angle = angle.getSelectedItemPosition() == 1 ? 25 : 40;
                     a.length = AI_LENGTH_CODES[length.getSelectedItemPosition()];
@@ -3391,7 +3419,7 @@ public class MainActivity extends Activity {
                     a.jugs = jugs.isChecked();
                     Board.jugs = a.jugs;
                     board.invalidate();
-                    prefs.edit().putBoolean("aiFeet2", a.feet).putBoolean("aiJugs", a.jugs).putInt("aiFocus", a.focus).apply();
+                    prefs.edit().putBoolean("aiFeet2", a.feet).putBoolean(jugsKey(), a.jugs).putInt("aiFocus", a.focus).apply();
                     SharedPreferences.Editor e = prefs.edit().putInt("aiGrade", a.grade)
                             .putInt("aiAngle", angle.getSelectedItemPosition())
                             .putInt("aiLength", length.getSelectedItemPosition())
@@ -3821,6 +3849,8 @@ public class MainActivity extends Activity {
     };
 
     private boolean tool(String id) {
+        // The queue lives on the backup computer: without one its buttons would only say so.
+        if ("queue".equals(id) && !backupKnown()) return false;
         return prefs.getBoolean("tool_" + id, true);
     }
 
@@ -3915,7 +3945,20 @@ public class MainActivity extends Activity {
     }
 
     /** Builds the bar again from what is going on. */
+    /** A box shared with other phones is let go between messages: not while a timer or a test runs on it in sight. */
+    private void holdBoxes() {
+        boolean keep = inSight && (restEnd[0] != 0 || restEnd[1] != 0 || lightTest != 0);
+        linkA.setHold(keep);
+        linkG.setHold(keep);
+    }
+
+    /** Three columns where only MoonBoard's own box is used (it takes long messages slowly); a whole side with the Pi. */
+    private int restSizeDefault() {
+        return Board.gym || !piInUse() ? 1 : 0;
+    }
+
     private void showModes() {
+        holdBoxes();
         if (modeBox == null) return;
         modeBox.removeAllViews();
         restLabel[0] = restLabel[1] = null;
@@ -4143,7 +4186,7 @@ public class MainActivity extends Activity {
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         note.setPadding(dp(4), dp(4), dp(4), dp(4));
         box.addView(note);
-        final Spinner sizes = spinner(REST_SIZES, clamp(prefs.getInt("restSize", 0), REST_SIZES.length));
+        final Spinner sizes = spinner(REST_SIZES, clamp(prefs.getInt("restSize", restSizeDefault()), REST_SIZES.length));
         LinearLayout sr = row();
         sr.addView(label("On the wall"));
         sr.addView(sizes, new LinearLayout.LayoutParams(0, -2, 1));
@@ -4263,7 +4306,7 @@ public class MainActivity extends Activity {
         }
         if (ended) showModes();
         BleLink[] ls = messageLinks();
-        final int rows = Board.rows(setup), cols = Board.COLS * ls.length, size = clamp(prefs.getInt("restSize", 0), REST_SIZES.length);
+        final int rows = Board.rows(setup), cols = Board.COLS * ls.length, size = clamp(prefs.getInt("restSize", restSizeDefault()), REST_SIZES.length);
         // What the problem lights, box by box, and how full each column is.
         List<Map<Integer, Character>> problem = new ArrayList<>();
         int[] busy = new int[cols];
@@ -5007,7 +5050,7 @@ public class MainActivity extends Activity {
             final java.util.TreeMap<String, Boolean> names = new java.util.TreeMap<>(Collections.reverseOrder());  // name -> here?
             File[] here = dir.listFiles();
             if (here != null) for (File f : here) if (f.getName().startsWith(prefix) && f.getName().endsWith(".mp4")) names.put(f.getName(), true);
-            String note = base == null ? "The backup computer isn't found: only this device's videos." : "";
+            String note = base == null && backupKnown() ? "The backup computer isn't found: only this device's videos." : "";
             if (base != null) {
                 try {
                     java.util.Set<String> there = new java.util.HashSet<>();
@@ -5046,7 +5089,7 @@ public class MainActivity extends Activity {
                         .setNegativeButton("Close", null);
                 if (items.length == 0) {
                     b.setMessage("No video of this problem yet. Record one, or pick one from the phone: it shows how it's "
-                            + "climbed, for you and for everyone who uses the same backup computer."
+                            + "climbed" + (backupKnown() ? ", for you and for everyone who uses the same backup computer." : ".")
                             + (say.isEmpty() ? "" : "\n\n" + say));
                 } else {
                     b.setItems(items, (d, w) -> videoMenu(p, boardKey, files.get(w)));
@@ -5066,7 +5109,7 @@ public class MainActivity extends Activity {
                         fetchVideo(boardKey, name);
                     } else {
                         new AlertDialog.Builder(this)
-                                .setMessage("Delete this video, here and on the backup computer?")
+                                .setMessage(backupKnown() ? "Delete this video, here and on the backup computer?" : "Delete this video?")
                                 .setPositiveButton("Delete", (d2, w2) -> {
                                     final String base = syncBase, user = userId();
                                     final File f = new File(videoDir(boardKey), name);
@@ -5229,7 +5272,7 @@ public class MainActivity extends Activity {
                 }
                 say = "Video kept for \"" + name + "\"";
                 if (base == null) {
-                    say += ". It goes to the backup computer when that is found.";
+                    if (backupKnown()) say += ". It goes to the backup computer when that is found.";
                 } else {
                     try {
                         Sync.sendVideo(base, boardKey, to);
@@ -5617,28 +5660,50 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Light test \u00B7 " + boardSaid(setup, Board.gym))
                 .setItems(new String[]{"One column after the other", "Every light at once"}, (d, w) -> leaveDraft(() -> {
-                    endModes();
-                    stopMessage(false);
-                    stopRest(-1);
-                    main.removeCallbacks(partyTick);
-                    partyEnd = 0;
-                    boolean any = false;
-                    for (BleLink l : messageLinks()) {
-                        l.wake();
-                        any |= l.isSet();
-                    }
-                    if (!any) {
-                        toast("No board connected. Tap the dots at the top first.");
+                    boolean own = false;        // MoonBoard's own LED box is among the boards to light
+                    for (BleLink l : messageLinks()) own |= l != linkB;
+                    if (w == 1 && own && !lightTestSure) {
+                        new AlertDialog.Builder(this)
+                                .setMessage("This lights every light at once. MoonBoard's own LED box and its power supply "
+                                        + "may not be made for that. Watch the wall, and stop the test if the lights dim, "
+                                        + "flicker or go out. \"One column after the other\" is the gentle test.")
+                                .setPositiveButton("Light them all", (d2, w2) -> {
+                                    lightTestSure = true;
+                                    startLightTest(1);
+                                })
+                                .setNegativeButton("Cancel", null)
+                                .show();
                         return;
                     }
-                    lightTest = w == 0 ? 2 : 1;
-                    lightTestCol = 0;
-                    lightTestFrame();
-                    showModes();
+                    startLightTest(w);
                 }))
                 .setNegativeButton("Cancel", null)
                 .show();
     }
+
+    private boolean lightTestSure;      // "every light" on MoonBoard's own box was agreed to this session
+
+    private void startLightTest(int w) {
+        endModes();
+        stopMessage(false);
+        stopRest(-1);
+        main.removeCallbacks(partyTick);
+        partyEnd = 0;
+        boolean any = false;
+        for (BleLink l : messageLinks()) {
+            l.wake();
+            any |= l.isSet();
+        }
+        if (!any) {
+            toast("No board connected. Tap the dot" + (links().length > 1 ? "s" : "") + " at the top first.");
+            return;
+        }
+        lightTest = w == 0 ? 2 : 1;
+        lightTestCol = 0;
+        lightTestFrame();
+        showModes();
+    }
+
 
     private void lightTestFrame() {
         main.removeCallbacks(lightTestStep);
@@ -5686,6 +5751,35 @@ public class MainActivity extends Activity {
         return !prefs.getStringSet("boardsOff", Collections.<String>emptySet()).contains((gymBoard ? "g:" : "h:") + key);
     }
 
+    /**
+     * A board lit by the Raspberry Pi ("Moonboard B") is ticked under Set up, or is the one on
+     * screen. Without one, nothing looks for Moonboard B or speaks of it: the app is then for
+     * MoonBoard's own LED box (somebody else's board, or another gym).
+     */
+    private boolean piInUse() {
+        return boardOn("2017", false) || boardOn("2019", false) || boardOn(Board.MIXED, false)
+                || (!Board.gym && setup != null && (isMixed() || Board.side(setup) == 'B'));
+    }
+
+    /** A backup computer has just turned up for the first time: the queue's buttons can show now. */
+    private void queueMaybe() {
+        if (destroyed || touring || pillQueue != null || !tool("queue")) return;
+        rebuildUi();
+        main.removeCallbacks(wallPoll);
+        main.postDelayed(wallPoll, 2000);
+    }
+
+    /** A backup computer was typed in, or has been found at some time. The queue lives on it. */
+    private boolean backupKnown() {
+        return syncBase != null || Sync.normalize(prefs.getString("syncUrl", "")) != null
+                || prefs.getString("syncFound", null) != null;
+    }
+
+    /** The AI's "use our own jugs" is kept apart for the home wall and for other boards. */
+    private String jugsKey() {
+        return Board.gym ? "aiJugsGym" : "aiJugs";
+    }
+
     private void showSetup() {
         String sound = prefs.getString("beginSound", "");
         new AlertDialog.Builder(this)
@@ -5716,10 +5810,10 @@ public class MainActivity extends Activity {
     private void pickBoardsOwned() {
         final List<String> labels = new ArrayList<>(), keys = new ArrayList<>();
         for (int i = 0; i < Board.HOME_SETUPS.length; i++) {
-            labels.add("Home wall \u00B7 " + HOME_LABELS[i]);
+            labels.add("Home wall \u00B7 " + HOME_LABELS[i] + (Board.side(Board.HOME_SETUPS[i]) == 'B' ? " \u00B7 needs the Pi" : ""));
             keys.add("h:" + Board.HOME_SETUPS[i]);
         }
-        labels.add("Home wall \u00B7 Mixed wall (both boards)");
+        labels.add("Home wall \u00B7 Mixed wall (both boards) \u00B7 needs the Pi");
         keys.add("h:" + Board.MIXED);
         for (int i = 0; i < Board.SETUPS.length; i++) {
             labels.add(Board.SETUP_NAMES[i]);
@@ -5738,21 +5832,96 @@ public class MainActivity extends Activity {
                         toast("Keep at least one board");
                         return;
                     }
+                    final boolean hadPi = piInUse();
                     prefs.edit().putStringSet("boardsOff", now).apply();
                     toast("Only the ticked boards show when you choose a board");
                     // The board on screen was unticked: on to the first that is left.
                     if (now.contains((Board.gym ? "g:" : "h:") + setup)) {
                         for (final String k : keys) {
                             if (now.contains(k)) continue;
-                            leaveDraft(() -> switchBoard(k.substring(2), k.startsWith("g:")));
-                            break;
+                            leaveDraft(() -> {
+                                switchBoard(k.substring(2), k.startsWith("g:"));
+                                boardsChanged(hadPi);
+                            });
+                            return;
                         }
                     }
+                    boardsChanged(hadPi);
                 })
                 .setNegativeButton("Cancel", null)
-                .setOnDismissListener(d -> {
-                    if (welcome != null) showSetup();
+                .setNeutralButton("Official boards only", (d, w) -> {
+                    officialPending = true;
+                    officialOnly(true);
                 })
+                .setOnDismissListener(d -> {
+                    boolean own = officialPending;
+                    officialPending = false;
+                    if (welcome != null && !own) showSetup();
+                })
+                .show();
+    }
+
+    /** The ticks changed: let go of the Pi's box if no board needs it now; look for it if one newly does. */
+    private void boardsChanged(boolean hadPi) {
+        if (!piInUse()) {
+            linkB.disconnect();
+        } else if (!hadPi && !Board.gym && inSight && !linkB.isSet()) {
+            String addr = prefs.getString("dev_B", null);
+            if (addr != null) linkB.connect(addr, prefs.getString("devName_B", "Moonboard B"));
+            else findControllers(false);
+        }
+        showLinkStatus();
+    }
+
+    private boolean officialPending;    // "Official boards only" was tapped: it reopens Set up itself
+
+    /**
+     * For a MoonBoard with its own LED box and nothing else (a friend's board, another gym): the
+     * home wall's boards go away, and with them everything that needs the Raspberry Pi.
+     */
+    private void officialOnly(final boolean say) {
+        final java.util.Set<String> off = new java.util.HashSet<>(prefs.getStringSet("boardsOff", Collections.<String>emptySet()));
+        for (String h : Board.HOME_SETUPS) off.add("h:" + h);
+        off.add("h:" + Board.MIXED);
+        boolean any = false;
+        for (String g : Board.SETUPS) any |= !off.contains("g:" + g);
+        if (!any) for (String g : Board.SETUPS) off.remove("g:" + g);
+        String to = prefs.getString("gymSetup", "2016");
+        if (!Board.isSetup(to) || off.contains("g:" + to)) {
+            for (String g : Board.SETUPS) {
+                if (!off.contains("g:" + g)) {
+                    to = g;
+                    break;
+                }
+            }
+        }
+        final String go = Board.gym ? null : to;
+        // An unsaved problem is asked about first; "keep editing" leaves everything as it was.
+        leaveDraft(() -> {
+            boolean hadPi = piInUse();
+            prefs.edit().putStringSet("boardsOff", off).apply();
+            if (go != null) switchBoard(go, true);
+            boardsChanged(hadPi);
+            if (welcome != null) {
+                // The start screen says what the app is for: draw it again.
+                closeWelcome();
+                showWelcome();
+                if (say) showSetup();
+            }
+            if (say) toast("Home wall boards hidden. Tap the board name to pick your MoonBoard.");
+        });
+    }
+
+    /** The very first start: which kind of wall this is. Asked once; Set up changes it later. */
+    private void askWall(final Runnable then) {
+        prefs.edit().putBoolean("wallAsked", true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("What do you climb on?")
+                .setItems(new String[]{"A MoonBoard with its own LED box (at home or in a gym)",
+                        "Our home wall: two boards, one of them on a Raspberry Pi"}, (d, w) -> {
+                    if (w == 0) officialOnly(false);
+                })
+                .setOnDismissListener(d -> then.run())
                 .show();
     }
 
@@ -5760,8 +5929,9 @@ public class MainActivity extends Activity {
         final String[] labels = new String[TOOLS.length];
         final boolean[] on = new boolean[TOOLS.length];
         for (int i = 0; i < TOOLS.length; i++) {
-            labels[i] = TOOLS[i][1];
-            on[i] = tool(TOOLS[i][0]);
+            boolean queue = "queue".equals(TOOLS[i][0]);
+            labels[i] = queue && !backupKnown() ? "\uD83D\uDC65 Queue and what's lit now (hidden: no backup computer found yet)" : TOOLS[i][1];
+            on[i] = prefs.getBoolean("tool_" + TOOLS[i][0], true);
         }
         new AlertDialog.Builder(this)
                 .setTitle("Buttons to show")
@@ -5909,7 +6079,9 @@ public class MainActivity extends Activity {
             s.add(new Tour.Step("A one-minute tour: the pointer shows each thing and taps it for you. Tap Next to go on, or Skip.",
                     null, null));
         }
-        s.add(new Tour.Step("Your board. Tap it to change board. The dots beside it show whether each light box is connected: "
+        s.add(new Tour.Step(Board.gym || !piInUse()
+                ? "Your board. Tap it to change board. The dot beside it shows whether the light box is connected: tap it to connect."
+                : "Your board. Tap it to change board. The dots beside it show whether each light box is connected: "
                 + "tap them to connect.", () -> boardButton, () -> {
                     if (pages && showingProblem && !editing) toList();
                 }));
@@ -5961,6 +6133,7 @@ public class MainActivity extends Activity {
                 if (at >= 0) list.setItemChecked(at, true);
                 list.requestLayout();
             }
+            queueMaybe();
             main.postDelayed(wallPoll, 2000);
         });
         addContentView(tour, new ViewGroup.LayoutParams(-1, -1));
@@ -6161,6 +6334,7 @@ public class MainActivity extends Activity {
                 if (destroyed) return;
                 syncBase = base;
                 if (base == null) return;
+                queueMaybe();
                 if (userId().isEmpty()) {
                     if (!prefs.getBoolean("askedName", false)) {
                         prefs.edit().putBoolean("askedName", true).apply();
@@ -6303,6 +6477,7 @@ public class MainActivity extends Activity {
                 syncBusy = false;
                 if (destroyed) return;
                 syncBase = fBase;
+                queueMaybe();
                 if (fBack != null && boardKey.equals(setup) && !loading && !saveBlocked) {
                     if (editing) {
                         syncSoon(20000);     // not under an edit; what came back is fetched again then
@@ -6424,11 +6599,13 @@ public class MainActivity extends Activity {
                     hideKeyboard();
                     prefs.edit().putString("syncUrl", url.getText().toString().trim()).apply();
                     syncBase = null;
+                    queueMaybe();
                     setUserName(name.getText().toString().trim(), () -> syncNow(true));
                 })
                 .setNegativeButton("Close", (d, w) -> {
                     hideKeyboard();
                     prefs.edit().putString("syncUrl", url.getText().toString().trim()).apply();
+                    queueMaybe();
                     setUserName(name.getText().toString().trim(), () -> syncSoon(500));
                 })
                 .show();
@@ -6571,6 +6748,7 @@ public class MainActivity extends Activity {
         }
         boolean missing = false;
         for (char side : new char[]{'A', 'B'}) {
+            if (side == 'B' && !piInUse()) continue;        // no board on the Pi: nothing to look for
             String addr = prefs.getString("dev_" + side, null);
             if (addr != null) {
                 link(side).connect(addr, prefs.getString("devName_" + side, "Moonboard " + side));
@@ -6586,7 +6764,7 @@ public class MainActivity extends Activity {
         public void run() {
             if (!Board.gym && inSight) {
                 boolean missingA = prefs.getString("dev_A", null) == null && !connA;
-                boolean missingB = prefs.getString("dev_B", null) == null && !connB;
+                boolean missingB = piInUse() && prefs.getString("dev_B", null) == null && !connB;
                 if ((missingA || missingB) && hasBluetoothPermissions() && linkA.isBluetoothOn()) {
                     findControllers(false);
                 }
@@ -6602,7 +6780,7 @@ public class MainActivity extends Activity {
             List<BluetoothDevice> others = new ArrayList<>();
             List<String> otherNames = new ArrayList<>();
             boolean gotA = connA || prefs.getString("dev_A", null) != null;
-            boolean gotB = connB || prefs.getString("dev_B", null) != null;
+            boolean gotB = !piInUse() || connB || prefs.getString("dev_B", null) != null;
             for (int i = 0; i < devices.size(); i++) {
                 String n = names.get(i).trim().toUpperCase(Locale.ROOT);
                 if (!gotA && n.endsWith(" A")) {
@@ -6631,7 +6809,8 @@ public class MainActivity extends Activity {
         String[] items = new String[devs.size()];
         for (int i = 0; i < items.length; i++) items[i] = names.get(i) + "  (" + devs.get(i).getAddress() + ")";
         new AlertDialog.Builder(this)
-                .setTitle(side == 'A' ? "Which is the left board (A: 2024 + 2016)?" : "Which is the right board (B: 2017 + 2019)?")
+                .setTitle(side == 'B' ? "Which is the right board (B: 2017 + 2019)?"
+                        : piInUse() ? "Which is the left board (A: 2024 + 2016)?" : "Which is your board's LED box?")
                 .setItems(items, (d, w) -> {
                     assign(side, devs.get(w), names.get(w));
                     if (!otherDone && devs.size() > 1) {
@@ -6725,15 +6904,19 @@ public class MainActivity extends Activity {
                     .show();
             return;
         }
+        final boolean pi = piInUse();
         new AlertDialog.Builder(this)
-                .setTitle("A: " + statusA + "\nB: " + statusB)
-                .setItems(new String[]{"Connect again", "Find Moonboard A and B afresh", "Disconnect both"}, (d, w) -> {
+                .setTitle(pi ? "A: " + statusA + "\nB: " + statusB : "LED box: " + statusA)
+                .setItems(pi ? new String[]{"Connect again", "Find Moonboard A and B afresh", "Disconnect both"}
+                        : new String[]{"Connect again", "Find the LED box afresh", "Disconnect"}, (d, w) -> {
                     linkA.disconnect();
                     linkB.disconnect();
                     if (w == 0) {
                         autoConnect();
                     } else if (w == 1) {
-                        prefs.edit().remove("dev_A").remove("dev_B").apply();
+                        SharedPreferences.Editor e = prefs.edit().remove("dev_A");
+                        if (pi) e.remove("dev_B");
+                        e.apply();
                         findControllers(true);
                     }
                 })
@@ -6768,7 +6951,7 @@ public class MainActivity extends Activity {
             chips.addView(chipG);
         } else {
             chips.addView(chipA);
-            chips.addView(chipB);
+            if (piInUse()) chips.addView(chipB);
         }
         chipA.setBackground(dot(connA));
         chipB.setBackground(dot(connB));

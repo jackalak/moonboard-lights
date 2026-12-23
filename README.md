@@ -94,6 +94,22 @@ Tap the board name at the top left.
 The dots next to the board name are the LED boxes (A and B at home, one dot elsewhere). Green
 means connected. Tap a dot, or the yellow line under the buttons, to connect.
 
+### Without a Raspberry Pi
+The app works with any MoonBoard that has MoonBoard's own LED box: a friend's board, or a board
+in another gym. The first time it starts it asks what you climb on. Pick **A MoonBoard with its
+own LED box** and the home wall's boards go away; you choose your board's type and its LED box,
+and nothing on the screen looks for or speaks of the Pi. Later, **Set up → Boards you have →
+Official boards only** does the same, and ticking the home wall's boards there brings them back.
+
+With no board on the Pi ticked:
+- the app doesn't look for "Moonboard B", and there is one dot for the LED box
+- the AI setter offers only the boards you have, and "Copy onto the mixed wall" is gone
+- lights are the three standard colours (green start, blue hold, red finish); the shades and
+  red feet need the Pi
+
+Without a backup computer (see Backup) the **Queue** buttons stay hidden. They show by
+themselves once one has been found or its address typed in.
+
 ### Find and light a problem
 1. Tap a problem in the list. It shows on the board with its grade, stars, repeats and setter.
 2. Tap **Light it**. (**⋮ → Light a problem when I tap it** lights every problem you tap.)
@@ -291,7 +307,7 @@ where the board has too few it has the AI set new ones.
 **👥 Queue** shows what was lit on the wall last and by whom, and the problems people have lined
 up. Anyone at the wall adds to it with **+ Queue** on their own phone; **Light it** opens and
 lights the next one (switching board if needed). It is kept by the backup computer, so it works
-where that is reachable.
+where that is reachable, and its buttons are hidden until the app has found one.
 
 ### Find by hold
 **Filters → Find by hold…**, then tap one or more holds: the list shows only the problems that
@@ -314,7 +330,8 @@ puts it in the editor. Messages and party lights are here too.
 ### Light test
 **Set up → Light test** lights one column after the other, or every light at once, in green, blue
 or red, to find a dead LED. It is sent like a problem, so it works with the MoonBoard's own LED
-box and with the Pi.
+box and with the Pi. Before every light at once goes to MoonBoard's own box the app asks first:
+that is a lot of light for a box and power supply made to show one problem.
 
 ### New problem lists
 The app has the problem lists built in and looks for newer ones once a week when it is on Wi-Fi
@@ -489,6 +506,7 @@ clears the board.
 | `release-1.10` | 4.5 (code 33) | AI setter: it also learned from the problems that more than 100 people have climbed, not only the benchmarks. A gaston with no hold under it for a foot counts half a grade harder; up to 6B the setter puts a foot hold under it, from 6B+ on it leaves it bare. It knows which holds have room for two hands (no start on one small hold, matches on small holds count) and which are hard to hold apart from their size. Problems are half a grade harder for their grade than in 4.4, a whole one with foot holds, and foot holds are off by default. Reach 6 varies a little (5, 7, now and then 8). On the mixed wall one problem in four uses both holds of one light, shown red. A ⚙ button next to Another changes the AI's settings without leaving the problem. The app opens on a start screen: Begin, a button to the Real World Climbing YouTube channel, and links to the two GitHub pages. Saving a problem saves it for both angles, the grade two steps apart, and the AI setter grades the same holds two steps harder at 40° than at 25° |
 | `release-1.11` | 4.6 (code 34) | Start screen: four links to the original MoonBoard by Moon Climbing (its app on Google Play and on the App Store, moonboard.com for the community, moonclimbing.com for the shop) and a line saying this app is inspired by MoonBoard but not affiliated with it. A screen lying on its side gets its own layout: the picture on top, the buttons in a low strip under it |
 | `release-1.12` | 4.7 (code 35) | Tools for climbing together. Start screen: Set up (the boards you have, the buttons you want), a tutorial with a pointer, the channel's latest videos, your own sound on Begin; ⌂ Home goes back to it. On the wall: rest timers for one or two climbers that run down the lights, the beta written on the holds and lit move by move, red for holds that are feet only, a light test. Together: a shared queue and what's lit now, videos of a problem, lists, circuits, a session builder, an add-on game. Find by hold, missing holds, and an AI setter that can use your own jugs, work on a weakness or make a variation. Upright screens show a full list and then the problem on its own screen with a big board |
+| `release-1.13` | 4.8 (code 36) | For a MoonBoard with only its own LED box (a friend's board, another gym). A first-start question, and **Set up → Boards you have → Official boards only**, hide the home wall and everything that needs the Raspberry Pi: no search for "Moonboard B", one dot, the AI setter offers only the boards you have. The Queue buttons stay hidden until a backup computer has been found. "Every light at once" asks first on MoonBoard's own box; the rest timer there starts at three columns and keeps the box while it runs. The AI's own-jugs choice is kept apart for the home wall and other boards. |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases
