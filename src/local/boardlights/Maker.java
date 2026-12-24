@@ -36,6 +36,26 @@ public final class Maker {
     public static final float HOLE_CM = 20f;
     /** The order of the mixed wall's hold sets in its model. */
     public static final String[] MIX_SETS = {"2016", "2017", "2019", "2024"};
+    /**
+     * Every layer of holds on the wall the app is set up for: MIX_SETS on ours. Another wall may
+     * have other MoonBoard sets, or layers of own holds ("ownA", "ownB": jugs, no MoonBoard holds).
+     */
+    public static volatile String[] wallSets = MIX_SETS;
+
+    /** A number for each layer: the model's for our wall's four sets, past them for any other. */
+    static int setIndex(String set) {
+        int i = java.util.Arrays.asList(MIX_SETS).indexOf(set);
+        if (i >= 0) return i;
+        i = java.util.Arrays.asList(wallSets).indexOf(set);
+        return i < 0 ? -1 : MIX_SETS.length + i;
+    }
+
+    /** The wall's MoonBoard sets: what a jug of our own is measured against. */
+    static String[] moonSets() {
+        List<String> out = new ArrayList<>();
+        for (String s : wallSets) if (!s.startsWith("own")) out.add(s);
+        return out.toArray(new String[0]);
+    }
 
     // The biggest move to aim for, in cm, at reach 1, 6 and 11, for each grade of Moves' estimate
     // (5+ ... 7A; what is asked for is turned into that by aim()). From 6B+ up the middle one sits
@@ -161,6 +181,11 @@ public final class Maker {
         public boolean gastonFeet;
         /** The holds a foot may be given (on the home wall: only those above their light); null = any. */
         public List<Spot> footSpots;
+        /**
+         * How much our own jugs are favoured, for a problem easier than the MoonBoard holds give:
+         * 0 = a jug now and then; each 1.4 doubles their share twice over.
+         */
+        public float jugBias;
     }
 
     /**
@@ -195,8 +220,11 @@ public final class Maker {
         /** One of our own jugs, in a spot with no MoonBoard hold: the model has never seen it. */
         public final boolean jug;
 
-        /** A jug of our own: big, pulled straight down, room for both hands. */
-        Spot(String set, int pos, float x, float y, int led, int token, String label) {
+        /**
+         * A jug of our own: as good as the best MoonBoard hold here (best = its usual grade and how
+         * hard it is to hold, see best()), held from any side, with room for both hands.
+         */
+        Spot(String set, int pos, float x, float y, int led, int token, String label, float[] best) {
             this.set = set;
             this.pos = pos;
             this.x = x;
@@ -204,7 +232,7 @@ public final class Maker {
             this.led = led;
             this.token = token;
             this.jug = true;
-            this.hold = new Moves.Hold(x, y, 0f, 0f, label + " jug", 1f, -1.5f);
+            this.hold = new Moves.Hold(x, y, 0f, best[0], label + " jug", 1f, best[1], true);
         }
 
         Spot(String set, int pos, float x, float y, int led, int token, HoldInfo info, int angle, String label) {
@@ -223,6 +251,27 @@ public final class Maker {
         }
     }
 
+    /**
+     * What our own jugs are taken to be: one of the board's best holds at this angle. Its usual
+     * grade and how hard it is to hold are those of the hold one in twenty is better than (the
+     * very best few are freaks of the numbers). On the mixed wall, of all its hold sets together.
+     */
+    static float[] best(int angle, String... sets) {
+        List<Float> grades = new ArrayList<>(), hards = new ArrayList<>();
+        for (String set : sets) {
+            HoldInfo info = HoldInfo.of(set);
+            for (int pos = 0; pos < 11 * ROWS; pos++) {
+                if (info.sure[pos] == 0 && info.hard(pos, angle) == 0) continue;      // nothing known of it
+                grades.add(info.grade(pos, angle));
+                hards.add(info.hard(pos, angle));
+            }
+        }
+        if (grades.isEmpty()) return new float[]{angle == 25 ? 1f : 3f, -1.5f};
+        java.util.Collections.sort(grades);
+        java.util.Collections.sort(hards);
+        return new float[]{grades.get(grades.size() / 20), Math.min(0, hards.get(hards.size() / 20))};
+    }
+
     /** Tells where our own jugs are (see Board.jugSpot); null when there are none. */
     public interface Jugs {
         boolean at(String set, String hold);
@@ -238,13 +287,14 @@ public final class Maker {
     /** @param jug where our own jugs are, like onWall; may be null */
     public static List<Spot> boardSpots(String board, boolean[] onWall, boolean[] jug, int rows, int angle) {
         HoldInfo info = HoldInfo.of(board);
+        final float[] best = best(angle, board);
         List<Spot> out = new ArrayList<>();
         for (int pos = 0; pos < onWall.length; pos++) {
             int row = pos % ROWS + 1;
             if (row > rows) continue;
             String name = String.valueOf((char) ('A' + pos / ROWS)) + row;
             if (onWall[pos]) out.add(new Spot(board, pos, pos / ROWS, row, pos, pos, info, angle, name));
-            else if (jug != null && jug[pos]) out.add(new Spot(board, pos, pos / ROWS, row, pos, pos, name));
+            else if (jug != null && jug[pos]) out.add(new Spot(board, pos, pos / ROWS, row, pos, pos, name, best));
         }
         return out;
     }
@@ -256,8 +306,9 @@ public final class Maker {
 
     public static List<Spot> mixSpots(java.util.Map<String, boolean[]> walls, java.util.Map<String, boolean[]> jugWalls, int angle) {
         List<Spot> out = new ArrayList<>();
-        for (int s = 0; s < MIX_SETS.length; s++) {
-            String set = MIX_SETS[s];
+        final float[] best = best(angle, moonSets());
+        for (String set : wallSets) {
+            final int s = setIndex(set);
             boolean[] on = walls.get(set), jug = jugWalls == null ? null : jugWalls.get(set);
             if (on == null) continue;
             HoldInfo info = HoldInfo.of(set);
@@ -268,7 +319,7 @@ public final class Maker {
                 String name = set + " " + (char) ('A' + pos / ROWS) + row;
                 float x = ProblemSetter.wallX(set, pos / ROWS), y = ProblemSetter.wallY(set, row);
                 int led = (ProblemSetter.sideB(set) ? 1000 : 0) + pos, token = s * 11 * ROWS + pos;
-                out.add(j ? new Spot(set, pos, x, y, led, token, name) : new Spot(set, pos, x, y, led, token, info, angle, name));
+                out.add(j ? new Spot(set, pos, x, y, led, token, name, best) : new Spot(set, pos, x, y, led, token, info, angle, name));
             }
         }
         return out;
@@ -279,7 +330,7 @@ public final class Maker {
      * wall's four hold sets, where it really is. Null if there is no such hold.
      */
     public static Spot spot(String set, String name, boolean wall, int angle) {
-        int si = java.util.Arrays.asList(MIX_SETS).indexOf(set);
+        int si = setIndex(set);
         if (name == null || name.length() < 2 || (wall && si < 0)) return null;
         int col = name.charAt(0) - 'A', row;
         try {
@@ -292,10 +343,10 @@ public final class Maker {
         Jugs j = jugs;
         boolean jug = j != null && j.at(set, name);
         HoldInfo info = HoldInfo.of(set);
-        if (!wall) return jug ? new Spot(set, pos, col, row, pos, pos, name) : new Spot(set, pos, col, row, pos, pos, info, angle, name);
+        if (!wall) return jug ? new Spot(set, pos, col, row, pos, pos, name, best(angle, set)) : new Spot(set, pos, col, row, pos, pos, info, angle, name);
         float x = ProblemSetter.wallX(set, col), y = ProblemSetter.wallY(set, row);
         int led = (ProblemSetter.sideB(set) ? 1000 : 0) + pos, token = si * 11 * ROWS + pos;
-        return jug ? new Spot(set, pos, x, y, led, token, set + " " + name) : new Spot(set, pos, x, y, led, token, info, angle, set + " " + name);
+        return jug ? new Spot(set, pos, x, y, led, token, set + " " + name, best(angle, moonSets())) : new Spot(set, pos, x, y, led, token, info, angle, set + " " + name);
     }
 
     /** A problem that was made. */
@@ -312,6 +363,18 @@ public final class Maker {
         /** The grade the holds and moves add up to (0 = 5+), with a fraction. */
         public float grade;
         public Moves.Beta beta;
+
+        /** The share of the hand holds that are jugs of our own. */
+        public float jugShare() {
+            int n = 0, j = 0;
+            for (List<Spot> l : java.util.Arrays.asList(start, moves, end)) {
+                for (Spot s : l) {
+                    n++;
+                    if (s.jug) j++;
+                }
+            }
+            return n == 0 ? 0 : (float) j / n;
+        }
 
         public List<Spot> all() {
             List<Spot> a = new ArrayList<>(start);
@@ -352,6 +415,11 @@ public final class Maker {
             }
             return a && b;
         }
+    }
+
+    /** After measure(): the grade for the editor's "Guess" (Moves.guess). */
+    public static float guess(Made m, int angle) {
+        return m.beta == null ? m.grade : Moves.guess(m.beta, holds(m.all()), angle);
     }
 
     static List<Moves.Hold> holds(List<Spot> l) {
@@ -506,7 +574,7 @@ public final class Maker {
                 // The model has never seen our jugs. Together they get about half the chance of
                 // the hold it likes best here, so that a jug turns up now and then.
                 float base = Math.max(bestReal, nextScore);
-                float each = (base == Float.NEGATIVE_INFINITY ? 0 : base) - (float) Math.log(jugCount) - 0.7f;
+                float each = (base == Float.NEGATIVE_INFINITY ? 0 : base) - (float) Math.log(jugCount) - 0.7f + q.jugBias;
                 for (int i = 0; i < n; i++) if (Float.isNaN(logits[i])) logits[i] = each;
             }
             if (mayMoveOn) {
@@ -631,6 +699,8 @@ public final class Maker {
             r -= 0.3 * m.beta.skipped.size();
             if (aim <= 3) r -= 0.25 * (m.beta.count(Moves.GASTON) + m.beta.count(Moves.UNDER));
         }
+        // Asked for easier than the MoonBoard holds give: the tries with the most jugs.
+        if (q.jugBias > 0) r += 2.5 * Math.min(0.7f, m.jugShare());
         return r;
     }
 
@@ -653,6 +723,12 @@ public final class Maker {
      *
      * @param spots every hold on the wall the feet may use
      */
+    /**
+     * The kicker's holds for the feet, where the spots are ({x, y} in holes; see Kicker). They
+     * have no lights: a position they serve needs no lit hold for the feet.
+     */
+    public static volatile float[][] kicker = Kicker.of(18);
+
     public static void addFeet(Made m, List<Spot> spots, int max, Random rnd) {
         m.feet.retainAll(m.underGaston);
         max += m.feet.size();
@@ -672,6 +748,7 @@ public final class Maker {
             if (m.feet.size() >= max) break;
             if (chest[1] < 2.5f) continue;                 // so low that the feet are on the ground or the kickboard
             boolean footed = false;
+            for (float[] k : kicker) footed |= stands(chest, k[0], k[1]);
             for (Spot s : all) {
                 boolean inHand = (s.x == chest[2] && s.y == chest[3]) || (s.x == chest[4] && s.y == chest[5]);
                 footed |= !inHand && stands(chest, s.x, s.y);

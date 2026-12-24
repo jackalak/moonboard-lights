@@ -23,6 +23,13 @@ public class Problem {
     public final List<String> end = new ArrayList<>(2);
     /** Holds for the feet only (they light red on the home wall). Written with the hand holds, each with an "f" after it. */
     public final List<String> feet = new ArrayList<>(2);
+    /** While it is being set: "feet only" is switched on, though no such hold may be in yet. Not saved. */
+    transient boolean feetMode;
+
+    /** Whether it has (or, being set, is to have) holds for the feet only: red is theirs then. */
+    boolean feetOn() {
+        return feetMode || !feet.isEmpty();
+    }
     private long key;
     private String rankOf;     // the grade that rank is for
     private int rank;
@@ -213,7 +220,8 @@ public class Problem {
      *
      * Home wall: only the holds on the given controller side ('A' or 'B') are included, and
      * the letters are the direction colours (see Board.marker), and a hold for the feet is red.
-     * Two holds that share a light: the light shows the first of them. Holds are plain ("E5", in hold
+     * Two holds that share a light (mixed wall): the light shows red for "both", unless the problem
+     * has holds for the feet: then red is theirs and the light shows the first of the two. Holds are plain ("E5", in hold
      * set defaultSet) or carry their set ("2016:E5") in a mixed-wall problem.
      * Another board (Board.gym): every hold, plain S / P / E.
      * With no holds the message is "l##", which clears the board.
@@ -227,7 +235,12 @@ public class Problem {
         roles.add(feet);
         boolean mixed = Board.MIXED.equals(defaultSet);
         int rows = Board.rows(defaultSet);
+        // Mixed wall, a problem with no holds for the feet: a light whose hold above and hold
+        // beside are both used shows red, once. (With foot holds red is theirs.)
+        java.util.Set<Integer> both = mixed && feet.isEmpty() && !Board.gym ? sharedLeds(side, defaultSet)
+                : java.util.Collections.<Integer>emptySet();
         java.util.Set<Integer> sent = new java.util.HashSet<>();
+        final boolean plain = Board.plainColors(mixed, feetOn());
         for (int role = 0; role < 4; role++) {
             for (String h : roles.get(role)) {
                 String set = Board.setOf(h, defaultSet);
@@ -237,10 +250,11 @@ public class Problem {
                 int led = Board.ledIndex(hold, rows);
                 if (!sent.add(led)) continue;          // one LED, one colour
                 if (holds.length() > 0) holds.append(',');
-                // With green, blue and red for start, hand and finish there is no colour left
-                // for the feet: such a hold shows as a hand hold.
-                if (role == 3) holds.append(Board.plainColors(mixed) ? 'P' : 'E').append(led);
-                else holds.append(Board.marker(set, role, mixed)).append(led);
+                // A problem with holds for the feet is never in green / blue / red (red is
+                // the finish there): its hands show the direction colours, its feet red.
+                if (both.contains(led)) holds.append('E').append(led);
+                else if (role == 3) holds.append('E').append(led);
+                else holds.append(Board.marker(set, role, mixed, plain)).append(led);
             }
         }
         if (holds.length() == 0) return "l##";

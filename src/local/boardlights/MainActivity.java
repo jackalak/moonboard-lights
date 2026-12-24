@@ -170,10 +170,14 @@ public class MainActivity extends Activity {
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         prefs = getSharedPreferences("settings", MODE_PRIVATE);
         Board.gym = prefs.getBoolean("gym", false);
-        Board.standardColors = prefs.getBoolean("standardColors", false);
+        applyLayout();
+        // Until the choice is made in the menu: green / blue / red where nothing is beside its light.
+        Board.standardColors = prefs.contains("standardColors") ? prefs.getBoolean("standardColors", false)
+                : !Board.staggered();
         Board.loadHoldSets(this, prefs);
         Board.loadMissing(prefs);
         Board.jugs = prefs.getBoolean(Board.gym ? "aiJugsGym" : "aiJugs", false);
+        redFeet = prefs.getBoolean("redFeet", false);
         Maker.jugs = Board::jugSpot;
         linkA = new BleLink(this, (t, c) -> onLinkStatus('A', t, c));
         linkB = new BleLink(this, (t, c) -> onLinkStatus('B', t, c));
@@ -323,6 +327,7 @@ public class MainActivity extends Activity {
                 switchBoard(key, gym);
             }
         }
+        if (in.hasExtra("std")) Board.standardColors = in.getBooleanExtra("std", false);     // for this run only
         testKeep = in.getBooleanExtra("keep", false) || in.hasExtra("draft");
         testUnsave = in.getBooleanExtra("unsave", false);
         if (editing && !testKeep) {
@@ -366,7 +371,10 @@ public class MainActivity extends Activity {
                 else if (in.hasExtra("draft")) {
                     // Puts an unsaved problem back: a saved-problem line with | for the tabs.
                     Problem p = Problem.fromTsv(in.getStringExtra("draft").replace('|', '\t'));
-                    if (p != null) {
+                    if (p != null && in.getBooleanExtra("view", false)) {
+                        if (editing) stopEditing();
+                        select(p);          // as a saved problem, not in the editor
+                    } else if (p != null) {
                         p.mine = true;
                         editingOriginal = null;
                         aiLast = null;
@@ -399,6 +407,48 @@ public class MainActivity extends Activity {
                     addOnStrikes = new int[]{0, 1};
                     addOnTurn = 0;
                     startPick(3);
+                } else if (act.startsWith("route")) {
+                    // route:n or routeplay:n: an endless climb of one's own with n holds, in the editor or playing
+                    String[] f = act.split(":");
+                    int n = f.length > 1 ? Integer.parseInt(f[1]) : 14;
+                    Route tr = new Route();
+                    tr.name = "Test climb";
+                    tr.pace = 4;
+                    String[] sets = isMixed() ? Board.WALL_SETS : new String[]{setup};
+                    for (int k = 0; tr.holds.size() < n && k < 600; k++) {
+                        String set = sets[k % sets.length], h = Board.name((k * 7) % Board.COLS, 2 + (k * 5) % (Board.rows(setup) - 1));
+                        String t = isMixed() ? Board.canonicalToken(set + ":" + h) : h;
+                        if (Board.hasHold(set, h) && !tr.holds.contains(t)) tr.holds.add(t);
+                        if (tr.holds.size() == n - 3) tr.holds.add(tr.holds.get(n - 6));       // one hold twice
+                    }
+                    if (f[0].equals("routeplay")) playRoute(tr);
+                    else editRoute(tr, null, true);
+                } else if (act.startsWith("elim")) {
+                    String[] f = act.split(":");
+                    startEliminate(3, 40, f.length > 1 ? Integer.parseInt(f[1]) : 10);
+                    if (f.length > 2) {
+                        final int off = Integer.parseInt(f[2]);
+                        main.postDelayed(() -> {
+                            if (elim == null) return;
+                            elim.gone = Math.min(off, elim.out.size());
+                            showElim();
+                        }, wait - 1500);
+                    }
+                } else if (act.equals("kicker")) {
+                    // the kicker's strip, with two of its holds marked for the feet
+                    if (!shown.isEmpty()) select(shown.get(Math.min(3, shown.size() - 1)));
+                    board.setKicker(true, new java.util.HashSet<>(java.util.Arrays.asList("A1", "A2", "B6")));
+                } else if (act.equals("dlg:mywall")) {
+                    testDialogView = null;
+                    showMyWall();
+                } else if (act.equals("dlg:elim")) {
+                    testDialogView = null;
+                    askEliminate();
+                } else if (act.equals("dlg:routesave")) {
+                    testDialogView = null;
+                    routeHolds.clear();
+                    routeHolds.addAll(java.util.Arrays.asList("E5", "F7", "E9", "G11"));
+                    routeSave();
                 } else if (act.startsWith("endless")) {
                     // endless:grade:pace:minutes, e.g. endless:1:3:5
                     String[] f = act.split(":");
@@ -433,7 +483,7 @@ public class MainActivity extends Activity {
                     if (in.getBooleanExtra("guess", false) && editing) guessGrade();
                     drawScreen(null);       // lets pictures asked for in this draw load
                     main.postDelayed(() -> {
-                        if (act.equals("aidialog") && testDialogView != null) {
+                        if ((act.equals("aidialog") || act.startsWith("dlg:")) && testDialogView != null) {
                             // A dialog is its own window: its contents go into a picture of their own.
                             View v = testDialogView;
                             int dw = Math.min(dp(testW > 0 ? testW : 600), dp(560)) - dp(48);
@@ -442,12 +492,13 @@ public class MainActivity extends Activity {
                             android.graphics.Canvas cv = new android.graphics.Canvas(dlg);
                             cv.drawColor(0xFFFFFFFF);
                             ((ViewGroup) v).getChildAt(0).draw(cv);
-                            try (OutputStream out = new java.io.FileOutputStream(new java.io.File(getExternalFilesDir(null), "aidialog.png"))) {
+                            try (OutputStream out = new java.io.FileOutputStream(new java.io.File(getExternalFilesDir(null), act.replaceAll("[^a-z]", "") + ".png"))) {
                                 dlg.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
                             } catch (IOException e) {
                                 android.util.Log.w("BoardLights", "dialog picture", e);
                             }
                         }
+                        if (in.getBooleanExtra("light", false) && current != null) light(current, true);
                         drawScreen(in.getStringExtra("shot"));
                         if (testUnsave && testSaved != null && !loading) {
                             // The test's problem and its copy for the other angle go out again, as if never saved.
@@ -1009,8 +1060,9 @@ public class MainActivity extends Activity {
         if (picking != 0) {
             board.setProblem(pickShown, setup);
             board.setEditing(true, this::pickTap);
-            infoText.setText(picking == 1 ? "Find by hold" : picking == 2 ? "Missing holds" : picking == 4 ? "Endless route" : "Add-on");
+            infoText.setText(picking == 1 ? "Find by hold" : picking == 2 ? "Missing holds" : picking == 4 ? "Endless route" : picking == 5 ? "Your \u221E climb" : "Add-on");
             if (picking == 4) endlessDraw(false);
+            if (picking == 5) routeDraw();
         } else if (betaEdit != null) {
             board.setEditing(true, this::betaTap);
             betaEditShow();
@@ -1093,11 +1145,51 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------- choosing a board
 
-    private static final String[] HOME_LABELS = {"2016 (A)", "2017 (B)", "2019 (B)", "2024 (A)"};
-
+    /** "2016 (A)": a home board and the LED box it is on. */
     private static String homeLabel(String key) {
-        for (int i = 0; i < Board.HOME_SETUPS.length; i++) if (Board.HOME_SETUPS[i].equals(key)) return HOME_LABELS[i];
-        return "Mixed wall";
+        return Board.MIXED.equals(key) ? "Mixed wall" : key + " (" + Board.side(key) + ")";
+    }
+
+    private static String[] homeLabels() {
+        String[] out = new String[Board.HOME_SETUPS.length];
+        for (int i = 0; i < out.length; i++) out[i] = homeLabel(Board.HOME_SETUPS[i]);
+        return out;
+    }
+
+    /** "Mixed wall (both boards)", or on a wall of one board what it is made of. */
+    private static String mixedLabel() {
+        if (Board.hasSide('B')) return "Mixed wall (both boards)";
+        String by = Board.layerSet('A', true);
+        return "Mixed wall (" + Board.layerSet('A', false) + (by == null ? "" : " + " + Board.shortName(by)) + ")";
+    }
+
+    /** What a board on the second LED box needs. */
+    private static String needsB() {
+        return Board.sidePi('B') ? " \u00B7 needs the Pi" : " \u00B7 needs LED box B";
+    }
+
+    /**
+     * The home wall's layout, from the settings: which boards, and the layers of holds on each.
+     * The setter and the endless route get to know where the holds are.
+     */
+    private void applyLayout() {
+        Board.loadLayout(prefs);
+        ProblemSetter.wall = new ProblemSetter.Wall() {
+            public boolean sideB(String set) {
+                return Board.side(set) == 'B';
+            }
+
+            public float x(String set, int col) {
+                return Board.wallX(set, col);
+            }
+
+            public float y(String set, int row) {
+                return Board.wallY(set, row);
+            }
+        };
+        List<String> sets = new ArrayList<>(java.util.Arrays.asList(Board.HOME_SETUPS));
+        for (String s : Board.WALL_SETS) if (Board.isOwn(s)) sets.add(s);
+        Maker.wallSets = sets.toArray(new String[0]);
     }
 
     private boolean isMixed() {
@@ -1116,12 +1208,12 @@ public class MainActivity extends Activity {
         // Only the boards ticked under Set up, and the one on screen.
         for (int i = 0; i < Board.HOME_SETUPS.length; i++) {
             if (!boardOn(Board.HOME_SETUPS[i], false) && !(Board.HOME_SETUPS[i].equals(setup) && !Board.gym)) continue;
-            labels.add("Home wall \u00B7 " + HOME_LABELS[i]);
+            labels.add("Home wall \u00B7 " + homeLabel(Board.HOME_SETUPS[i]));
             keys.add(Board.HOME_SETUPS[i]);
             gyms.add(false);
         }
-        if (boardOn(Board.MIXED, false) || (isMixed() && !Board.gym)) {
-            labels.add("Home wall \u00B7 Mixed wall (both boards)");
+        if (Board.hasMixed() && (boardOn(Board.MIXED, false) || (isMixed() && !Board.gym))) {
+            labels.add("Home wall \u00B7 " + mixedLabel());
             keys.add(Board.MIXED);
             gyms.add(false);
         }
@@ -1146,8 +1238,11 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private boolean reloadBoard;        // the wall's layout changed: load the board on screen again
+
     private void switchBoard(String key, boolean gym) {
-        if (key.equals(setup) && gym == Board.gym) return;
+        if (key.equals(setup) && gym == Board.gym && !reloadBoard) return;
+        reloadBoard = false;
         endModes();
         stopRest(-1);
         if (editing) {
@@ -1638,7 +1733,7 @@ public class MainActivity extends Activity {
         mm.add(0, 6, 0, Board.gym || !piInUse() ? "Let other phones use the board too" : "Share Moonboard A with other phones")
                 .setCheckable(true).setChecked(prefs.getBoolean(Board.gym ? "shareG" : "shareA", true));
         mm.add(0, 7, 0, "Holds on the wall\u2026");
-        if (!Board.gym && !isMixed()) {
+        if (!Board.gym && (!isMixed() || !Board.staggered())) {
             mm.add(0, 8, 0, "Standard colours (green, blue, red)").setCheckable(true).setChecked(Board.standardColors);
         }
         if (Board.gym) {
@@ -1650,6 +1745,7 @@ public class MainActivity extends Activity {
         mm.add(0, 12, 0, "Backup\u2026");
         mm.add(0, 4, 0, "Import problems from a file");
         mm.add(0, 5, 0, "Save my problems to a file");
+        mm.add(0, 16, 0, "Share climbs with someone nearby\u2026");
         mm.add(0, 14, 0, "Set up: boards, buttons, wall\u2026");
         mm.add(0, 15, 0, "Tutorial");
         mm.add(0, 13, 0, "Help");
@@ -1663,6 +1759,7 @@ public class MainActivity extends Activity {
                 case 3: onConnectClick(); break;
                 case 4: pickImport(); break;
                 case 5: pickExport(); break;
+                case 16: showShare(); break;
                 case 6: {
                     String key = Board.gym ? "shareG" : "shareA";
                     boolean on = !prefs.getBoolean(key, true);
@@ -1704,11 +1801,12 @@ public class MainActivity extends Activity {
                 + "\u2022 Tap a problem to see it and light it up. \u25C0 \u25B6 step through the list.\n\n"
                 + "\u2022 \u2713 logs a send; \u2661 keeps a favourite. Filters can hide what you've sent.\n\n"
                 + "\u2022 + New: tap holds to set your own problem. Each tap changes a hold: start, hand, "
-                + "finish, off.\n\n"
+                + "finish, off. \"Jugs on\" shows a dot in every spot with no MoonBoard hold, for a jug of your own: "
+                + "a problem can be all jugs, or jugs and MoonBoard holds.\n\n"
                 + "\u2022 AI problem: the app sets one for you at the grade and reach you ask for. Change it "
                 + "if you like. Save keeps it under Filters, Show, My AI climbs; Another makes a new one.\n\n"
                 + "\u2022 With a problem open: Rest puts a timer on the wall in lights, Beta shows which hand goes where (Edit there writes your own, kept on this device), "
-                + "Video keeps clips of the problem, " + (tool("queue") ? "+ Queue lines it up for the next climber, " : "") + "+ List keeps it on a list, "
+                + "Video keeps clips of the problem and links to videos of it on Instagram or YouTube, " + (tool("queue") ? "+ Queue lines it up for the next climber, " : "") + "+ List keeps it on a list, "
                 + "Like this makes a new problem much like it.\n\n"
                 + "\u2022 Lists: your own lists, circuits (a list climbed in order with rests) and sessions the app builds.\n\n"
                 + (tool("queue") ? "\u2022 Queue: what is on the wall now and who is up next, shared by every phone at the wall.\n\n" : "")
@@ -1718,8 +1816,20 @@ public class MainActivity extends Activity {
                 + "biggest holds, and up again another way. With hands and feet, four holds are lit and the board on screen says which "
                 + "are for the hands (L, R) and which for the feet (ft); going down the feet lead, and at the bottom they go on to the "
                 + "kicker, so only the two hand holds are lit for a moment. With any feet, the last three hand holds are lit. Grades "
-                + "run from \"Jugs only\" (our own jugs) to 6C.\n\n"
-                + "\u2022 Games: the add-on game, a message written on the wall a letter at a time, and party lights.\n\n"
+                + "run from \"Jugs only\" (our own jugs) to 6C. \"Your own\u2026\" there is for a route you set yourself: tap the holds "
+                + "in the order you climb them (a hold can come more than once), ten moves show at a time with a slider to look back, "
+                + "and you choose the seconds for each move.\n\n"
+                + (Board.gym ? "" : "\u2022 Our own jugs: \"Jugs on\" in + New shows a dot wherever the board has no MoonBoard hold; set problems from jugs, "
+                + "or jugs and MoonBoard holds. The AI can mix them in, and then goes a step easier (5 at 25\u00B0, 6A at 40\u00B0).\n\n")
+                + (Board.gym ? "" : "\u2022 Red on the mixed wall: both holds of that light, or a hold for the feet only. The pill \"Red: \u2026\" in + New "
+                + "chooses, and the line under the board says which it is for the problem on screen.\n\n")
+                + "\u2022 Holds for the feet only, on any board: the pill \"Feet only\" in + New. Such a hold is red with an F; the problem's hands "
+                + "then light blue. MoonBoard's own app has no such hold. Problems without them use green start, blue hand, red finish on a "
+                + "wall with nothing beside its lights (\u22EE \u2192 Standard colours changes that).\n\n"
+                + "\u2022 The kicker's holds for the feet show under the board in an endless climb with hands and feet, with \"ft\" where the feet go.\n\n"
+                + "\u2022 \u22EE \u2192 Share climbs with someone nearby: your problems (and their videos, if wanted) go to another device over "
+                + "the same Wi-Fi, found by itself, or as a file.\n\n"
+                + "\u2022 Games: the add-on game, Eliminate (the AI sets a climb with many holds and one comes off every round, down to three), a message written on the wall a letter at a time, and party lights.\n\n"
                 + "\u2022 Filters has \"Find by hold\": tap holds and see the problems that use them.\n\n"
                 + "\u2022 \u2302 Home goes to the start screen: Set up (your boards, which buttons show, missing holds, "
                 + "the light test) and the tutorial.\n\n"
@@ -1740,7 +1850,7 @@ public class MainActivity extends Activity {
         }
         new AlertDialog.Builder(this)
                 .setTitle("Which board's holds?")
-                .setItems(HOME_LABELS, (d, w) -> showHoldSets(Board.HOME_SETUPS[w]))
+                .setItems(homeLabels(), (d, w) -> showHoldSets(Board.HOME_SETUPS[w]))
                 .show();
     }
 
@@ -1804,6 +1914,8 @@ public class MainActivity extends Activity {
             stopMessage(true);
         } else if (picking == 3) {
             addOnAskQuit();
+        } else if (picking == 5) {
+            routeAskQuit();
         } else if (picking == 4 && endStage < 4) {
             endlessAskStop();
         } else if (picking != 0) {
@@ -1936,11 +2048,37 @@ public class MainActivity extends Activity {
         // Short, so the board can be bigger. The colour key under the board has the colours.
         help.setText("Tap a hold: start \u2192 hand \u2192 finish \u2192 off. Pinch to zoom.");
         help.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        p.addView(help);
+        // Our own jugs, shown on the board and there to tap, or not: beside the help line.
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(help, new LinearLayout.LayoutParams(0, -2, 1));
+        jugsToggle = new TextView(this);
+        jugsToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        jugsToggle.setGravity(Gravity.CENTER);
+        jugsToggle.setPadding(dp(10), dp(5), dp(10), dp(5));
+        jugsToggle.setOnClickListener(v -> setJugs(!Board.jugs));
+        LinearLayout.LayoutParams jl = new LinearLayout.LayoutParams(-2, -2);
+        jl.setMargins(dp(6), 0, 0, 0);
+        top.addView(jugsToggle, jl);
+        editHelp = help;
+        p.addView(top);
+        showJugsToggle();
+        // The mixed wall: what a red light means in this problem, on a line of its own (it is long).
+        redToggle = new TextView(this);
+        redToggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        redToggle.setGravity(Gravity.CENTER);
+        redToggle.setPadding(dp(10), dp(5), dp(10), dp(5));
+        redToggle.setOnClickListener(v -> setRedFeet(!redFeet));
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-2, -2);
+        rl.setMargins(0, dp(3), 0, dp(1));
+        rl.gravity = Gravity.END;
+        p.addView(redToggle, rl);
+        showRedToggle();
         editName = new EditText(this);
         editName.setHint("Problem name");
         editName.setSingleLine(true);
-        editGrade = spinner(gradeLabels(), 4);
+        editGrade = spinner(editGradeLabels(), 5);
         editAngle = spinner(new String[]{"40°", "25°"}, 0);
         // Asks the AI setter's model what grade the holds look like.
         guessButton = button("Guess", v -> guessGrade());
@@ -1999,6 +2137,140 @@ public class MainActivity extends Activity {
         return p;
     }
 
+    private TextView jugsToggle, editHelp, redToggle;
+    /**
+     * The mixed wall, while setting a problem: what a red light is for. False: both holds of that
+     * light are used. True: a hold for the feet only, and then a light is for one hold.
+     * A problem says which it is by itself: one with foot holds has red for the feet.
+     */
+    private boolean redFeet;
+
+    private boolean hasPair(Problem p) {
+        return p != null && isMixed() && (!p.sharedLeds('A', setup).isEmpty() || !p.sharedLeds('B', setup).isEmpty());
+    }
+
+    /** Whether a problem on this board can have holds for the feet only (holds above their lights). */
+    private boolean feetCan() {
+        return isMixed() || Board.isAbove(setup);
+    }
+
+    /** Whether two holds can share a light here (the wall with a set beside its lights). */
+    private boolean pairsCan() {
+        return isMixed() && Board.staggered();
+    }
+
+    private void showRedToggle() {
+        if (redToggle == null) return;
+        redToggle.setVisibility(feetCan() ? View.VISIBLE : View.GONE);
+        SpannableStringBuilder t = new SpannableStringBuilder();
+        append(t, "\u25CF", new ForegroundColorSpan(Board.FOOT_RED));
+        // Where two holds can share a light, red is one or the other; elsewhere it is the feet or nothing.
+        t.append(pairsCan() ? (redFeet ? " Red: feet only" : " Red: both holds")
+                : (redFeet ? " Feet only: on" : " Feet only: off"));
+        redToggle.setText(t);
+        redToggle.setContentDescription(!pairsCan()
+                ? (redFeet ? "Holds for the feet only are on: a fourth tap makes a hold red, for the feet. Tap to switch them off"
+                        : "Holds for the feet only are off. Tap to be able to mark holds red, for the feet only")
+                : redFeet ? "A red light is a hold for the feet only. Tap to make it mean both holds of a light"
+                : "A red light means both holds of that light. Tap to make it a hold for the feet only");
+        redToggle.setTextColor(Color.rgb(30, 30, 35));
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(16));
+        g.setColor(Color.WHITE);
+        g.setStroke(dp(1), Color.rgb(205, 205, 212));
+        redToggle.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33000000), g, g));
+    }
+
+    private void setRedFeet(boolean on) {
+        if (editing && draft != null) {
+            if (on && hasPair(draft)) {
+                toast("Two holds share a light in this problem (it shows red). Take one of them out first.");
+                return;
+            }
+            if (!on && !draft.feet.isEmpty()) {
+                toast("Take the red foot holds out first: tap each one until it is off.");
+                return;
+            }
+        }
+        redFeet = on;
+        prefs.edit().putBoolean("redFeet", on).apply();
+        if (editing && draft != null) {
+            draft.feetMode = on;
+            board.invalidate();
+        }
+        showRedToggle();
+        showJugsToggle();
+        updateLegend();
+        if (board != null) board.invalidate();
+        toast(!pairsCan() ? (on ? "Feet-only holds on: tap a hold past \"finish\" and it turns red with an F, for the feet only. "
+                        + "The hands then light blue (light = start, dark = finish)."
+                        : "Feet-only holds off.")
+                : on ? "Red = a hold for the feet only, no hands. Tap a hold above its light past \"finish\" to make it one. A light is for one hold."
+                : "Red = both holds of one light are used: tap the hold above a light and the one beside it.");
+    }
+
+    /** The share of a problem's hand holds that are in spots for a jug of our own. */
+    private float jugShare(Problem p) {
+        int n = 0, j = 0;
+        for (List<String> l : java.util.Arrays.asList(p.start, p.moves, p.end)) {
+            for (String t : l) {
+                n++;
+                if (Board.emptySpot(Board.setOf(t, setup), Board.holdOf(t))) j++;
+            }
+        }
+        return n == 0 ? 0 : (float) j / n;
+    }
+
+    /** The spots on this wall where a jug of our own can be. */
+    private int jugSpots() {
+        int n = 0;
+        for (String set : isMixed() ? Board.WALL_SETS : new String[]{setup}) n += Board.emptySpots(set);
+        return n;
+    }
+
+    /** The editor's switch for our own jugs: there when the board has empty spots, and saying how it stands. */
+    private void showJugsToggle() {
+        if (jugsToggle == null) return;
+        boolean any = jugSpots() > 0, on = Board.jugs;
+        jugsToggle.setVisibility(any ? View.VISIBLE : View.GONE);
+        // With the switch beside it the help line is one line on a phone too.
+        if (editHelp != null) {
+            // With "Red: feet only" on the mixed wall a fourth tap makes a hold above its light one for the feet.
+            String taps = feetCan() && redFeet ? "Tap a hold: start \u2192 hand \u2192 finish \u2192 foot \u2192 off."
+                    : "Tap a hold: start \u2192 hand \u2192 finish \u2192 off.";
+            editHelp.setText(any && (phone || compact) || (feetCan() && redFeet) ? taps : taps + " Pinch to zoom.");
+        }
+        SpannableStringBuilder t = new SpannableStringBuilder();
+        append(t, "\u25CF", new ForegroundColorSpan(on ? Board.JUG_COLOR : Color.rgb(170, 170, 176)));
+        t.append(on ? " Jugs on" : " Jugs off");
+        jugsToggle.setText(t);
+        jugsToggle.setContentDescription(on ? "Our own jugs are on. Tap to turn them off" : "Our own jugs are off. Tap to turn them on");
+        jugsToggle.setTextColor(on ? Color.WHITE : Color.rgb(30, 30, 35));
+        jugsToggle.setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(16));
+        g.setColor(on ? Color.rgb(40, 40, 46) : Color.WHITE);
+        if (!on) g.setStroke(dp(1), Color.rgb(205, 205, 212));
+        jugsToggle.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33000000), g, g));
+    }
+
+    /** Our own jugs on or off: on the board's picture, for tapping, and for the AI setter. */
+    private void setJugs(boolean on) {
+        if (endless != null) return;        // a running route has its own say
+        Board.jugs = on;
+        prefs.edit().putBoolean(jugsKey(), on).apply();
+        showJugsToggle();
+        updateLegend();
+        if (board != null) board.invalidate();
+        if (on && !prefs.getBoolean("saidJugs", false)) {
+            prefs.edit().putBoolean("saidJugs", true).apply();
+            toast("The dots are the spots with no MoonBoard hold, for a jug of your own. Tap them like any hold: "
+                    + "a problem can be all jugs, or jugs and MoonBoard holds.");
+        }
+    }
+
     private LinearLayout row() {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
@@ -2038,6 +2310,20 @@ public class MainActivity extends Activity {
         String[] out = new String[Grades.FONT.length];
         for (int i = 0; i < out.length; i++) out[i] = Grades.FONT[i] + " (" + Grades.V[i] + ")";
         return out;
+    }
+
+    /** The editor's grades: the list, with the step under it (for a problem made mostly of jugs) first. */
+    private static String[] editGradeLabels() {
+        String[] g = gradeLabels(), out = new String[g.length + 1];
+        out[0] = Grades.LOW + " (V0)";
+        System.arraycopy(g, 0, out, 1, g.length);
+        return out;
+    }
+
+    /** Where a grade is in the editor's list; 6B+ for something that isn't a grade. */
+    private static int editGradeAt(String grade) {
+        int st = Grades.step(grade);
+        return st == Integer.MIN_VALUE ? 5 : st + 1;
     }
 
     private static String today() {
@@ -2203,6 +2489,7 @@ public class MainActivity extends Activity {
                 if (!p.mine && !marked && angle == 2 && p.angle != 25) continue;
                 if (!allGrades) {
                     int r = p.gradeRank();
+                    if (r < 0 && Grades.LOW.equals(p.grade)) r = 0;     // the step under the list goes with its first grade
                     if (r < lo || r > hi) continue;
                 }
                 if (!q.isEmpty() && !p.name.toLowerCase(Locale.ROOT).contains(q)
@@ -2308,6 +2595,11 @@ public class MainActivity extends Activity {
     // ----------------------------------------------------------------- selection
 
     private void select(Problem p) {
+        if (elim != null && p != elim.shown) elim = null;      // another problem: the eliminate game is over
+        if (picking == 5 && routeDirty && !routeHolds.isEmpty()) {
+            toast("Save your \u221E climb first, or \u2715");
+            return;
+        }
         if (picking == 3 && !addOnHolds.isEmpty()) {
             toast("Finish the add-on game first: Save or \u2715");
             return;
@@ -2342,9 +2634,12 @@ public class MainActivity extends Activity {
         SpannableStringBuilder sl = new SpannableStringBuilder();
         // Two boards on a tablet on its side: the pane is wide and the height is the board's.
         boolean oneLine = wall && twoPane && !compact && screenW >= 800;
-        if (Board.plainColors(wall)) {
+        // The key is the problem's: one with holds for the feet only is in the direction colours.
+        final boolean feetNow = editing ? (redFeet && feetCan()) || (draft != null && !draft.feet.isEmpty())
+                : current != null && !current.feet.isEmpty();
+        if (Board.plainColors(wall, feetNow)) {
             for (int r = 0; r < 3; r++) {
-                int col = Board.color(setup, r, false);
+                int col = Board.color(setup, r, false, true);
                 append(lg, "\u25CF", new ForegroundColorSpan(col));
                 lg.append(" ").append(roles[r]).append(r < 2 ? "   " : "");
                 append(sl, "\u25CF", new ForegroundColorSpan(col), new RelativeSizeSpan(1.3f));
@@ -2352,18 +2647,18 @@ public class MainActivity extends Activity {
             }
         } else {
             // Blue = the hold above the LED; green = the hold beside it.
-            String[] sets = wall ? new String[]{"2024", "2016"} : new String[]{setup};
+            String[] sets = wall ? wallLegendSets() : new String[]{setup};
             for (String set : sets) {
                 boolean above = Board.isAbove(set);
                 String what = above ? "Blue = above" : wall ? "Green = beside"
-                        : "Green = " + (Board.side(set) == 'A' ? "left" : "right");
+                        : "Green = " + (Board.shiftX(set) < 0 ? "left" : "right");
                 if (lg.length() > 0) lg.append(oneLine ? "      " : "\n");
                 lg.append(what).append(":  ");
                 if (sl.length() > 0) sl.append("\n\n");
-                append(sl, above ? "Blue = hold above" : "Green = hold " + (Board.side(set) == 'A' ? "left" : "right"),
+                append(sl, above ? "Blue = hold above" : "Green = hold " + (wall ? "beside" : Board.shiftX(set) < 0 ? "left" : "right"),
                         new StyleSpan(Typeface.BOLD));
                 for (int r = 0; r < 3; r++) {
-                    int col = Board.color(set, r, wall);
+                    int col = Board.color(set, r, wall, false);
                     append(lg, "\u25CF", new ForegroundColorSpan(col));
                     lg.append(" ").append(roles[r]).append(r < 2 ? "  " : "");
                     sl.append("\n");
@@ -2373,12 +2668,19 @@ public class MainActivity extends Activity {
             }
             // (Not in an endless route: there the lights are the same for hands and feet.)
             if ((wall || Board.isAbove(setup)) && picking != 4) {
-                lg.append(wall && !oneLine ? "\n" : "   ");
-                append(lg, "\u25CF", new ForegroundColorSpan(Board.FOOT_RED));
-                lg.append(" Red = feet");
-                sl.append("\n\n");
-                append(sl, "\u25CF", new ForegroundColorSpan(Board.FOOT_RED), new RelativeSizeSpan(1.3f));
-                sl.append(" Red = feet only");
+                // The mixed wall: red is both holds of one light, unless the problem has holds
+                // for the feet (while setting one: unless "Red: feet only" is chosen).
+                boolean both = pairsCan() && (editing ? !redFeet && (draft == null || draft.feet.isEmpty())
+                        : current != null ? current.feet.isEmpty() : !redFeet);
+                // Where no two holds share a light, red is only there with holds for the feet.
+                if (both || feetNow || pairsCan()) {
+                    lg.append(wall && !oneLine ? "\n" : "   ");
+                    append(lg, "\u25CF", new ForegroundColorSpan(Board.FOOT_RED));
+                    lg.append(both ? " Red = both holds of that light" : " Red F = feet only");
+                    sl.append("\n\n");
+                    append(sl, "\u25CF", new ForegroundColorSpan(Board.FOOT_RED), new RelativeSizeSpan(1.3f));
+                    sl.append(both ? " Red = both\nholds of\nthat light" : " Red F =\nfeet only");
+                }
             }
         }
         if (picking == 2) {
@@ -2390,6 +2692,14 @@ public class MainActivity extends Activity {
         if (picking == 4 && endless != null && endless.feetShown()) {
             lg.append("   L R = your hands \u00B7 ft = feet");
             sl.append("\n\nL R = your hands\nft = for the feet");
+        }
+        if (Board.jugs && jugSpots() > 0) {
+            lg.append("   ");
+            append(lg, "\u25CF", new ForegroundColorSpan(Board.JUG_COLOR));
+            lg.append(Board.gym ? " my jugs" : " our jugs");
+            sl.append("\n\n");
+            append(sl, "\u25CF", new ForegroundColorSpan(Board.JUG_COLOR), new RelativeSizeSpan(1.3f));
+            sl.append(Board.gym ? " Jugs of my own" : " Our own jugs");
         }
         legend.setText(lg);
         sideLegend.setText(sl);
@@ -2805,7 +3115,7 @@ public class MainActivity extends Activity {
         draftDirty = false;
         editing = true;
         baseName = from.name;
-        baseGrade = Math.max(0, Grades.rank(from.grade));
+        baseGrade = editGradeAt(from.grade);
         baseAngle = from.angle == 25 ? 1 : 0;
         fillEditor();
         arrangeBody();
@@ -2816,13 +3126,19 @@ public class MainActivity extends Activity {
 
     private void fillEditor() {
         editName.setText(draft.name);
-        int g = Grades.rank(draft.grade);
-        editGrade.setSelection(g < 0 ? 4 : g);
+        editGrade.setSelection(editGradeAt(draft.grade));
         editAngle.setSelection(draft.angle == 25 ? 1 : 0);
         anotherButton.setVisibility(aiLast != null && editingOriginal == null ? View.VISIBLE : View.GONE);
         optionsButton.setVisibility(anotherButton.getVisibility());
         guessButton.setVisibility(View.VISIBLE);
         undoButton.setEnabled(!undo.isEmpty());
+        if (draft != null) {
+            redFeet = !draft.feet.isEmpty() || (feetCan() && !hasPair(draft) && prefs.getBoolean("redFeet", false));
+            draft.feetMode = redFeet;
+        }
+        showRedToggle();
+        updateLegend();
+        showJugsToggle();
     }
 
     // What the name, grade and angle were when editing began.
@@ -2868,7 +3184,7 @@ public class MainActivity extends Activity {
             editingOriginal = st.original;
             aiNote = st.note;
             baseName = draft.name;
-            baseGrade = Math.max(0, Grades.rank(draft.grade));
+            baseGrade = editGradeAt(draft.grade);
             baseAngle = draft.angle == 25 ? 1 : 0;
             fillEditor();
             showEditTitle();
@@ -2923,7 +3239,8 @@ public class MainActivity extends Activity {
                 if (!m.start.isEmpty() && !m.end.isEmpty()) {
                     Maker.measure(m, angle);
                     if (!m.beta.steps.isEmpty()) {
-                        g = fromAi ? Math.max(0, Maker.felt(m.grade, feel, aiFeet, angle, mix ? "mix" : board)) : Math.max(0, m.grade);
+                        g = fromAi ? Math.max(0, Maker.felt(m.grade, feel, aiFeet, angle, mix ? "mix" : board))
+                                : Math.max(0, Maker.guess(m, angle));
                         how = m.beta.describe();
                     }
                 }
@@ -2941,8 +3258,8 @@ public class MainActivity extends Activity {
                     return;
                 }
                 int n = Math.max(0, Math.min(Grades.FONT.length - 1, Math.round(guess)));
-                editGrade.setSelection(n);
-                toast("Looks like " + Grades.label(Grades.FONT[n]) + ". Usually right within two grades.\nHands: " + hands);
+                editGrade.setSelection(n + 1);
+                toast("Looks like " + Grades.label(Grades.FONT[n]) + ". Usually right within a grade or two.\nHands: " + hands);
             });
         });
     }
@@ -3011,7 +3328,7 @@ public class MainActivity extends Activity {
 
     private void readEditor() {
         draft.name = editName.getText().toString().trim();
-        draft.grade = Grades.FONT[editGrade.getSelectedItemPosition()];
+        draft.grade = Grades.name(editGrade.getSelectedItemPosition() - 1);
         draft.angle = editAngle.getSelectedItemPosition() == 1 ? 25 : 40;
     }
 
@@ -3029,11 +3346,16 @@ public class MainActivity extends Activity {
     /** off -> start -> hand -> finish -> for the feet (where a hold can light red) -> off */
     private void cycleHold(String h) {
         if (draft == null) return;
-        if (!draft.uses(h)) {
-            String clash = ledClash(h);
-            if (clash != null) {
-                toast(pretty(h) + " and " + pretty(clash) + " share one light, so only one of them can be in a problem.");
+        final String clash = ledClash(h);
+        if (!draft.uses(h) && clash != null) {
+            if (redFeet || !draft.feet.isEmpty()) {
+                toast(pretty(h) + " and " + pretty(clash) + " share one light. With \"Red: feet only\" a light is for one hold: "
+                        + "switch to \"Red: both holds\" to use the two together.");
                 return;
+            }
+            if (!prefs.getBoolean("saidBoth", false)) {
+                prefs.edit().putBoolean("saidBoth", true).apply();
+                toast("Both holds of that light: it shows red.");
             }
         }
         remember(false);
@@ -3043,7 +3365,9 @@ public class MainActivity extends Activity {
         } else if (draft.moves.remove(h)) {
             draft.end.add(h);
         } else if (draft.end.remove(h)) {
-            if (Board.footOk(Board.setOf(h, setup), isMixed())) {
+            // On the mixed wall only with "Red: feet only", and not a hold whose light is shared.
+            // Only with "feet only" switched on, and not a hold whose light is shared.
+            if (Board.footOk(Board.setOf(h, setup), isMixed()) && redFeet && clash == null) {
                 draft.feet.add(h);
                 if (!prefs.getBoolean("saidFeet", false)) {
                     prefs.edit().putBoolean("saidFeet", true).apply();
@@ -3148,9 +3472,10 @@ public class MainActivity extends Activity {
         t.date = p.date;
         t.mine = true;
         t.angle = p.angle == 25 ? 40 : 25;
-        int g = Grades.rank(p.grade);
-        t.grade = g < 0 ? p.grade
-                : Grades.FONT[Math.max(0, Math.min(Grades.FONT.length - 1, g + (t.angle == 40 ? Maker.ANGLE_STEPS : -Maker.ANGLE_STEPS)))];
+        int g = Grades.step(p.grade);
+        // Mostly our own jugs: it may go one step under the list at the other angle too.
+        t.grade = g == Integer.MIN_VALUE ? p.grade
+                : Grades.name(Math.max(jugShare(p) >= 0.5f ? -1 : 0, g + (t.angle == 40 ? Maker.ANGLE_STEPS : -Maker.ANGLE_STEPS)));
         t.start.addAll(p.start);
         t.moves.addAll(p.moves);
         t.end.addAll(p.end);
@@ -3263,10 +3588,7 @@ public class MainActivity extends Activity {
         int likeStep;           // ... a step easier (-1), as hard (0) or a step harder (1)
     }
 
-    private static final String[] AI_TARGETS = {"mix2", "2016", "2017", "2019", "2024"};
-    private static final String[] AI_TARGET_LABELS = {
-        "Mixed wall \u00B7 both boards", "2016 (A)", "2017 (B)", "2019 (B)", "2024 (A)"
-    };
+    private static final String AI_MIX = "mix2";
     private static final String[] AI_LENGTHS = {"Any number of holds", "Few holds (6 or fewer)", "Medium (7 to 9)", "Many holds (10 or more)"};
     private static final int[] AI_LENGTH_CODES = {3, 0, 1, 2};
     private static final String[] AI_STYLES = {"Classic", "Balanced", "Wild"};
@@ -3283,6 +3605,11 @@ public class MainActivity extends Activity {
             if (holdInfoRead) return;
             try (InputStream in = getAssets().open("holds.tsv")) {
                 HoldInfo.load(in);
+            }
+            try (InputStream in = getAssets().open("gradenet.txt")) {
+                Moves.loadNet(in);
+            } catch (IOException e) {
+                android.util.Log.w("BoardLights", "grade net", e);     // the guess falls back on the line
             }
             holdInfoRead = true;
         }
@@ -3321,27 +3648,37 @@ public class MainActivity extends Activity {
         p.setOrientation(LinearLayout.VERTICAL);
         p.setPadding(dp(20), dp(4), dp(20), 0);
         final List<String> tKeys = new ArrayList<>(), tLabels = new ArrayList<>();
-        for (int i = 0; i < AI_TARGETS.length; i++) {
-            boolean mixT = AI_TARGETS[i].startsWith("mix");
-            boolean here = !Board.gym && (mixT ? isMixed() : AI_TARGETS[i].equals(setup));
-            if (!here && !boardOn(mixT ? Board.MIXED : AI_TARGETS[i], false)) continue;
-            tKeys.add(AI_TARGETS[i]);
-            tLabels.add(AI_TARGET_LABELS[i]);
+        // Across the whole wall only on our wall: that setter learned its layout and knows no other.
+        final List<String> all = new ArrayList<>();
+        if (Board.isDefaultLayout()) all.add(AI_MIX);
+        all.addAll(java.util.Arrays.asList(Board.HOME_SETUPS));
+        for (String t : all) {
+            boolean mixT = t.startsWith("mix");
+            boolean here = !Board.gym && (mixT ? isMixed() : t.equals(setup));
+            if (!here && !boardOn(mixT ? Board.MIXED : t, false)) continue;
+            tKeys.add(t);
+            tLabels.add(mixT ? "Mixed wall \u00B7 both boards" : homeLabel(t));
         }
         if (tKeys.isEmpty()) {
-            tKeys.add(AI_TARGETS[0]);
-            tLabels.add(AI_TARGET_LABELS[0]);
+            tKeys.add(all.get(0));
+            tLabels.add(all.get(0).startsWith("mix") ? "Mixed wall \u00B7 both boards" : homeLabel(all.get(0)));
         }
         final Spinner target = spinner(tLabels.toArray(new String[0]), 0);
         if (!Board.gym) {
-            int at = isMixed() ? tKeys.indexOf(AI_TARGETS[0]) : tKeys.indexOf(setup);
+            int at = isMixed() ? tKeys.indexOf(AI_MIX) : tKeys.indexOf(setup);
             target.setSelection(Math.max(0, at));
-            p.addView(label("Build it on"));
+            p.addView(label(isMixed() && !Board.isDefaultLayout() ? "Build it on (one board at a time on this wall)" : "Build it on"));
             p.addView(target);
         }
         // The setter learned from benchmarks of 5+ to 7A.
-        final Spinner grade = spinner(java.util.Arrays.copyOf(gradeLabels(), Maker.MAX_GRADE + 1),
-                clamp(prefs.getInt("aiGrade", 4), Maker.MAX_GRADE + 1));
+        // With jugs of our own on the wall there is one step under the list: a problem made mostly of them.
+        final int lowOff = jugSpots() > 0 ? 1 : 0;
+        final String[] gradeNames = new String[Maker.MAX_GRADE + 1 + lowOff];
+        if (lowOff == 1) gradeNames[0] = Grades.LOW + " (V0), mostly jugs";
+        System.arraycopy(gradeLabels(), 0, gradeNames, lowOff, Maker.MAX_GRADE + 1);
+        final Spinner grade = spinner(gradeNames, clamp(prefs.getInt("aiGrade", 4) + lowOff, gradeNames.length));
+        final android.widget.CheckBox jugs = new android.widget.CheckBox(this);
+        final boolean[] ownJugs = {prefs.getBoolean(jugsKey(), false)};
         final Spinner angle = spinner(new String[]{"40°", "25°"}, prefs.getInt("aiAngle", fAngle == 2 ? 1 : 0) == 1 ? 1 : 0);
         LinearLayout r = row();
         r.addView(label("Grade"));
@@ -3365,19 +3702,27 @@ public class MainActivity extends Activity {
         feel.setMax(2 * Maker.MAX_FEEL);
         feel.setProgress(Math.max(-Maker.MAX_FEEL, Math.min(Maker.MAX_FEEL, prefs.getInt("aiFeel", 0))) + Maker.MAX_FEEL);
         final Runnable say = () -> {
-            int level = reach.getProgress() + 1, g = grade.getSelectedItemPosition();
+            int level = reach.getProgress() + 1, g = grade.getSelectedItemPosition() - lowOff;
             int f = feel.getProgress() - Maker.MAX_FEEL;
+            // The step under the list is made of our jugs, whatever the box said.
+            if (g < 0) {
+                jugs.setEnabled(false);
+                jugs.setChecked(true);
+            } else if (!jugs.isEnabled()) {
+                jugs.setChecked(ownJugs[0]);
+                jugs.setEnabled(true);
+            }
             feelText.setText("How hard for the grade: " + (f == 0 ? "usual" : Math.abs(f) + (f < 0 ? " easier" : " harder"))
                     + ". Slide left if the problems feel too hard for their grade, right if too easy.");
             int deg = angle.getSelectedItemPosition() == 1 ? 25 : 40;
             final String where = Board.gym ? setup : tKeys.get(clamp(target.getSelectedItemPosition(), tKeys.size()));
             float aim = Maker.aim(g, f, false, deg, where);
             float cm = Maker.targetCm(Maker.moveAim(g, f), level);
-            String how = level == 6 ? "the usual for " + Grades.FONT[g] + " (now and then a little shorter or longer, to mix it up)"
-                    : level < 6 ? "shorter than usual for " + Grades.FONT[g] : "longer than usual for " + Grades.FONT[g];
+            String how = level == 6 ? "the usual for " + Grades.name(g) + " (now and then a little shorter or longer, to mix it up)"
+                    : level < 6 ? "shorter than usual for " + Grades.name(g) : "longer than usual for " + Grades.name(g);
             int low = Maker.easiest(where, deg);
             String floor = aim >= low ? "" : "\nAt " + deg + "\u00B0 the easiest benchmarks here are " + Grades.FONT[low]
-                    + ": it takes the best holds and short moves, but it may still feel harder than " + Grades.FONT[g]
+                    + ": it takes the best holds and short moves, but it may still feel harder than " + Grades.name(g)
                     + (deg == 40 ? ". 25\u00B0 goes easier." : ".");
             reachText.setText(String.format(Locale.ROOT, "Reach %d of 11: biggest move about %.0f cm (%.1f holds apart), %s%s",
                     level, cm, cm / Maker.HOLE_CM, how, floor));
@@ -3413,13 +3758,17 @@ public class MainActivity extends Activity {
         r3.addView(label("Work on"));
         r3.addView(focus, new LinearLayout.LayoutParams(0, -2, 1));
         p.addView(r3);
-        final android.widget.CheckBox jugs = new android.widget.CheckBox(this);
-        jugs.setText(Board.gym ? "Use jugs of my own in the empty spots" : "Use our own jugs in the empty spots");
-        jugs.setChecked(prefs.getBoolean(jugsKey(), false));
+        jugs.setText(Board.gym ? "Mix in jugs of my own (the empty spots)" : "Mix in our own jugs (the empty spots)");
+        if (jugs.isEnabled()) jugs.setChecked(ownJugs[0]);
+        jugs.setOnCheckedChangeListener((b, on) -> {
+            if (b.isEnabled()) ownJugs[0] = on;       // not when it is ticked for the step under the list
+        });
         p.addView(jugs);
         TextView jugNote = new TextView(this);
-        jugNote.setText("For a wall with a jug of your own wherever the MoonBoard has no hold. A small ring on the "
-                + "board shows each spot, and you can tap them when you set a problem yourself.");
+        jugNote.setText("For a wall with a jug of your own wherever the MoonBoard has no hold (the dots on the board; "
+                + "\"Jugs on\" in + New shows them too). A jug counts as one of the board's best holds, good from any "
+                + "side but not as an undercling. Asked for under 6A+ at 40\u00B0 or under 5+ at 25\u00B0, the problem is "
+                + "built mostly from jugs and can come out one step easier: the AI names the grade by how many it used.");
         jugNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         jugNote.setPadding(dp(6), 0, dp(6), dp(4));
         p.addView(jugNote);
@@ -3430,7 +3779,8 @@ public class MainActivity extends Activity {
         p.addView(feet);
         TextView feetNote = new TextView(this);
         feetNote.setText("Up to three, on top of the number of holds above, and only where using one as a hand "
-                + "hold wouldn't open an easier way." + (Board.gym ? "" : " On the home wall they light red: feet only."));
+                + "hold wouldn't open an easier way." + (Board.gym ? "" : " On the home wall they light red: feet only."
+                + (isMixed() ? " Without this, about one problem in four on the mixed wall uses both holds of one light, and that light shows red." : "")));
         feetNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         feetNote.setPadding(dp(6), 0, dp(6), 0);
         p.addView(feetNote);
@@ -3443,7 +3793,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Set a problem", (d, w) -> {
                     AiParams a = new AiParams();
                     a.target = Board.gym ? setup : tKeys.get(clamp(target.getSelectedItemPosition(), tKeys.size()));
-                    a.grade = grade.getSelectedItemPosition();
+                    a.grade = grade.getSelectedItemPosition() - lowOff;
                     a.angle = angle.getSelectedItemPosition() == 1 ? 25 : 40;
                     a.length = AI_LENGTH_CODES[length.getSelectedItemPosition()];
                     a.temperature = AI_TEMPERATURES[style.getSelectedItemPosition()];
@@ -3454,7 +3804,9 @@ public class MainActivity extends Activity {
                     a.jugs = jugs.isChecked();
                     Board.jugs = a.jugs;
                     board.invalidate();
-                    prefs.edit().putBoolean("aiFeet2", a.feet).putBoolean(jugsKey(), a.jugs).putInt("aiFocus", a.focus).apply();
+                    // The box as it was left; the step under the list ticks it for this problem only.
+                    prefs.edit().putBoolean("aiFeet2", a.feet).putBoolean(jugsKey(), a.grade < 0 ? ownJugs[0] || a.jugs : a.jugs)
+                            .putInt("aiFocus", a.focus).apply();
                     SharedPreferences.Editor e = prefs.edit().putInt("aiGrade", a.grade)
                             .putInt("aiAngle", angle.getSelectedItemPosition())
                             .putInt("aiLength", length.getSelectedItemPosition())
@@ -3639,6 +3991,7 @@ public class MainActivity extends Activity {
                             END_MINUTES[clamp(time.getSelectedItemPosition(), END_MINUTES.length)], jugs.isChecked(),
                             feetPick.getSelectedItemPosition() == 0);
                 })
+                .setNeutralButton("Your own\u2026", (d, w) -> showRoutes())
                 .setNegativeButton("Cancel", null)
                 .show();
     }
@@ -3661,7 +4014,7 @@ public class MainActivity extends Activity {
         final boolean jugOn = jugs || grade == Endless.lowest(angle);
         final Map<String, boolean[]> walls = new HashMap<>();
         final Map<String, boolean[]> jugWalls = jugOn ? new HashMap<String, boolean[]>() : null;
-        for (String set : mix ? Board.HOME_SETUPS : new String[]{setup}) {
+        for (String set : mix ? Board.WALL_SETS : new String[]{setup}) {
             walls.put(set, wallOf(set));
             if (jugWalls == null) continue;
             boolean[] on = new boolean[Board.COLS * Board.ROWS];
@@ -3689,7 +4042,7 @@ public class MainActivity extends Activity {
             final Endless e = made;
             main.post(() -> {
                 // Not over something else begun in the meantime, and not with nobody looking.
-                if (destroyed || gen != aiGeneration || !boardKey.equals(setup) || !inSight || mix != isMixed()
+                if (destroyed || gen != aiGeneration || !boardKey.equals(setup) || (!inSight && !testing) || mix != isMixed()
                         || (picking != 0 && picking != 4)) {
                     return;
                 }
@@ -3708,6 +4061,61 @@ public class MainActivity extends Activity {
         });
     }
 
+    /**
+     * The kicker's holds for the feet, where the AI's spots are (see Maker.kicker): under the
+     * board on screen, or under both boards of the mixed wall.
+     */
+    private static float[][] kickerSpots(boolean mix, String target) {
+        float[][] k = Kicker.of(mix ? Board.ROWS : Board.rows(target));
+        if (!mix) return k;
+        List<float[]> out = new ArrayList<>();
+        for (String set : Board.WALL_SETS) {
+            if (Board.isShifted(set)) continue;
+            for (float[] h : k) out.add(new float[]{Board.wallX(set, 0) + h[0], Board.wallY(set, 1) - 1 + h[1]});
+        }
+        return out.toArray(new float[0][]);
+    }
+
+    /**
+     * Endless route, feet on the kicker: which of its holds they are on, for the picture. One
+     * under and a little outside each hand; the lower row when the hands are right at the bottom.
+     */
+    private java.util.Set<String> kickerFeet() {
+        java.util.Set<String> on = new java.util.HashSet<>();
+        int rows = Board.rows(setup), upper = Kicker.upper(rows);
+        float[][] k = Kicker.of(rows);
+        List<float[]> hands = new ArrayList<>();         // {side, column, row}
+        for (Endless.Lit l : endLit) {
+            if (l.spot == null || l.role == Endless.FOOT || l.role == Endless.PAST) continue;
+            String set = l.spot.set, h = l.spot.name();
+            float shift = isMixed() ? Board.shiftX(set) : 0;
+            hands.add(new float[]{isMixed() && Board.side(set) == 'B' ? 1 : 0, Board.col(h) + shift, Board.row(h)});
+        }
+        if (hands.isEmpty()) return on;
+        float low = 99;
+        for (float[] h : hands) low = Math.min(low, h[2]);
+        // Left hand's foot a little to the left, right hand's a little to the right.
+        float[] l = hands.get(0), r = hands.get(0);
+        for (float[] h : hands) {
+            float gx = h[0] * 12 + h[1];
+            if (gx < l[0] * 12 + l[1]) l = h;
+            if (gx > r[0] * 12 + r[1]) r = h;
+        }
+        boolean lowRow = upper < k.length && low <= 2;
+        for (int f = 0; f < 2; f++) {
+            float[] h = f == 0 ? l : r;
+            float want = h[1] + (f == 0 ? -1f : 1f);
+            int best = -1;
+            for (int i = lowRow ? upper : 0, n = lowRow ? k.length : upper; i < n; i++) {
+                String key = (h[0] > 0 ? "B" : "A") + i;
+                if (on.contains(key)) continue;
+                if (best < 0 || Math.abs(k[i][0] - want) < Math.abs(k[best][0] - want)) best = i;
+            }
+            if (best >= 0) on.add((h[0] > 0 ? "B" : "A") + best);
+        }
+        return on;
+    }
+
     /** The token of a hold of the route, as problems have them. */
     private String endToken(Maker.Spot spot) {
         return isMixed() ? Board.canonicalToken(spot.set + ":" + spot.name()) : Board.canonical(spot.name());
@@ -3715,7 +4123,7 @@ public class MainActivity extends Activity {
 
     /** One more hold of the route is lit. */
     private void endlessNext() {
-        endless.next();
+        if (endless.next() == null) return;     // a route of your own has come to its end
         endLit = endless.lit();
         endCount++;
     }
@@ -3757,11 +4165,35 @@ public class MainActivity extends Activity {
         // A hand hold just left: with the feet shown it is the next hold for a foot; with any feet it has no part.
         boolean feetShown = endless != null && endless.feetShown();
         for (Endless.Lit l : endLit) {
+            if (l.token != null) {
+                // A route of your own: the number of the move (a hold that comes twice shows both).
+                String had = labels.get(l.token);
+                labels.put(l.token, had == null ? String.valueOf(l.number) : had + "\u00B7" + l.number);
+                continue;
+            }
             if (l.role == Endless.PAST && !feetShown) continue;
             labels.put(endToken(l.spot), l.role == Endless.LEFT ? "L" : l.role == Endless.RIGHT ? "R" : "ft");
         }
         board.setProblem(pickShown, setup);
         board.setBeta(labels, null);
+        // The feet are on the kicker at the bottom of a way down, and whenever the hands are
+        // low with no hold lit for the feet (as at the start).
+        boolean ground = endless.onKicker();
+        if (feetShown && !ground) {
+            boolean foot = false, hand = false;
+            float low = 99;
+            for (Endless.Lit l : endLit) {
+                if (l.spot == null) continue;
+                if (l.role == Endless.LEFT || l.role == Endless.RIGHT) {
+                    hand = true;
+                    low = Math.min(low, l.spot.y);
+                } else {
+                    foot = true;
+                }
+            }
+            ground = hand && !foot && low <= 6;
+        }
+        board.setKicker(feetShown, feetShown && ground ? kickerFeet() : null);
         if (wall) endlessLights(true);
     }
 
@@ -3814,6 +4246,10 @@ public class MainActivity extends Activity {
             }
             if (now >= endAt) {
                 endlessNext();
+                if (endless.over()) {
+                    endlessOver();
+                    return;
+                }
                 // Kept in step with the clock; after a hold-up it doesn't race to catch up.
                 endAt = Math.max(endAt + endPace * 1000L, now + endPace * 500L);
                 endlessDraw(true);
@@ -3837,6 +4273,7 @@ public class MainActivity extends Activity {
         String head = "\u221E Endless \u00B7 " + Endless.label(endGrade, endAngle);
         long now = SystemClock.uptimeMillis();
         if (endless == null) return head;
+        if (endless instanceof Endless.Scripted) return routeText((Endless.Scripted) endless);
         int stage = endStage == 3 ? endWas : endStage;
         long left = endStage == 3 ? endLeft : endAt - now;
         if (stage <= 1) {
@@ -3921,7 +4358,7 @@ public class MainActivity extends Activity {
             if (picking == 4 && endStage == 4 && endless != null) endlessLights(true);
         }, 600);
         main.postDelayed(endTick, 1500);
-        toast("Time! " + clock(endClimbed) + " on the wall, " + endCount + " holds");
+        toast((endless instanceof Endless.Scripted ? "The end! " : "Time! ") + clock(endClimbed) + " on the wall, " + endCount + " holds");
         showModes();
     }
 
@@ -3945,7 +4382,10 @@ public class MainActivity extends Activity {
         endless = null;
         endLit = new ArrayList<>();
         endLabel = null;
-        if (board != null) board.setBeta(null, null);
+        if (board != null) {
+            board.setBeta(null, null);
+            board.setKicker(false, null);
+        }
         if (was) {
             Board.jugs = prefs.getBoolean(jugsKey(), false);
             endOverlay(true);
@@ -3984,6 +4424,15 @@ public class MainActivity extends Activity {
     }
 
     /** What the AI setter made. */
+    /** "Red light = both holds: 2024 E5 and 2016 E5." for the note of an AI problem. */
+    private static String bothSaid(Maker.Made m) {
+        StringBuilder b = new StringBuilder();
+        for (Maker.Spot[] two : m.sharedLights()) {
+            b.append(b.length() == 0 ? "Red light = both holds: " : "; ").append(two[0].hold.label).append(" and ").append(two[1].hold.label);
+        }
+        return b.length() == 0 ? "" : b + ".\n";
+    }
+
     private static final class AiOut {
         Problem problem;
         String note = "";
@@ -4027,8 +4476,13 @@ public class MainActivity extends Activity {
 
     private void buildAi(final AiParams a) {
         if (a == null) return;
-        a.grade = Math.max(0, Math.min(a.like != null ? Grades.FONT.length - 1 : Maker.MAX_GRADE, a.grade));
+        a.grade = Math.max(a.jugs && a.like == null ? -1 : 0, Math.min(a.like != null ? Grades.FONT.length - 1 : Maker.MAX_GRADE, a.grade));
         final boolean mix = a.target.startsWith("mix");
+        if (mix && !Board.isDefaultLayout()) {
+            // The setter for the whole wall learned on our wall: it knows no other layout.
+            toast("On this wall the AI sets on one board at a time: choose the board under \u2728 AI problem");
+            return;
+        }
         final String targetSetup = mix ? Board.MIXED : a.target;
         if (!targetSetup.equals(setup)) {
             if (editing) {
@@ -4138,10 +4592,16 @@ public class MainActivity extends Activity {
         final Maker.Ask q = new Maker.Ask();
         q.aim = Maker.aim(a.grade, a.feel, a.feet, a.angle, a.target);
         q.moveAim = Maker.moveAim(a.grade, a.feel);
+        // Asked for easier than the MoonBoard holds give, with our jugs in play: mostly jugs then.
+        final int floor = Endless.base(a.angle), need = a.jugs ? Math.max(0, floor - a.grade) : 0;
+        q.jugBias = 1.6f * Math.min(3, need);
         q.angle = a.angle;
         q.length = a.length;
         q.reach = Maker.variedReach(a.focus == 4 ? Math.min(11, a.reach + 2) : a.reach, rnd);
-        q.pairs = 0;        // one light, one hold: red is for the feet now
+        // The mixed wall, one problem in four: both holds of one light, which then shows red.
+        // Not with foot holds asked for: red is theirs then, and a light is for one hold.
+        final boolean pair = mix && !a.feet && rnd.nextInt(4) == 0;
+        q.pairs = pair ? 1 : 0;
         q.footSpots = forFeet;
         // The easier grades: a gaston gets a hold under it for a foot.
         q.gastonFeet = a.grade <= Maker.GASTON_FOOT_TO;
@@ -4155,6 +4615,7 @@ public class MainActivity extends Activity {
                 Problem p = problemOf(m, a, mix);
                 if (have.contains(p.key())) continue;          // someone already set this one
                 double k = Maker.rank(m, q) + 1.2 * focusScore(m, a.focus);
+                if (pair && !m.sharedLights().isEmpty()) k += 3;
                 if (nearCopy(p, bench)) k -= 2;                // only if there is nothing else
                 if (k > bestRank) {
                     bestRank = k;
@@ -4164,16 +4625,28 @@ public class MainActivity extends Activity {
             }
         }
         if (made == null) return null;
+        // Under the easiest the MoonBoard holds give, the AI names the grade by the jugs it used:
+        // with half or more of the holds jugs, one step under that easiest; with fewer, that easiest.
+        int named = a.grade;
+        final float share = best.jugShare();
+        if (need > 0) {
+            named = share >= 0.5f ? Math.max(a.grade, floor - 1) : floor;
+            made.grade = Grades.name(named);
+        }
         float guess = Maker.felt(best.grade, a.feel, a.feet, a.angle, a.target);
         String moves = best.beta.describe();
         List<String> feet = new ArrayList<>(), under = new ArrayList<>(), jugged = new ArrayList<>();
         for (Maker.Spot s : best.all()) if (s.jug) jugged.add(s.hold.label.replace(" jug", ""));
-        if (a.feet) Maker.addFeet(best, forFeet, 3, rnd);
+        if (a.feet) {
+            Maker.kicker = kickerSpots(mix, a.target);
+            Maker.addFeet(best, forFeet, 3, rnd);
+        }
         boolean red = false;
         for (Maker.Spot f : best.feet) {
             String t = tokenOf(f, mix);
             // Red where a hold can show it; elsewhere a hold for the feet looks like any other.
-            if (Board.footOk(f.set, mix)) {
+            // (And like any other when a light's two holds are both used: red says that then.)
+            if (Board.footOk(f.set, mix) && best.sharedLights().isEmpty()) {
                 made.feet.add(t);
                 red = true;
             } else {
@@ -4183,15 +4656,17 @@ public class MainActivity extends Activity {
         }
         if (!best.feet.isEmpty()) made.holdsChanged();
         // Said when the holds look like quite another grade than the one asked for.
-        String odd = Math.abs(guess - a.grade) < 1.5f ? ""
+        String odd = Math.abs(guess - named) < 1.5f || need > 0 ? ""
                 : " (looks more like " + Grades.FONT[Math.max(0, Math.min(Grades.FONT.length - 1, Math.round(guess)))] + ")";
         AiOut out = new AiOut();
         out.problem = made;
         out.note = String.format(Locale.ROOT, "AI problem \u00B7 %s%s \u00B7 biggest move %.0f cm%s\n%s%s%s%s%sChange any hold, then Save.",
-                Grades.FONT[a.grade], odd, best.crux * Maker.HOLE_CM,
+                Grades.name(named), odd, best.crux * Maker.HOLE_CM,
                 q.reach == a.reach || a.focus == 4 ? "" : " \u00B7 reach " + q.reach + " this time",
-                moves.isEmpty() ? "" : "Hands: " + moves + ".\n", focusSaid(best, a.focus),
-                jugged.isEmpty() ? "" : "Our own jug" + (jugged.size() > 1 ? "s" : "") + ": " + android.text.TextUtils.join(", ", jugged) + ".\n",
+                moves.isEmpty() ? "" : "Hands: " + moves + ".\n", focusSaid(best, a.focus) + bothSaid(best),
+                jugged.isEmpty() ? "" : "Our own jug" + (jugged.size() > 1 ? "s" : "") + ": " + android.text.TextUtils.join(", ", jugged)
+                        + (need > 0 ? (share >= 0.5f ? " (half or more of the holds, so " : " (under half of the holds, so ") + Grades.name(named) + ")" : "")
+                        + ".\n",
                 under.isEmpty() ? "" : "Foot under the gaston: " + android.text.TextUtils.join(", ", under) + ". ",
                 feet.isEmpty() ? "" : "For the feet" + (red ? " (red)" : "") + ": " + android.text.TextUtils.join(", ", feet) + ". ");
         return out;
@@ -4321,7 +4796,7 @@ public class MainActivity extends Activity {
     private Problem newAiProblem(AiParams a) {
         Problem p = new Problem();
         p.name = ProblemSetter.name(rnd);
-        p.grade = Grades.FONT[a.grade];
+        p.grade = Grades.name(a.grade);
         p.angle = a.angle;
         p.setter = AI_SETTER;
         p.date = today();
@@ -4369,7 +4844,7 @@ public class MainActivity extends Activity {
         {"ai", "\u2728 AI problems, \"more like this\" and \u221E Climb"},
         {"lists", "\u2630 Lists, circuits and sessions"},
         {"queue", "\uD83D\uDC65 Queue and what's lit now (with a backup computer)"},
-        {"games", "\uD83C\uDFAE Games: add-on, messages, party lights"},
+        {"games", "\uD83C\uDFAE Games: add-on, eliminate, messages, party lights"},
         {"random", "\uD83C\uDFB2 Random pick"},
         {"rest", "\u23F1 Rest timer on the wall"},
         {"beta", "\uD83D\uDD90 Beta: which hand goes where"},
@@ -4514,6 +4989,8 @@ public class MainActivity extends Activity {
             showAddOnBar();
         } else if (picking == 4) {
             showEndlessBar();
+        } else if (picking == 5) {
+            showRouteBar();
         } else if (!fList.isEmpty() && circuit == null) {
             modeBox.addView(modeRow("List \u00B7 " + fList + " \u00B7 " + shown.size() + (shown.size() == 1 ? " problem" : " problems"),
                     "All problems", (Runnable) () -> showList("")));
@@ -4525,6 +5002,7 @@ public class MainActivity extends Activity {
                         refilterNow();
                     }));
         }
+        if (elim != null && current == elim.shown && picking == 0 && !editing) showElimBar();
         if (circuit != null) {
             int at = current == null ? -1 : shown.indexOf(current);
             modeBox.addView(modeRow("Circuit \u00B7 " + circuit + " \u00B7 " + (at < 0 ? "pick a problem" : (at + 1) + " of " + shown.size()),
@@ -4624,6 +5102,7 @@ public class MainActivity extends Activity {
 
     /** Out of whatever is going on that a new task (the editor, the AI, another board) can't share the board with. */
     private void endModes() {
+        elim = null;
         if (picking != 0) endPick(false);
         closeBeta();
         stopCircuit();
@@ -5152,7 +5631,7 @@ public class MainActivity extends Activity {
     private static float holdX(String token) {
         String set = Board.setOf(token, "");
         float x = Board.col(Board.holdOf(token));
-        if (!set.isEmpty()) x += (Board.side(set) == 'B' ? Board.COLS : 0) + (Board.isShifted(set) ? (Board.side(set) == 'B' ? 0.5f : -0.5f) : 0f);
+        if (!set.isEmpty()) x += (Board.side(set) == 'B' ? Board.COLS + Board.gap() : 0) + Board.shiftX(set);
         return x;
     }
 
@@ -5379,9 +5858,10 @@ public class MainActivity extends Activity {
                 listOnly = false;
             }
             arrangeBody();
-            infoText.setText(mode == 1 ? "Find by hold" : mode == 2 ? "Missing holds" : mode == 4 ? "Endless route" : "Add-on");
+            infoText.setText(mode == 1 ? "Find by hold" : mode == 2 ? "Missing holds" : mode == 4 ? "Endless route" : mode == 5 ? "Your \u221E climb" : "Add-on");
             showModes();
             if (mode == 4) endlessDraw(true);
+            if (mode == 5) routeDraw();
         });
     }
 
@@ -5408,7 +5888,17 @@ public class MainActivity extends Activity {
             for (int i = 0; i < n; i++) (i < Math.min(2, n - 1) ? pickShown.start : i == n - 1 ? pickShown.end : pickShown.moves).add(addOnHolds.get(i));
         } else if (picking == 4) {
             // The holds lit now, hands and feet alike: one kind of light for all of them.
-            for (Endless.Lit l : endLit) pickShown.moves.add(endToken(l.spot));
+            for (Endless.Lit l : endLit) {
+                String t = l.token != null ? l.token : endToken(l.spot);
+                if (!pickShown.moves.contains(t)) pickShown.moves.add(t);
+            }
+        } else if (picking == 5) {
+            // The ten moves on screen; hold 1 in the colour of a start hold.
+            for (int i = routeFrom, n = Math.min(routeHolds.size(), routeFrom + ROUTE_SHOWN); i < n; i++) {
+                String t = routeHolds.get(i);
+                if (pickShown.start.contains(t) || pickShown.moves.contains(t)) continue;
+                (i == 0 ? pickShown.start : pickShown.moves).add(t);
+            }
         }
         pickShown.holdsChanged();
     }
@@ -5425,6 +5915,8 @@ public class MainActivity extends Activity {
             pickChanged();
         } else if (picking == 3) {
             addOnTap(token);
+        } else if (picking == 5) {
+            routeAdd(token);
         }
     }
 
@@ -5440,6 +5932,7 @@ public class MainActivity extends Activity {
     private void endPick(boolean toList) {
         if (picking == 0) return;
         if (picking == 4) stopEndless();
+        if (picking == 5) board.setBeta(null, null);
         picking = 0;
         board.setEditing(false, null);
         if (toList && pages) showingProblem = false;
@@ -5938,24 +6431,30 @@ public class MainActivity extends Activity {
             main.post(() -> {
                 if (destroyed || !boardKey.equals(setup)) return;
                 final List<String> files = new ArrayList<>(names.keySet());
-                String[] items = new String[files.size()];
-                for (int i = 0; i < items.length; i++) {
-                    items[i] = "\u25B6 " + videoSaid(files.get(i)) + (names.get(files.get(i)) ? "" : "  (on the backup computer)");
+                final List<String> urls = linksOf(boardKey, p.key());
+                final List<String> items = new ArrayList<>();
+                for (String u : urls) items.add("\uD83D\uDD17 " + linkSaid(u));
+                for (String f : files) {
+                    items.add("\u25B6 " + videoSaid(f) + (names.get(f) ? "" : "  (on the backup computer)"));
                 }
-                AlertDialog.Builder b = new AlertDialog.Builder(this)
+                final int nl = urls.size(), nv = files.size();
+                items.add("\uFF0B Add a link to a video (Instagram, YouTube\u2026)");
+                items.add("\uD83D\uDD0E Look for it on YouTube");
+                items.add("\uD83D\uDD0E Look for it on Instagram");
+                new AlertDialog.Builder(this)
                         .setTitle("Videos \u00B7 " + p.name)
                         .setPositiveButton("Record", (d, w) -> takeVideo(p, true))
                         .setNeutralButton("From the phone", (d, w) -> takeVideo(p, false))
-                        .setNegativeButton("Close", null);
-                if (items.length == 0) {
-                    b.setMessage("No video of this problem yet. Record one, or pick one from the phone: it shows how it's "
-                            + "climbed" + (backupKnown() ? ", for you and for everyone who uses the same backup computer." : ".")
-                            + (say.isEmpty() ? "" : "\n\n" + say));
-                } else {
-                    b.setItems(items, (d, w) -> videoMenu(p, boardKey, files.get(w)));
-                }
-                b.show();
-                if (!say.isEmpty() && items.length > 0) toast(say);
+                        .setNegativeButton("Close", null)
+                        .setItems(items.toArray(new String[0]), (d, w) -> {
+                            if (w < nl) linkMenu(p, boardKey, urls.get(w));
+                            else if (w < nl + nv) videoMenu(p, boardKey, files.get(w - nl));
+                            else if (w == nl + nv) askLink(p, boardKey);
+                            else findBeta(p, boardKey, w == nl + nv + 1);
+                        })
+                        .show();
+                if (nl + nv == 0 && say.isEmpty()) toast("No video of this climb yet: record one, pick one from the phone, or add a link");
+                if (!say.isEmpty()) toast(say);
             });
         });
     }
@@ -6235,7 +6734,7 @@ public class MainActivity extends Activity {
             finishSession(picked, minutes);
             return;
         }
-        if (!tool("ai")) {
+        if (!tool("ai") || (isMixed() && !Board.isDefaultLayout())) {
             toast("This board has too few problems at those grades for a session");
             return;
         }
@@ -6321,6 +6820,618 @@ public class MainActivity extends Activity {
         if (!listsChanged()) return;
         toast("\"" + name + "\": " + count + " problems for about " + minutes + " minutes. It's kept under Lists.");
         startCircuit(name, prefs.getInt("circuitRest", 120));
+    }
+
+    // ------------------------------------------------------------ an endless climb of your own
+    // Set by tapping the holds in the order they are climbed (a hold may come more than once);
+    // ten moves are on screen at a time, picked with the slider. Saved with its own seconds per
+    // move, and played by the endless route's player: 20 seconds to get on, then a hold a move.
+
+    private static final int ROUTE_SHOWN = 10;
+    private final List<String> routeHolds = new ArrayList<>();
+    private int routeFrom;                  // the first of the moves on screen (0 = hold 1)
+    private Route routeOf = new Route();    // its name and timing, as saved or chosen last
+    private String routeOld;                // the saved one being changed; null for a new one
+    private boolean routeDirty;
+    private TextView routeLabel;
+
+    private SharedPreferences routePrefs() {
+        return getSharedPreferences("routes", MODE_PRIVATE);
+    }
+
+    private String routeKey() {
+        return (Board.gym ? "g:" : "h:") + setup;
+    }
+
+    private List<Route> routes() {
+        return Route.all(routePrefs().getString(routeKey(), ""));
+    }
+
+    private void showRoutes() {
+        if (loading) {
+            toast("Still loading this board. Try again in a moment.");
+            return;
+        }
+        final List<String> items = new ArrayList<>();
+        final List<Runnable> acts = new ArrayList<>();
+        for (final Route r : routes()) {
+            items.add(r.name + "  \u00B7  " + r.holds.size() + " holds  \u00B7  " + r.pace + " s a move" + (r.again ? "  \u00B7  loops" : ""));
+            acts.add(() -> routeMenu(r));
+        }
+        final Route draft = Route.parse(routePrefs().getString("draft:" + routeKey(), ""));
+        if (draft != null && !draft.holds.isEmpty()) {
+            final String old = routePrefs().getString("draftOld:" + routeKey(), "");
+            items.add("Carry on with the one that isn't saved yet (" + draft.holds.size() + " holds)");
+            acts.add(() -> editRoute(draft, old.isEmpty() ? null : old, true));
+        }
+        items.add("+ Set one of your own\u2026");
+        acts.add(() -> editRoute(null, null, false));
+        new AlertDialog.Builder(this)
+                .setTitle("\u221E climbs of your own")
+                .setItems(items.toArray(new String[0]), (d, w) -> acts.get(w).run())
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private void routeMenu(final Route r) {
+        new AlertDialog.Builder(this)
+                .setTitle(r.name)
+                .setItems(new String[]{"Climb it", "Change it (holds, name, timing)", "Delete it"}, (d, w) -> {
+                    if (w == 0) {
+                        playRoute(r);
+                    } else if (w == 1) {
+                        editRoute(r, r.name, false);
+                    } else {
+                        new AlertDialog.Builder(this)
+                                .setMessage("Delete \"" + r.name + "\" (" + r.holds.size() + " holds)? This can't be undone.")
+                                .setPositiveButton("Delete", (d2, w2) -> {
+                                    List<Route> all = routes();
+                                    for (int i = all.size() - 1; i >= 0; i--) if (all.get(i).name.equals(r.name)) all.remove(i);
+                                    routePrefs().edit().putString(routeKey(), Route.text(all)).apply();
+                                    toast("Deleted");
+                                })
+                                .setNegativeButton("Keep it", null)
+                                .show();
+                    }
+                })
+                .show();
+    }
+
+    private void editRoute(Route from, String old, boolean dirty) {
+        routeHolds.clear();
+        if (from != null) routeHolds.addAll(from.holds);
+        routeOf = from != null ? from.copy() : new Route();
+        if (from == null) routeOf.pace = Math.max(3, Math.min(20, prefs.getInt("endPace", 5)));
+        routeOld = old;
+        routeDirty = dirty;
+        routeFrom = Math.max(0, routeHolds.size() - ROUTE_SHOWN);
+        startPick(5);
+    }
+
+    private void routeAdd(String token) {
+        int n = routeHolds.size();
+        if (n > 0 && routeHolds.get(n - 1).equals(token)) {
+            toast("That is the hold you are on: tap the next one");
+            return;
+        }
+        if (n >= Route.MOST) {
+            toast("That is as long as one can be: " + Route.MOST + " holds");
+            return;
+        }
+        routeHolds.add(token);
+        routeChanged();
+    }
+
+    /** A hold more or less: the last ten are on screen again, and what there is is kept in case the app is closed. */
+    private void routeChanged() {
+        routeDirty = true;
+        routeFrom = Math.max(0, routeHolds.size() - ROUTE_SHOWN);
+        Route d = routeOf.copy();
+        d.holds.clear();
+        d.holds.addAll(routeHolds);
+        routePrefs().edit().putString("draft:" + routeKey(), d.line())
+                .putString("draftOld:" + routeKey(), routeOld == null ? "" : routeOld).apply();
+        routeDraw();
+        showModes();
+    }
+
+    private void routeDrop() {
+        routePrefs().edit().remove("draft:" + routeKey()).remove("draftOld:" + routeKey()).apply();
+        routeHolds.clear();
+        routeDirty = false;
+        routeOld = null;
+    }
+
+    /** The moves on screen, each hold with its number (a hold that comes twice in them shows both). */
+    private void routeDraw() {
+        if (picking != 5 || board == null) return;
+        fillPick();
+        Map<String, String> labels = new LinkedHashMap<>();
+        for (int i = routeFrom, n = Math.min(routeHolds.size(), routeFrom + ROUTE_SHOWN); i < n; i++) {
+            String t = routeHolds.get(i), had = labels.get(t);
+            labels.put(t, had == null ? String.valueOf(i + 1) : had + "\u00B7" + (i + 1));
+        }
+        board.setProblem(pickShown, setup);
+        board.setBeta(labels, null);
+    }
+
+    private String routeBarText() {
+        int n = routeHolds.size();
+        if (n == 0) return "Your \u221E climb \u00B7 tap the holds in the order you climb them. A hold can come more than once.";
+        return "Your \u221E climb \u00B7 " + n + (n == 1 ? " hold" : " holds")
+                + (n > ROUTE_SHOWN ? " \u00B7 showing " + (routeFrom + 1) + " to " + Math.min(n, routeFrom + ROUTE_SHOWN) : "")
+                + " \u00B7 tap hold " + (n + 1);
+    }
+
+    private void showRouteBar() {
+        final int n = routeHolds.size();
+        List<Object> b = new ArrayList<>();
+        if (jugSpots() > 0) {
+            b.add(Board.jugs ? "Jugs: on" : "Jugs: off");
+            b.add((Runnable) () -> {
+                setJugs(!Board.jugs);
+                showModes();
+            });
+        }
+        b.add("Undo");
+        b.add((Runnable) () -> {
+            if (routeHolds.isEmpty()) return;
+            routeHolds.remove(routeHolds.size() - 1);
+            routeChanged();
+        });
+        b.add("Save\u2026");
+        b.add((Runnable) this::routeSave);
+        b.add("\u2715");
+        b.add((Runnable) this::routeAskQuit);
+        LinearLayout row = modeRow(phone || twoPane, routeBarText(), b.toArray());
+        routeLabel = (TextView) row.getChildAt(0);
+        modeBox.addView(row);
+        if (n <= ROUTE_SHOWN) return;
+        // Which ten moves are on screen: all the way left is hold 1, all the way right the newest.
+        LinearLayout slide = new LinearLayout(this);
+        slide.setGravity(Gravity.CENTER_VERTICAL);
+        slide.setBackgroundColor(Color.rgb(255, 243, 205));
+        slide.setPadding(dp(10), 0, dp(10), dp(4));
+        TextView first = new TextView(this), last = new TextView(this);
+        first.setText("1");
+        last.setText(String.valueOf(n));
+        for (TextView t : new TextView[]{first, last}) {
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            t.setTextColor(Color.rgb(60, 50, 20));
+        }
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(n - ROUTE_SHOWN);
+        bar.setProgress(Math.max(0, Math.min(n - ROUTE_SHOWN, routeFrom)));
+        bar.setContentDescription("Which ten moves are shown");
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar sb, int v, boolean user) {
+                if (!user || picking != 5) return;
+                routeFrom = v;
+                routeDraw();
+                if (routeLabel != null) routeLabel.setText(routeBarText());
+            }
+
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        });
+        slide.addView(first);
+        slide.addView(bar, new LinearLayout.LayoutParams(0, dp(36), 1));
+        slide.addView(last);
+        modeBox.addView(slide);
+    }
+
+    private void routeAskQuit() {
+        if (!routeDirty || routeHolds.isEmpty()) {
+            routeDrop();
+            endPick(false);
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage("This \u221E climb has " + routeHolds.size() + " holds and isn't saved.")
+                .setPositiveButton("Save\u2026", (d, w) -> routeSave())
+                .setNeutralButton("Throw it away", (d, w) -> {
+                    routeDrop();
+                    endPick(false);
+                })
+                .setNegativeButton("Keep setting", null)
+                .show();
+    }
+
+    private void routeSave() {
+        if (routeHolds.size() < 3) {
+            toast("Tap at least three holds first");
+            return;
+        }
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setPadding(dp(20), dp(4), dp(20), 0);
+        final EditText name = new EditText(this);
+        name.setHint("Name");
+        name.setSingleLine(true);
+        name.setText(routeOf.name);
+        p.addView(name);
+        String[] secs = new String[18];
+        for (int i = 0; i < secs.length; i++) secs[i] = (i + 3) + " seconds";
+        final Spinner pace = spinner(secs, clamp(routeOf.pace - 3, secs.length));
+        p.addView(label("Time for each move (after 20 seconds to get on holds 1 and 2)"));
+        p.addView(pace);
+        final Spinner lit = spinner(new String[]{"3 holds", "4 holds", "5 holds", "6 holds"}, clamp(routeOf.lit - 3, 4));
+        p.addView(label("Lit at a time"));
+        p.addView(lit);
+        final CheckBox again = new CheckBox(this);
+        again.setText("At the last hold, carry on from hold 1 again (a loop)");
+        again.setChecked(routeOf.again);
+        p.addView(again);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(p);
+        testDialogView = sv;
+        final Runnable[] save = new Runnable[2];
+        for (int k = 0; k < 2; k++) {
+            final boolean climb = k == 1;
+            save[k] = () -> {
+                routeOf.name = Route.clean(name.getText().toString());
+                routeOf.pace = pace.getSelectedItemPosition() + 3;
+                routeOf.lit = lit.getSelectedItemPosition() + 3;
+                routeOf.again = again.isChecked();
+                List<Route> all = routes();
+                if (routeOf.name.isEmpty()) routeOf.name = "My \u221E climb " + (all.size() + 1);
+                for (Route r : all) {
+                    if (r.name.equalsIgnoreCase(routeOf.name) && !r.name.equals(routeOld)) {
+                        toast("You have one called \"" + r.name + "\" already: give this one another name");
+                        routeSave();
+                        return;
+                    }
+                }
+                Route r = routeOf.copy();
+                r.holds.clear();
+                r.holds.addAll(routeHolds);
+                int at = -1;
+                for (int i = all.size() - 1; i >= 0; i--) {
+                    if (all.get(i).name.equals(routeOld)) {
+                        all.remove(i);
+                        at = i;
+                    }
+                }
+                if (at >= 0) all.add(Math.min(at, all.size()), r);
+                else all.add(r);
+                routePrefs().edit().putString(routeKey(), Route.text(all)).apply();
+                routeDrop();
+                if (climb) {
+                    playRoute(r);
+                } else {
+                    endPick(false);
+                    toast("Saved. It is under \u221E Climb, \"Your own\u2026\"");
+                }
+            };
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Save your \u221E climb \u00B7 " + routeHolds.size() + " holds")
+                .setView(sv)
+                .setPositiveButton("Save", (d, w) -> save[0].run())
+                .setNeutralButton("Save and climb", (d, w) -> save[1].run())
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Plays a climb of your own with the endless route's player. */
+    private void playRoute(Route r) {
+        if (loading) {
+            toast("Still loading this board. Try again in a moment.");
+            return;
+        }
+        if (picking == 3) {
+            toast("End the add-on game first");
+            return;
+        }
+        boolean anyJug = false;
+        for (String t : r.holds) anyJug |= Board.emptySpot(Board.setOf(t, setup), Board.holdOf(t));
+        endlessNext = new Endless.Scripted(r.name, r.holds, r.lit, r.again);
+        endJugsNext = anyJug || prefs.getBoolean(jugsKey(), false);
+        endSetNext = new long[]{r.pace, 0, 0, 40};
+        startPick(4);
+    }
+
+    private String routeText(Endless.Scripted r) {
+        long now = SystemClock.uptimeMillis();
+        String head = "\u221E " + r.name;
+        int stage = endStage == 3 ? endWas : endStage;
+        long left = endStage == 3 ? endLeft : endAt - now;
+        if (stage <= 1) {
+            return head + (stage == 1 ? " \u00B7 go!" : " \u00B7 get on holds 1 and 2 \u00B7 starts in " + (Math.max(0, left) + 999) / 1000 + " s")
+                    + (endStage == 3 ? " \u00B7 paused" : "");
+        }
+        String time = clock(endClimbedNow());
+        if (endStage == 4) return head + " \u00B7 the end \u00B7 " + time + " \u00B7 " + endCount + " holds";
+        return head + " \u00B7 " + time + " \u00B7 hold " + r.number() + " of " + r.size() + (r.laps() > 0 ? " \u00B7 time round " + (r.laps() + 1) : "")
+                + (endStage == 3 ? " \u00B7 paused" : " \u00B7 next in " + (Math.max(0, left) + 999) / 1000 + " s (every " + endPace + ")");
+    }
+
+    // ------------------------------------------------------------------ the eliminate game
+    // The AI sets a problem with many holds. Every round one hold comes off (Eliminate.order):
+    // never the first start hold or the finish, and so that the rest stay evenly spread. It ends
+    // at three holds. Nothing is saved: the rounds are shown and lit like any problem.
+
+    private static final class Elim {
+        Problem base;                               // the problem with all its holds
+        final List<String> out = new ArrayList<>(); // the holds, in the order they come off
+        int gone;                                   // how many are off now
+        Problem shown;                              // the round on screen
+        String[] looks;                             // the grade each round looks like, where the setter can tell
+        int grade, angle, holds;                    // as asked, for "Again"
+    }
+
+    private Elim elim;
+
+    private void askEliminate() {
+        if (!tool("ai") && !tool("games")) return;
+        if (loading) {
+            toast("Still loading this board. Try again in a moment.");
+            return;
+        }
+        if (isMixed() && !Board.isDefaultLayout()) {
+            toast("On this wall the AI sets on one board at a time: choose a board first");
+            return;
+        }
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setPadding(dp(20), dp(4), dp(20), 0);
+        TextView intro = new TextView(this);
+        intro.setText("The AI sets a climb with plenty of holds. Everyone climbs it, then \"Take one off\": a hold goes. "
+                + "The first start hold and the finish always stay, and the holds that are left stay evenly spread. "
+                + "It ends at three holds.");
+        intro.setTextSize(13);
+        p.addView(intro);
+        final Spinner grade = spinner(java.util.Arrays.copyOf(gradeLabels(), Maker.MAX_GRADE + 1),
+                clamp(prefs.getInt("elimGrade", Math.max(0, prefs.getInt("aiGrade", 4))), Maker.MAX_GRADE + 1));
+        p.addView(label("How hard it starts"));
+        p.addView(grade);
+        final Spinner angle = spinner(new String[]{"40\u00B0", "25\u00B0"}, clamp(prefs.getInt("aiAngle", 0), 2));
+        p.addView(label("Wall angle"));
+        p.addView(angle);
+        final TextView count = label("");
+        final SeekBar holds = new SeekBar(this);
+        holds.setMax(9);                    // 5 to 14 holds
+        holds.setProgress(Math.max(0, Math.min(9, prefs.getInt("elimHolds", 10) - 5)));
+        final Runnable say = () -> count.setText("Holds to start with: " + (holds.getProgress() + 5)
+                + " (" + (holds.getProgress() + 2) + " rounds of taking one off)");
+        holds.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b, int v, boolean user) {
+                say.run();
+            }
+
+            public void onStartTrackingTouch(SeekBar b) {
+            }
+
+            public void onStopTrackingTouch(SeekBar b) {
+            }
+        });
+        say.run();
+        p.addView(count);
+        p.addView(holds);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(p);
+        testDialogView = sv;
+        new AlertDialog.Builder(this)
+                .setTitle("Eliminate")
+                .setView(sv)
+                .setPositiveButton("Start", (d, w) -> {
+                    int g = grade.getSelectedItemPosition(), n = holds.getProgress() + 5;
+                    int ang = angle.getSelectedItemPosition() == 1 ? 25 : 40;
+                    prefs.edit().putInt("elimGrade", g).putInt("elimHolds", n).putInt("aiAngle", angle.getSelectedItemPosition()).apply();
+                    startEliminate(g, ang, n);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private static int handHolds(Problem p) {
+        return p.start.size() + p.moves.size() + p.end.size();
+    }
+
+    /** A hold of a problem as the game sees it: where it is on the wall, and its light. */
+    private static Eliminate.H elimHold(String token, boolean mix, String boardKey, int angle) {
+        String set = mix ? Board.setOf(token, boardKey) : boardKey, h = Board.holdOf(token);
+        int col = Board.col(h), row = Board.row(h), pos = col * Board.ROWS + row - 1;
+        float x = mix ? Board.wallX(set, col) : col, y = mix ? Board.wallY(set, row) : row;
+        int led = (mix && Board.side(set) == 'B' ? 1000 : 0) + pos;
+        return new Eliminate.H(token, x, y, led, HoldInfo.of(set).grade(pos, angle));
+    }
+
+    private void startEliminate(final int grade, final int angle, final int n) {
+        if (loading || !canChange()) return;
+        endModes();
+        final boolean mix = isMixed();
+        final String boardKey = setup;
+        final AiParams a = new AiParams();
+        a.target = Board.gym ? setup : mix ? AI_MIX : setup;
+        a.grade = Math.max(0, Math.min(Maker.MAX_GRADE, grade));
+        a.angle = angle;
+        a.length = n <= 6 ? 0 : n <= 9 ? 1 : 2;
+        a.reach = Math.max(1, Math.min(11, prefs.getInt("aiReach", 6)));
+        a.feel = prefs.getInt("aiFeel", 0);
+        a.temperature = 1.0f;
+        a.jugs = Board.jugs;
+        final Map<String, boolean[]> walls = new HashMap<>();
+        final Map<String, boolean[]> jugWalls = a.jugs ? new HashMap<String, boolean[]>() : null;
+        final List<String> sets = new ArrayList<>(java.util.Arrays.asList(mix ? Board.HOME_SETUPS : new String[]{setup}));
+        for (String s : sets) {
+            walls.put(s, wallOf(s));
+            if (jugWalls != null) jugWalls.put(s, jugsOf(s));
+        }
+        final List<Problem> known = new ArrayList<>();
+        final int gen = ++aiGeneration;
+        final AlertDialog wait = new AlertDialog.Builder(this)
+                .setMessage("Setting a climb with " + n + " holds\u2026")
+                .setNegativeButton("Cancel", (d, w) -> {
+                    aiGeneration++;
+                    if (aiTask != null) aiTask.cancel(true);
+                })
+                .setCancelable(false)
+                .show();
+        aiTask = ai.submit(() -> {
+            Elim made = null;
+            String error = null;
+            try {
+                // A few tries: the one whose number of holds is nearest to what was asked.
+                Problem best = null;
+                int bestOff = Integer.MAX_VALUE;
+                for (int t = 0; t < 4 && bestOff > 0; t++) {
+                    AiOut o = makeAi(a, walls, jugWalls, known);
+                    if (o == null || o.problem == null) continue;
+                    int c = handHolds(o.problem), off = c >= n ? c - n : 2 * (n - c);
+                    if (off < bestOff) {
+                        bestOff = off;
+                        best = o.problem;
+                    }
+                }
+                if (best != null) made = elimOf(best, mix, boardKey, angle, n, sets);
+            } catch (Exception | OutOfMemoryError e) {
+                error = "The AI setter couldn't start: " + e.getMessage();
+            }
+            final Elim e = made;
+            final String err = error;
+            main.post(() -> {
+                if (destroyed) return;
+                wait.dismiss();
+                if (gen != aiGeneration || !boardKey.equals(setup)) return;
+                if (err != null || e == null) {
+                    toast(err != null ? err : "Couldn't set a climb for the game. Try another grade.");
+                    return;
+                }
+                e.grade = grade;
+                e.angle = angle;
+                e.holds = n;
+                elim = e;
+                int have = handHolds(e.base);
+                if (have != n) toast("This one has " + have + " holds: there was no good place for " + (have < n ? "more" : "fewer"));
+                showElim();
+            });
+        });
+    }
+
+    /** On the AI thread: the game for a problem: holds added or taken off to make n, and the order they go in. */
+    private Elim elimOf(Problem made, boolean mix, String boardKey, int angle, int n, List<String> sets) {
+        Elim e = new Elim();
+        Problem b = new Problem();
+        b.start.addAll(made.start);
+        b.moves.addAll(made.moves);
+        b.end.addAll(made.end);
+        b.grade = made.grade;
+        b.angle = angle;
+        if (b.start.isEmpty() || b.end.isEmpty()) return null;
+        List<Eliminate.H> holds = new ArrayList<>();
+        for (List<String> l : java.util.Arrays.asList(b.start, b.moves, b.end)) {
+            for (String t : l) holds.add(elimHold(t, mix, boardKey, angle));
+        }
+        // The first start hold is the lowest one; the finish, the highest.
+        Eliminate.H s = null, f = null;
+        for (Eliminate.H h : holds) {
+            if (b.start.contains(h.token) && (s == null || h.y < s.y || (h.y == s.y && h.x < s.x))) s = h;
+            if (b.end.contains(h.token) && (f == null || h.y > f.y)) f = h;
+        }
+        if (holds.size() < n) {
+            List<Eliminate.H> pool = new ArrayList<>();
+            for (String set : sets) {
+                for (int c = 0; c < Board.COLS; c++) {
+                    for (int r = 1, rows = Board.rows(set); r <= rows; r++) {
+                        String h = Board.name(c, r);
+                        if (!Board.hasHold(set, h)) continue;
+                        pool.add(elimHold(mix ? Board.canonicalToken(set + ":" + h) : h, mix, boardKey, angle));
+                    }
+                }
+            }
+            for (Eliminate.H h : Eliminate.fill(holds, pool, s.token, f.token, n)) {
+                holds.add(h);
+                b.moves.add(h.token);
+            }
+        }
+        List<String> order = Eliminate.order(holds, s.token, f.token);
+        // Too many: the first to go are never there.
+        while (holds.size() > n && order.size() > 1) {
+            String t = order.remove(0);
+            b.start.remove(t);
+            b.moves.remove(t);
+            b.end.remove(t);
+            for (int i = holds.size() - 1; i >= 0; i--) if (holds.get(i).token.equals(t)) holds.remove(i);
+        }
+        // Down to three holds, and no further.
+        while (holds.size() - order.size() < 3 && !order.isEmpty()) order.remove(order.size() - 1);
+        b.holdsChanged();
+        e.base = b;
+        e.out.addAll(order);
+        e.looks = new String[order.size() + 1];
+        for (int k = 0; k <= order.size(); k++) {
+            try {
+                Maker.Made m = madeOf(elimRound(e, k, angle), mix, mix ? "mix" : boardKey, angle, null);
+                if (m != null && m.beta != null && !m.beta.steps.isEmpty() && m.beta.skipped.isEmpty()) {
+                    e.looks[k] = Grades.FONT[Math.max(0, Math.min(Grades.FONT.length - 1, Math.round(m.grade)))];
+                }
+            } catch (RuntimeException x) {
+                // no guess for this round, then
+            }
+        }
+        return e;
+    }
+
+    /** The problem as it stands after k holds have come off. */
+    private static Problem elimRound(Elim e, int k, int angle) {
+        java.util.Set<String> off = new java.util.HashSet<>(e.out.subList(0, Math.min(k, e.out.size())));
+        Problem p = new Problem();
+        for (String h : e.base.start) if (!off.contains(h)) p.start.add(h);
+        for (String h : e.base.moves) if (!off.contains(h)) p.moves.add(h);
+        for (String h : e.base.end) if (!off.contains(h)) p.end.add(h);
+        int n = handHolds(p);
+        p.name = "Eliminate \u00B7 " + n + " holds";
+        p.grade = e.looks != null && k < e.looks.length && e.looks[k] != null ? e.looks[k] : e.base.grade;
+        p.angle = angle;
+        p.setter = AI_SETTER;
+        p.date = "";
+        p.holdsChanged();
+        return p;
+    }
+
+    private void showElim() {
+        if (elim == null) return;
+        Problem p = elimRound(elim, elim.gone, elim.angle);
+        elim.shown = p;
+        select(p);
+        if (!autoLight) light(p, false);
+    }
+
+    private void showElimBar() {
+        final int left = handHolds(elim.shown), round = elim.gone + 1;
+        String look = elim.looks != null && elim.gone < elim.looks.length && elim.looks[elim.gone] != null
+                ? " \u00B7 looks like " + elim.looks[elim.gone] : "";
+        boolean last = elim.gone >= elim.out.size();
+        String text = "Eliminate \u00B7 " + left + " holds" + look + (last ? " \u00B7 the last round" : " \u00B7 round " + round);
+        Runnable back = () -> {
+            if (elim == null) return;
+            if (elim.gone == 0) {
+                toast("All the holds are on");
+                return;
+            }
+            elim.gone--;
+            showElim();
+        };
+        Runnable stop = () -> {
+            elim = null;
+            showModes();
+        };
+        if (last) {
+            final int g = elim.grade, ang = elim.angle, n = elim.holds;
+            modeBox.addView(modeRow(text, "New game", (Runnable) () -> startEliminate(g, ang, n), "Put one back", back, "\u2715", stop));
+        } else {
+            modeBox.addView(modeRow(text, "Take one off", (Runnable) () -> {
+                if (elim == null || elim.gone >= elim.out.size()) return;
+                String t = elim.out.get(elim.gone);
+                elim.gone++;
+                toast("Off: " + pretty(t));
+                showElim();
+            }, "Put one back", back, "\u2715", stop));
+        }
     }
 
     // ------------------------------------------------------------------ the add-on game
@@ -6595,10 +7706,11 @@ public class MainActivity extends Activity {
     private void showGames() {
         new AlertDialog.Builder(this)
                 .setTitle("\uD83C\uDFAE Games")
-                .setItems(new String[]{"Add-on \u00B7 take turns adding a hold", "\uD83D\uDCAC Message \u00B7 write on the wall in lights",
-                        "\uD83C\uDF89 Party lights"}, (d, w) -> {
+                .setItems(new String[]{"Add-on \u00B7 take turns adding a hold", "Eliminate \u00B7 an AI climb loses a hold every round",
+                        "\uD83D\uDCAC Message \u00B7 write on the wall in lights", "\uD83C\uDF89 Party lights"}, (d, w) -> {
                     if (w == 0) leaveDraft(this::askAddOn);
-                    else if (w == 1) leaveDraft(this::showMessage);
+                    else if (w == 1) leaveDraft(this::askEliminate);
+                    else if (w == 2) leaveDraft(this::showMessage);
                     else startParty();
                 })
                 .show();
@@ -6617,8 +7729,19 @@ public class MainActivity extends Activity {
      * MoonBoard's own LED box (somebody else's board, or another gym).
      */
     private boolean piInUse() {
-        return boardOn("2017", false) || boardOn("2019", false) || boardOn(Board.MIXED, false)
-                || (!Board.gym && setup != null && (isMixed() || Board.side(setup) == 'B'));
+        if (!Board.hasSide('B')) return false;          // a wall of one board
+        if (boardOn(Board.MIXED, false)) return true;
+        for (String s : Board.HOME_SETUPS) if (Board.side(s) == 'B' && boardOn(s, false)) return true;
+        return !Board.gym && setup != null && (isMixed() || Board.side(setup) == 'B');
+    }
+
+    /** The mixed wall's legend: the two layers of a board that has both. */
+    private static String[] wallLegendSets() {
+        for (char side : new char[]{'A', 'B'}) {
+            String by = Board.layerSet(side, true);
+            if (by != null) return new String[]{Board.layerSet(side, false), by};
+        }
+        return new String[]{Board.layerSet('A', false)};
     }
 
     /** A backup computer has just turned up for the first time: the queue's buttons can show now. */
@@ -6644,16 +7767,18 @@ public class MainActivity extends Activity {
         String sound = prefs.getString("beginSound", "");
         new AlertDialog.Builder(this)
                 .setTitle("Set up")
-                .setItems(new String[]{"Boards you have", "Buttons to show", "Holds on the wall\u2026", "Missing or broken holds",
+                .setItems(new String[]{"Boards you have", "My wall: boards and layers of holds\u2026", "Buttons to show",
+                        "Holds on the wall\u2026", "Missing or broken holds",
                         "Light test: find a dead light", "Sound when you press Begin" + (sound.isEmpty() ? "" : "  \u2713"),
                         "Your name and backup\u2026"}, (d, w) -> {
                     switch (w) {
                         case 0: pickBoardsOwned(); break;
-                        case 1: pickTools(); break;
-                        case 2: enter(); pickHoldSetBoard(); break;
-                        case 3: enter(); startPick(2); break;
-                        case 4: enter(); askLightTest(); break;
-                        case 5: askBeginSound(); break;
+                        case 1: showMyWall(); break;
+                        case 2: pickTools(); break;
+                        case 3: enter(); pickHoldSetBoard(); break;
+                        case 4: enter(); startPick(2); break;
+                        case 5: enter(); askLightTest(); break;
+                        case 6: askBeginSound(); break;
                         default: enter(); showBackup(); break;
                     }
                 })
@@ -6667,14 +7792,312 @@ public class MainActivity extends Activity {
         closeWelcome();
     }
 
+    // ------------------------------------------------------------------ my wall
+
+    /** The full-size boards: the ones that can share a wall. */
+    private static List<String> fullBoards() {
+        List<String> out = new ArrayList<>();
+        for (String s : Board.SETUPS) if (Board.rows(s) == Board.ROWS) out.add(s);
+        return out;
+    }
+
+    /**
+     * Set up: how the home wall is built. One or two boards; on each a MoonBoard set on the grid
+     * (its holds above the lights) and, if you like, a second layer half a hole down and to the
+     * left or right of each light: another MoonBoard set, or holds of your own.
+     */
+    private void showMyWall() {
+        final List<String> boards = fullBoards();
+        final String[] onNames = new String[boards.size()], byNames = new String[boards.size() + 2];
+        byNames[0] = "Nothing";
+        for (int i = 0; i < boards.size(); i++) {
+            onNames[i] = Board.setupName(boards.get(i));
+            byNames[i + 1] = Board.setupName(boards.get(i));
+        }
+        final int ownAt = byNames.length - 1;
+        byNames[ownAt] = "Holds of our own (jugs)";
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setPadding(dp(20), dp(4), dp(20), 0);
+        TextView intro = new TextView(this);
+        intro.setText("Each board has its own LED box. A MoonBoard hold set goes on the grid: its holds are above the lights. "
+                + "A second layer of holds can sit half a hole lower, to the left or right of each light: another "
+                + "MoonBoard set, or holds of your own. A light shows blue for the hold above it and green for the hold beside it.");
+        intro.setTextSize(13);
+        p.addView(intro);
+        final Spinner count = spinner(new String[]{"Two boards, side by side", "One board"}, Board.hasSide('B') ? 0 : 1);
+        p.addView(label("The wall"));
+        p.addView(count);
+        final Spinner[] on = new Spinner[2], by = new Spinner[2], dir = new Spinner[2], box = new Spinner[2];
+        final LinearLayout[] part = new LinearLayout[2];
+        final TextView[] dirLabel = new TextView[2];
+        final Button[] mark = new Button[2];
+        final List<java.util.Set<String>> own = new ArrayList<>();
+        final Runnable[] show = new Runnable[1];
+        final android.widget.AdapterView.OnItemSelectedListener changed = new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> a, View v, int at, long id) {
+                show[0].run();
+            }
+
+            public void onNothingSelected(android.widget.AdapterView<?> a) {
+            }
+        };
+        for (int s = 0; s < 2; s++) {
+            final int si = s;
+            final char side = (char) ('A' + s);
+            String onSet = Board.layerSet(side, false), bySet = Board.layerSet(side, true);
+            // A board that isn't there yet starts as ours is.
+            if (onSet == null) onSet = s == 0 ? "2024" : "2017";
+            own.add(new java.util.HashSet<>(Board.own(s == 0 ? Board.OWN_A : Board.OWN_B)));
+            part[s] = new LinearLayout(this);
+            part[s].setOrientation(LinearLayout.VERTICAL);
+            TextView head = label(s == 0 ? "LEFT BOARD (LED BOX A)" : "RIGHT BOARD (LED BOX B)");
+            head.setTypeface(Typeface.DEFAULT_BOLD);
+            head.setPadding(0, dp(14), 0, 0);
+            part[s].addView(head);
+            part[s].addView(label("On the grid, above the lights"));
+            on[s] = spinner(onNames, Math.max(0, boards.indexOf(onSet)));
+            part[s].addView(on[s]);
+            part[s].addView(label("Second layer, beside the lights"));
+            by[s] = spinner(byNames, bySet == null ? 0 : Board.isOwn(bySet) ? ownAt : boards.indexOf(bySet) + 1);
+            part[s].addView(by[s]);
+            dirLabel[s] = label("It sits");
+            part[s].addView(dirLabel[s]);
+            dir[s] = spinner(new String[]{"Down and to the left of each light", "Down and to the right of each light"},
+                    bySet != null ? (Board.shiftX(bySet) < 0 ? 0 : 1) : s);
+            part[s].addView(dir[s]);
+            mark[s] = button("", v -> pickOwn(boards.get(on[si].getSelectedItemPosition()),
+                    dir[si].getSelectedItemPosition() == 0 ? -1 : 1, own.get(si), () -> show[0].run()));
+            part[s].addView(mark[s]);
+            part[s].addView(label("LED box"));
+            box[s] = spinner(new String[]{"MoonBoard's own LED box", "Raspberry Pi (moonboard-pi)"}, Board.sidePi(side) ? 1 : 0);
+            part[s].addView(box[s]);
+            p.addView(part[s]);
+            by[s].setOnItemSelectedListener(changed);
+        }
+        count.setOnItemSelectedListener(changed);
+        final CheckBox grid = new CheckBox(this);
+        grid.setText("There is a jug of our own wherever the grid has no MoonBoard hold");
+        grid.setChecked(Board.gridJugs);
+        p.addView(grid);
+        TextView note = new TextView(this);
+        note.setText("Our own holds show as dots when \"Jugs on\" is set (in + New, \u2728 AI problem or \u221E Climb). "
+                + "The \u2728 AI sets across both boards at once only on the wall this app was made for "
+                + "(2024 + 2016 left, 2017 + 2019 right); on any other wall it sets on one board at a time. "
+                + "Problems you set yourself, \u221E Climb and the lights work on every wall.");
+        note.setTextSize(12);
+        note.setTextColor(0xFF9AA0A6);
+        p.addView(note);
+        show[0] = () -> {
+            part[1].setVisibility(count.getSelectedItemPosition() == 0 ? View.VISIBLE : View.GONE);
+            for (int s = 0; s < 2; s++) {
+                int b = by[s].getSelectedItemPosition();
+                dirLabel[s].setVisibility(b == 0 ? View.GONE : View.VISIBLE);
+                dir[s].setVisibility(b == 0 ? View.GONE : View.VISIBLE);
+                mark[s].setVisibility(b == ownAt ? View.VISIBLE : View.GONE);
+                mark[s].setText("Mark where our own holds are (" + own.get(s).size() + ")\u2026");
+            }
+        };
+        show[0].run();
+        ScrollView sv = new ScrollView(this);
+        sv.addView(p);
+        testDialogView = sv;
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("My wall")
+                .setView(sv)
+                .setPositiveButton("Save", null)
+                .setNegativeButton("Cancel", null)
+                .setNeutralButton("Back to our wall", null)
+                .create();
+        dialog.setOnDismissListener(d -> {
+            if (welcome != null) showSetup();
+        });
+        dialog.setOnShowListener(d -> {
+            // "Back to our wall" fills in the wall the app was made for; nothing is saved until Save.
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                count.setSelection(0);
+                on[0].setSelection(boards.indexOf("2024"));
+                by[0].setSelection(boards.indexOf("2016") + 1);
+                dir[0].setSelection(0);
+                box[0].setSelection(0);
+                on[1].setSelection(boards.indexOf("2017"));
+                by[1].setSelection(boards.indexOf("2019") + 1);
+                dir[1].setSelection(1);
+                box[1].setSelection(1);
+                grid.setChecked(true);
+                show[0].run();
+            });
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                StringBuilder t = new StringBuilder();
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                int n = count.getSelectedItemPosition() == 0 ? 2 : 1;
+                for (int s = 0; s < n; s++) {
+                    char side = (char) ('A' + s);
+                    String o = boards.get(on[s].getSelectedItemPosition());
+                    int b = by[s].getSelectedItemPosition();
+                    String second = b == 0 ? null : b == ownAt ? (s == 0 ? Board.OWN_A : Board.OWN_B) : boards.get(b - 1);
+                    if (!seen.add(o) || (second != null && !seen.add(second))) {
+                        toast("Each MoonBoard set can be on the wall once");
+                        return;
+                    }
+                    if (b == ownAt && own.get(s).isEmpty()) {
+                        toast("Mark where your own holds are on the " + (s == 0 ? "left" : "right") + " board");
+                        return;
+                    }
+                    t.append(s == 0 ? "" : ";").append(o).append('@').append(side).append('0');
+                    if (second != null) {
+                        t.append(';').append(second).append('@').append(side).append(dir[s].getSelectedItemPosition() == 0 ? '-' : '+');
+                    }
+                }
+                final String text = t.toString();
+                if (Board.parseLayout(text) == null) {
+                    toast("That wall can't be built");
+                    return;
+                }
+                final boolean pA = box[0].getSelectedItemPosition() == 1;
+                final boolean pB = n == 2 ? box[1].getSelectedItemPosition() == 1 : Board.sidePi('B');
+                final boolean g = grid.isChecked();
+                dialog.dismiss();
+                // An unsaved problem is asked about first: its holds may not be on the new wall.
+                leaveDraft(() -> saveWall(text, pA, pB, g, own));
+            });
+        });
+        dialog.show();
+    }
+
+    private void saveWall(String text, boolean pA, boolean pB, boolean gridJugs, List<java.util.Set<String>> own) {
+        final boolean hadPi = piInUse(), wasStaggered = Board.staggered();
+        Board.setOwn(Board.OWN_A, own.get(0));
+        Board.setOwn(Board.OWN_B, own.get(1));
+        prefs.edit().putString("wallLayout", text).putBoolean("wallPiA", pA).putBoolean("wallPiB", pB)
+                .putBoolean("wallGridJugs", gridJugs).apply();
+        applyLayout();
+        // A wall with holds beside its lights starts in our colours (blue above, green beside);
+        // one without starts in green / blue / red. The menu changes it from there.
+        final boolean colours = Board.staggered() != wasStaggered;
+        if (colours) {
+            prefs.edit().remove("standardColors").apply();
+            Board.standardColors = !Board.staggered();
+        }
+        if (!Board.gym) {
+            // The board on screen may be gone from the wall: on to one that is there.
+            String to = setup;
+            if (isMixed() ? !Board.hasMixed() : !java.util.Arrays.asList(Board.HOME_SETUPS).contains(setup)) {
+                to = Board.hasMixed() && boardOn(Board.MIXED, false) ? Board.MIXED : Board.HOME_SETUPS[0];
+            }
+            reloadBoard = true;
+            switchBoard(to, false);
+        }
+        boardsChanged(hadPi);
+        board.invalidate();
+        toast((Board.isDefaultLayout() ? "Wall saved: our wall" : "Wall saved: " + Board.sideTitle('A')
+                + (Board.hasSide('B') ? ", " + Board.sideTitle('B') : ""))
+                + (!colours ? "" : Board.standardColors ? ". Lights: green start, blue hand, red finish"
+                : ". Lights: blue = hold above, green = hold beside"));
+    }
+
+    /**
+     * Where the holds of your own are on a board: a tap puts one beside a light or takes it away.
+     * The small dark dots are the MoonBoard holds on the grid, to find your way.
+     */
+    private void pickOwn(final String onSet, final int dx, final java.util.Set<String> picked, final Runnable done) {
+        final View gridView = new View(this) {
+            final android.graphics.Paint pt = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            float cell, ox, oy;
+
+            @Override
+            protected void onMeasure(int w, int h) {
+                int width = Math.min(MeasureSpec.getSize(w), dp(420));
+                int tall = Math.round(width * (Board.ROWS + 1.2f) / (Board.COLS + 1.2f));
+                // Never taller than the room there is: the whole board stays in sight.
+                int room = getResources().getDisplayMetrics().heightPixels - dp(230);
+                if (tall > room && room > 0) {
+                    tall = room;
+                    width = Math.round(tall * (Board.COLS + 1.2f) / (Board.ROWS + 1.2f));
+                }
+                setMeasuredDimension(width, tall);
+            }
+
+            @Override
+            protected void onDraw(android.graphics.Canvas c) {
+                cell = getWidth() / (Board.COLS + 1.2f);
+                ox = cell * 1.1f;
+                oy = cell * 0.6f;
+                pt.setStyle(android.graphics.Paint.Style.FILL);
+                pt.setColor(Color.rgb(232, 184, 40));
+                c.drawRect(0, 0, getWidth(), getHeight(), pt);
+                for (int col = 0; col < Board.COLS; col++) {
+                    for (int r = 1; r <= Board.ROWS; r++) {
+                        String h = Board.name(col, r);
+                        float x = ox + cell * col, y = oy + cell * (Board.ROWS - r);
+                        pt.setStyle(android.graphics.Paint.Style.FILL);
+                        pt.setColor(0xFF3A3A3A);
+                        c.drawCircle(x, y, cell * (Board.hasHold(onSet, h) ? 0.13f : 0.05f), pt);
+                        float jx = x + cell * 0.5f * dx, jy = y + cell * 0.5f;
+                        if (picked.contains(h)) {
+                            pt.setColor(Board.JUG_COLOR);
+                            c.drawCircle(jx, jy, cell * 0.24f, pt);
+                            pt.setStyle(android.graphics.Paint.Style.STROKE);
+                            pt.setStrokeWidth(cell * 0.06f);
+                            pt.setColor(0xE6000000);
+                            c.drawCircle(jx, jy, cell * 0.24f, pt);
+                        } else {
+                            pt.setStyle(android.graphics.Paint.Style.STROKE);
+                            pt.setStrokeWidth(cell * 0.04f);
+                            pt.setColor(0x70000000);
+                            c.drawCircle(jx, jy, cell * 0.2f, pt);
+                        }
+                    }
+                }
+            }
+
+            @Override
+            public boolean onTouchEvent(android.view.MotionEvent e) {
+                if (e.getAction() == android.view.MotionEvent.ACTION_UP && cell > 0) {
+                    int col = Math.round((e.getX() - ox) / cell - 0.5f * dx);
+                    int r = Board.ROWS - Math.round((e.getY() - oy) / cell - 0.5f);
+                    if (col >= 0 && col < Board.COLS && r >= 1 && r <= Board.ROWS) {
+                        String h = Board.name(col, r);
+                        if (!picked.remove(h)) picked.add(h);
+                        invalidate();
+                    }
+                }
+                return true;
+            }
+        };
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setGravity(Gravity.CENTER_HORIZONTAL);
+        p.setPadding(dp(12), dp(8), dp(12), 0);
+        p.addView(gridView);
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Tap where your own holds are")
+                .setView(p)
+                .setPositiveButton("Done", null)
+                .setNeutralButton("All / none", null)
+                .create();
+        dialog.setOnDismissListener(d -> done.run());
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            if (picked.size() == Board.COLS * Board.ROWS) {
+                picked.clear();
+            } else {
+                for (int col = 0; col < Board.COLS; col++) for (int r = 1; r <= Board.ROWS; r++) picked.add(Board.name(col, r));
+            }
+            gridView.invalidate();
+        }));
+        dialog.show();
+    }
+
     private void pickBoardsOwned() {
         final List<String> labels = new ArrayList<>(), keys = new ArrayList<>();
         for (int i = 0; i < Board.HOME_SETUPS.length; i++) {
-            labels.add("Home wall \u00B7 " + HOME_LABELS[i] + (Board.side(Board.HOME_SETUPS[i]) == 'B' ? " \u00B7 needs the Pi" : ""));
+            labels.add("Home wall \u00B7 " + homeLabel(Board.HOME_SETUPS[i]) + (Board.side(Board.HOME_SETUPS[i]) == 'B' ? needsB() : ""));
             keys.add("h:" + Board.HOME_SETUPS[i]);
         }
-        labels.add("Home wall \u00B7 Mixed wall (both boards) \u00B7 needs the Pi");
-        keys.add("h:" + Board.MIXED);
+        if (Board.hasMixed()) {
+            labels.add("Home wall \u00B7 " + mixedLabel() + (Board.hasSide('B') ? needsB() : ""));
+            keys.add("h:" + Board.MIXED);
+        }
         for (int i = 0; i < Board.SETUPS.length; i++) {
             labels.add(Board.SETUP_NAMES[i]);
             keys.add("g:" + Board.SETUPS[i]);
@@ -7000,6 +8423,717 @@ public class MainActivity extends Activity {
         tour.start();
     }
 
+    // ------------------------------------------------------ sharing with someone nearby
+    // Our own problems go to the phone next to us: over the Wi-Fi both are on (the phones find
+    // each other by themselves), or as a file through Quick Share, Bluetooth or anything else
+    // the phone can send a file with. Over the Wi-Fi our videos of them can go along.
+
+    private interface PackUse {
+        void use(Nearby.Pack pack, Map<String, File> videos);
+    }
+
+    private void showShare() {
+        new AlertDialog.Builder(this)
+                .setTitle("Share climbs with someone nearby")
+                .setItems(new String[]{"Send over Wi-Fi (both on the same Wi-Fi)", "Get over Wi-Fi (both on the same Wi-Fi)",
+                        "Send as a file: Quick Share, Bluetooth\u2026", "Open a file someone sent me"}, (d, w) -> {
+                    switch (w) {
+                        case 0: askWhatToShare(true); break;
+                        case 1: getNearby(); break;
+                        case 2: askWhatToShare(false); break;
+                        default: pickImport(); break;
+                    }
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    private String boardSaid(String key) {
+        return Board.MIXED.equals(key) ? "the mixed wall" : Board.setupName(key);
+    }
+
+    private static String megabytes(long bytes) {
+        return Math.max(1, (bytes + 500_000) / 1_000_000) + " MB";
+    }
+
+    private void askWhatToShare(final boolean wifi) {
+        if (loading) {
+            toast("Still loading this board. Try again in a moment.");
+            return;
+        }
+        final List<String> labels = new ArrayList<>();
+        final List<Integer> kinds = new ArrayList<>();
+        if (current != null && current.mine && !current.deleted && !editing) {
+            labels.add("This climb: " + current.name);
+            kinds.add(0);
+        }
+        int n = myProblems().size();
+        if (n > 0) {
+            labels.add("My climbs on " + boardSaid(setup) + " (" + n + ")");
+            kinds.add(1);
+        }
+        labels.add("My climbs on every board");
+        kinds.add(2);
+        new AlertDialog.Builder(this)
+                .setTitle("What to send")
+                .setItems(labels.toArray(new String[0]), (d, w) -> buildPack(kinds.get(w), (pack, videos) -> {
+                    if (!wifi) {
+                        // A file holds the climbs and the links; videos are too big for it.
+                        pack.videos.clear();
+                        sendFile(pack);
+                    } else if (pack.videoCount() == 0) {
+                        sendNearby(pack, videos);
+                    } else {
+                        new AlertDialog.Builder(this)
+                                .setTitle("Send the videos too?")
+                                .setMessage("There " + (pack.videoCount() == 1 ? "is 1 video" : "are " + pack.videoCount() + " videos")
+                                        + " of these climbs on this device (" + megabytes(pack.videoBytes())
+                                        + "). The other person can choose to take them along.")
+                                .setPositiveButton("With the videos", (d2, w2) -> sendNearby(pack, videos))
+                                .setNegativeButton("Climbs only", (d2, w2) -> {
+                                    pack.videos.clear();
+                                    sendNearby(pack, null);
+                                })
+                                .show();
+                    }
+                }))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Gathers what to share: 0 = the problem on screen, 1 = this board's, 2 = every board's. */
+    private void buildPack(final int kind, final PackUse then) {
+        final Nearby.Pack pack = new Nearby.Pack();
+        pack.from = prefs.getString("userName", "").trim();
+        pack.wall = Board.layout();
+        final String boardKey = setup;
+        final Problem one = current;
+        final List<Problem> here = myProblems();
+        final Map<String, File> videos = new HashMap<>();
+        worker.execute(() -> {
+            String err = null;
+            try {
+                if (kind == 0) {
+                    if (one != null) pack.boards.put(boardKey, Collections.singletonList(one));
+                } else if (kind == 1) {
+                    pack.boards.put(boardKey, here);
+                } else {
+                    List<String> keys = new ArrayList<>(java.util.Arrays.asList(Board.SETUPS));
+                    keys.add(Board.MIXED);
+                    for (String k : keys) {
+                        List<Problem> l = new ArrayList<>();
+                        if (k.equals(boardKey)) l.addAll(here);
+                        else for (Problem p : ProblemStore.loadMine(this, k)) if (!p.deleted) l.add(p);
+                        if (!l.isEmpty()) pack.boards.put(k, l);
+                    }
+                }
+                for (Map.Entry<String, List<Problem>> e : pack.boards.entrySet()) {
+                    // The links to videos of them go along,
+                    List<String> ll = new ArrayList<>();
+                    java.util.Set<String> prefixes = new java.util.HashSet<>();
+                    for (Problem p : e.getValue()) {
+                        for (String u : linksOf(e.getKey(), p.key())) ll.add(Long.toHexString(p.key()) + "\t" + u);
+                        prefixes.add(Long.toHexString(p.key()));
+                    }
+                    if (!ll.isEmpty()) pack.links.put(e.getKey(), ll);
+                    // and the videos of them that are on this device are on offer.
+                    File[] files = videoDir(e.getKey()).listFiles();
+                    List<String> vl = new ArrayList<>();
+                    if (files != null) {
+                        for (File f : files) {
+                            String name = f.getName();
+                            int cut = name.indexOf('_', 1);
+                            if (cut < 0 || !prefixes.contains(name.substring(0, cut)) || !Nearby.goodVideoName(name)) continue;
+                            if (f.length() <= 0 || f.length() > Nearby.MOST_VIDEO) continue;
+                            vl.add(name + "\t" + f.length());
+                            videos.put(e.getKey() + "/" + name, f);
+                        }
+                    }
+                    if (!vl.isEmpty()) pack.videos.put(e.getKey(), vl);
+                }
+            } catch (Exception e) {
+                err = "Couldn't read your climbs: " + e.getMessage();
+            }
+            final String bad = err;
+            main.post(() -> {
+                if (destroyed) return;
+                if (bad != null) toast(bad);
+                else if (pack.count() == 0) toast("You have no climbs of your own to share yet");
+                else then.use(pack, videos);
+            });
+        });
+    }
+
+    private static String climbs(int n) {
+        return n + (n == 1 ? " climb" : " climbs");
+    }
+
+    /** Over the Wi-Fi: this phone shows up on the other one's "Get over Wi-Fi" until Stop. */
+    private void sendNearby(final Nearby.Pack pack, Map<String, File> videos) {
+        final Nearby.Server server;
+        try {
+            server = new Nearby.Server(Nearby.pack(pack), videos);
+        } catch (IOException e) {
+            toast("Couldn't start sending: " + e.getMessage());
+            return;
+        }
+        final android.net.nsd.NsdManager nsd = (android.net.nsd.NsdManager) getSystemService(NSD_SERVICE);
+        String who = pack.from.isEmpty() ? android.os.Build.MODEL : pack.from;
+        if (who.length() > 30) who = who.substring(0, 30);
+        final android.net.nsd.NsdServiceInfo info = new android.net.nsd.NsdServiceInfo();
+        info.setServiceName("Board Lights: " + who);
+        info.setServiceType(Nearby.SERVICE);
+        info.setPort(server.port());
+        final int[] taken = {0, 0};
+        final int nv = pack.videoCount();
+        final String[] shown = {info.getServiceName()};
+        final boolean[] failed = {false};
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Sending " + climbs(pack.count()) + (nv == 0 ? "" : " and " + nv + (nv == 1 ? " video" : " videos")))
+                .setMessage("")
+                .setPositiveButton("Stop", null)
+                .create();
+        final Runnable say = () -> dialog.setMessage(failed[0]
+                ? "This phone couldn't announce itself on the Wi-Fi. Is Wi-Fi on? Send as a file instead (Quick Share, Bluetooth)."
+                : "On the other phone: Board Lights, \u22EE menu, Share climbs with someone nearby, Get over Wi-Fi.\n\n"
+                        + "Both phones must be on the same Wi-Fi.\n\nThis phone shows there as \"" + shown[0] + "\".\n\n"
+                        + (taken[0] == 0 ? "Nobody has taken them yet." : "Taken " + taken[0] + (taken[0] == 1 ? " time." : " times."))
+                        + (nv == 0 ? "" : "\nVideos handed over: " + taken[1] + ". Videos take a while: leave this open until the other phone has them."));
+        final android.net.nsd.NsdManager.RegistrationListener reg = new android.net.nsd.NsdManager.RegistrationListener() {
+            public void onServiceRegistered(android.net.nsd.NsdServiceInfo i) {
+                final String name = i.getServiceName();
+                main.post(() -> {
+                    shown[0] = name;
+                    say.run();
+                });
+            }
+
+            public void onRegistrationFailed(android.net.nsd.NsdServiceInfo i, int code) {
+                main.post(() -> {
+                    failed[0] = true;
+                    say.run();
+                });
+            }
+
+            public void onServiceUnregistered(android.net.nsd.NsdServiceInfo i) {
+            }
+
+            public void onUnregistrationFailed(android.net.nsd.NsdServiceInfo i, int code) {
+            }
+        };
+        server.onTaken = () -> main.post(() -> {
+            taken[0]++;
+            say.run();
+        });
+        server.onVideo = () -> main.post(() -> {
+            taken[1]++;
+            say.run();
+        });
+        boolean on = true;
+        try {
+            nsd.registerService(info, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, reg);
+        } catch (RuntimeException e) {
+            on = false;
+            failed[0] = true;
+        }
+        final boolean registered = on;
+        dialog.setOnDismissListener(d -> {
+            server.close();
+            if (!registered) return;
+            try {
+                nsd.unregisterService(reg);
+            } catch (RuntimeException e) {
+                // it never got registered
+            }
+        });
+        say.run();
+        dialog.show();
+    }
+
+    /** Over the Wi-Fi: lists the phones that are sending; a tap fetches what one has. */
+    private void getNearby() {
+        final android.net.nsd.NsdManager nsd = (android.net.nsd.NsdManager) getSystemService(NSD_SERVICE);
+        final List<String> names = new ArrayList<>();
+        final List<android.net.nsd.NsdServiceInfo> found = new ArrayList<>();
+        final ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, names);
+        final ListView lv = new ListView(this);
+        lv.setAdapter(adapter);
+        final TextView status = new TextView(this);
+        status.setPadding(dp(24), dp(8), dp(24), dp(8));
+        final String looking = "Looking for phones that are sending\u2026\n\nOn the other phone: Board Lights, \u22EE menu, "
+                + "Share climbs with someone nearby, Send over Wi-Fi. Both phones must be on the same Wi-Fi.";
+        status.setText(looking);
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.addView(status);
+        p.addView(lv);
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Get climbs over Wi-Fi")
+                .setView(p)
+                .setNegativeButton("Close", null)
+                .create();
+        // Everything below runs on the main thread: the listeners post to it.
+        final java.util.ArrayDeque<android.net.nsd.NsdServiceInfo> queue = new java.util.ArrayDeque<>();
+        final boolean[] resolving = {false}, open = {true};
+        final Runnable[] next = new Runnable[1];
+        next[0] = () -> {
+            // One at a time: older Androids refuse a second question while one is open.
+            if (!open[0] || resolving[0] || queue.isEmpty()) return;
+            resolving[0] = true;
+            try {
+                nsd.resolveService(queue.poll(), new android.net.nsd.NsdManager.ResolveListener() {
+                    public void onResolveFailed(android.net.nsd.NsdServiceInfo i, int code) {
+                        main.post(() -> {
+                            resolving[0] = false;
+                            next[0].run();
+                        });
+                    }
+
+                    public void onServiceResolved(final android.net.nsd.NsdServiceInfo i) {
+                        main.post(() -> {
+                            resolving[0] = false;
+                            if (open[0] && i.getHost() != null) {
+                                for (int k = found.size() - 1; k >= 0; k--) {
+                                    if (found.get(k).getServiceName().equals(i.getServiceName())) {
+                                        found.remove(k);
+                                        names.remove(k);
+                                    }
+                                }
+                                found.add(i);
+                                names.add(i.getServiceName().replaceFirst("^Board Lights: ", ""));
+                                adapter.notifyDataSetChanged();
+                                status.setText("Tap who to get climbs from:");
+                            }
+                            next[0].run();
+                        });
+                    }
+                });
+            } catch (RuntimeException e) {
+                resolving[0] = false;
+            }
+        };
+        final android.net.nsd.NsdManager.DiscoveryListener disc = new android.net.nsd.NsdManager.DiscoveryListener() {
+            public void onServiceFound(final android.net.nsd.NsdServiceInfo i) {
+                main.post(() -> {
+                    queue.add(i);
+                    next[0].run();
+                });
+            }
+
+            public void onServiceLost(final android.net.nsd.NsdServiceInfo i) {
+                main.post(() -> {
+                    for (int k = found.size() - 1; k >= 0; k--) {
+                        if (found.get(k).getServiceName().equals(i.getServiceName())) {
+                            found.remove(k);
+                            names.remove(k);
+                        }
+                    }
+                    adapter.notifyDataSetChanged();
+                    if (names.isEmpty()) status.setText(looking);
+                });
+            }
+
+            public void onDiscoveryStarted(String type) {
+            }
+
+            public void onDiscoveryStopped(String type) {
+            }
+
+            public void onStartDiscoveryFailed(String type, int code) {
+                main.post(() -> status.setText("This phone can't look on the Wi-Fi now. Is Wi-Fi on? "
+                        + "The other person can send a file instead (Quick Share, Bluetooth)."));
+            }
+
+            public void onStopDiscoveryFailed(String type, int code) {
+            }
+        };
+        boolean on = true;
+        try {
+            nsd.discoverServices(Nearby.SERVICE, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, disc);
+        } catch (RuntimeException e) {
+            on = false;
+            status.setText("This phone can't look on the Wi-Fi now.");
+        }
+        final boolean started = on;
+        dialog.setOnDismissListener(d -> {
+            open[0] = false;
+            if (!started) return;
+            try {
+                nsd.stopServiceDiscovery(disc);
+            } catch (RuntimeException e) {
+                // it never started
+            }
+        });
+        lv.setOnItemClickListener((a, v, at, id) -> {
+            if (at < 0 || at >= found.size()) return;
+            final java.net.InetAddress host = found.get(at).getHost();
+            final int port = found.get(at).getPort();
+            dialog.dismiss();
+            toast("Getting the climbs\u2026");
+            worker.execute(() -> {
+                String text = null, bad = null;
+                try {
+                    text = Nearby.fetch(host, port);
+                } catch (Exception e) {
+                    bad = "Couldn't get them: " + e.getMessage();
+                }
+                final String t = text, b = bad;
+                main.post(() -> {
+                    if (destroyed) return;
+                    if (b != null) toast(b);
+                    else offerPack(t, host, port);
+                });
+            });
+        });
+        dialog.show();
+    }
+
+    /** As a file, through whatever the phone sends files with: Quick Share, Bluetooth, mail. */
+    private void sendFile(final Nearby.Pack pack) {
+        final String text = Nearby.pack(pack);
+        final String who = userId();
+        worker.execute(() -> {
+            File f = null;
+            String bad = null;
+            try {
+                File dir = ShareProvider.dir(this);
+                dir.mkdirs();
+                File[] old = dir.listFiles();
+                if (old != null) for (File o : old) o.delete();
+                f = new File(dir, "BoardLights_climbs" + (who.isEmpty() ? "" : "_" + who) + ".txt");
+                try (OutputStream out = new java.io.FileOutputStream(f)) {
+                    out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+            } catch (Exception e) {
+                bad = "Couldn't write the file: " + e.getMessage();
+            }
+            final File file = f;
+            final String b = bad;
+            main.post(() -> {
+                if (destroyed) return;
+                if (b != null) {
+                    toast(b);
+                    return;
+                }
+                Uri u = ShareProvider.uriFor(this, file);
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType("text/plain");
+                i.putExtra(Intent.EXTRA_STREAM, u);
+                i.putExtra(Intent.EXTRA_SUBJECT, "Board Lights climbs");
+                i.setClipData(android.content.ClipData.newRawUri("Board Lights climbs", u));
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try {
+                    startActivity(Intent.createChooser(i, "Send " + climbs(pack.count()) + " with"));
+                    toast("The other person opens the file with \u22EE, Share climbs, Open a file someone sent me");
+                } catch (Exception e) {
+                    toast("This device has nothing to send a file with");
+                }
+            });
+        });
+    }
+
+    /**
+     * A share came in (over the Wi-Fi or in a file): says what is in it and asks before taking it.
+     *
+     * @param host the phone it came from over the Wi-Fi, to fetch its videos from; null for a file
+     */
+    private void offerPack(String text, final java.net.InetAddress host, final int port) {
+        final Nearby.Pack pack = Nearby.unpack(text);
+        if (pack == null || pack.count() == 0) {
+            toast("No climbs in that");
+            return;
+        }
+        if (loading) {
+            toast("Still loading this board. Try again in a moment.");
+            return;
+        }
+        final String boardKey = setup;
+        final java.util.Set<String> haveHere = new java.util.HashSet<>();
+        for (Problem p : mine) if (!p.deleted) haveHere.add(p.id);
+        final boolean sameWall = pack.wall.isEmpty() || pack.wall.equals(Board.layout());
+        worker.execute(() -> {
+            final StringBuilder said = new StringBuilder();
+            int fresh = 0;
+            final Map<String, List<Problem>> take = new LinkedHashMap<>();
+            for (Map.Entry<String, List<Problem>> e : pack.boards.entrySet()) {
+                String k = e.getKey();
+                boolean known = Board.MIXED.equals(k) || Board.isSetup(k);
+                if (!known) continue;
+                said.append(said.length() == 0 ? "" : "\n").append(Board.MIXED.equals(k) ? "Mixed wall" : Board.setupName(k))
+                        .append(": ").append(e.getValue().size());
+                if (Board.MIXED.equals(k) && !sameWall) {
+                    said.append(" (left out: their wall is built differently)");
+                    continue;
+                }
+                java.util.Set<String> have = haveHere;
+                if (!k.equals(boardKey)) {
+                    have = new java.util.HashSet<>();
+                    try {
+                        for (Problem p : ProblemStore.loadMine(this, k)) if (!p.deleted) have.add(p.id);
+                    } catch (Exception x) {
+                        said.append(" (left out: your own climbs on that board can't be read)");
+                        continue;
+                    }
+                }
+                List<Problem> l = new ArrayList<>();
+                for (Problem p : e.getValue()) {
+                    boolean fits = true;
+                    for (List<String> hl : java.util.Arrays.asList(p.start, p.moves, p.end, p.feet)) {
+                        for (String h : hl) fits &= h.contains(":") == Board.MIXED.equals(k);
+                    }
+                    if (fits && (p.id.isEmpty() || !have.contains(p.id))) l.add(p);
+                }
+                said.append(l.isEmpty() ? " (you have them all)" : " (" + l.size() + " new)");
+                if (!l.isEmpty()) take.put(k, l);
+                fresh += l.size();
+            }
+            // Their videos of them, less the ones that are here already.
+            final Map<String, List<String>> videos = new LinkedHashMap<>();
+            int vn = 0;
+            long vb = 0;
+            if (host != null) {
+                for (Map.Entry<String, List<String>> e : pack.videos.entrySet()) {
+                    String k = e.getKey();
+                    if (!(Board.MIXED.equals(k) ? sameWall : Board.isSetup(k))) continue;
+                    List<String> l = new ArrayList<>();
+                    for (String v : e.getValue()) {
+                        String[] f = v.split("\t");
+                        if (new File(videoDir(k), f[0]).exists()) continue;
+                        l.add(v);
+                        vn++;
+                        vb += Long.parseLong(f[1]);
+                    }
+                    if (!l.isEmpty()) videos.put(k, l);
+                }
+            }
+            final int n = fresh, nv = vn;
+            final long bytes = vb;
+            main.post(() -> {
+                if (destroyed) return;
+                final CheckBox withVideos = new CheckBox(this);
+                withVideos.setText("Also get " + (nv == 1 ? "the video" : "the " + nv + " videos") + " of them (" + megabytes(bytes) + ")");
+                withVideos.setChecked(true);
+                LinearLayout box = new LinearLayout(this);
+                box.setPadding(dp(18), 0, dp(18), 0);
+                box.addView(withVideos);
+                AlertDialog.Builder b = new AlertDialog.Builder(this)
+                        .setTitle("Climbs from " + (pack.from.isEmpty() ? "another phone" : pack.from))
+                        .setMessage(said + (n == 0 ? "\n\nNo new climbs to take." : "\n\nThey are added to your own climbs."))
+                        .setNegativeButton(n == 0 && nv == 0 ? "Close" : "Cancel", null);
+                if (nv > 0) b.setView(box);
+                if (n > 0 || nv > 0) {
+                    b.setPositiveButton(n > 0 ? "Take " + climbs(n) : "Get the videos", (d, w) ->
+                            takePack(pack, take, nv > 0 && withVideos.isChecked() ? videos : null, host, port));
+                }
+                b.show();
+            });
+        });
+    }
+
+    private void takePack(final Nearby.Pack pack, final Map<String, List<Problem>> take, final Map<String, List<String>> videos,
+            final java.net.InetAddress host, final int port) {
+        if (!canChange()) return;
+        final String boardKey = setup;
+        final List<Problem> here = take.get(boardKey);
+        worker.execute(() -> {
+            int added = 0;
+            final List<String> touched = new ArrayList<>();
+            String bad = null;
+            long now = System.currentTimeMillis();
+            for (Map.Entry<String, List<Problem>> e : take.entrySet()) {
+                String k = e.getKey();
+                if (k.equals(boardKey)) continue;        // the board on screen: on the main thread, below
+                try {
+                    // Read, add and write holding the lock: the backup writes these files too.
+                    synchronized (ProblemStore.class) {
+                        List<Problem> lm = ProblemStore.loadMine(this, k);
+                        Map<String, Integer> at = new HashMap<>();
+                        for (int i = 0; i < lm.size(); i++) at.put(lm.get(i).id, i);
+                        int n = 0;
+                        for (Problem p : e.getValue()) {
+                            if (p.id.isEmpty() || !ProblemStore.goodId(p.id)) p.id = UUID.randomUUID().toString();
+                            Integer i = at.get(p.id);
+                            Problem have = i == null ? null : lm.get(i);
+                            if (have != null && !have.deleted) continue;
+                            p.modified = have != null ? Math.max(have.modified + 1, now) : p.modified > 0 ? Math.min(p.modified, now) : now;
+                            if (have != null) {
+                                lm.set(i, p);
+                            } else {
+                                at.put(p.id, lm.size());
+                                lm.add(p);
+                            }
+                            n++;
+                        }
+                        if (n > 0) ProblemStore.saveMine(this, k, lm);
+                        added += n;
+                        if (n > 0) touched.add(k);
+                    }
+                } catch (Exception x) {
+                    bad = boardSaid(k);
+                }
+            }
+            // The links to videos of them.
+            for (Map.Entry<String, List<String>> e : pack.links.entrySet()) {
+                if (!Board.MIXED.equals(e.getKey()) && !Board.isSetup(e.getKey())) continue;
+                for (String line : e.getValue()) {
+                    String[] f = line.split("\t", 2);
+                    if (f.length == 2) addLink(e.getKey(), f[0], f[1]);
+                }
+            }
+            final int others = added;
+            final String failed = bad;
+            main.post(() -> {
+                if (destroyed) return;
+                int n = others;
+                for (String k : touched) markChanged(k);
+                if (here != null && boardKey.equals(setup) && canChange()) {
+                    importQuiet = true;
+                    try {
+                        addImported(here);
+                    } finally {
+                        importQuiet = false;
+                    }
+                    n += importAdded;
+                }
+                if (!touched.isEmpty()) syncSoon(4000);
+                toast((n > 0 ? "Added " + climbs(n) + " to your own" : "No new climbs")
+                        + (failed == null ? "" : ". Couldn't write those for " + failed)
+                        + (videos == null ? "" : ". Getting the videos\u2026"));
+            });
+            if (videos == null || host == null) return;
+            // The videos, one by one: they can take minutes.
+            uploads.execute(() -> {
+                int got = 0, missed = 0;
+                for (Map.Entry<String, List<String>> e : videos.entrySet()) {
+                    File dir = videoDir(e.getKey());
+                    dir.mkdirs();
+                    for (String v : e.getValue()) {
+                        String[] f = v.split("\t");
+                        try {
+                            Nearby.fetchFile(host, port, e.getKey() + "/" + f[0], new File(dir, f[0]), Long.parseLong(f[1]));
+                            got++;
+                        } catch (Exception x) {
+                            missed++;
+                            android.util.Log.w("BoardLights", "video not fetched: " + x.getMessage());
+                        }
+                    }
+                }
+                final int g = got, m = missed;
+                main.post(() -> {
+                    if (!destroyed) toast("Got " + g + (g == 1 ? " video" : " videos") + (m == 0 ? "" : "; " + m
+                            + " didn't come (was sending stopped on the other phone?)") + ". They are under \u25B6 Video on each climb.");
+                });
+            });
+        });
+    }
+
+    // ------------------------------------------------------------------ links to videos
+    // A link to a video of someone on the problem (Instagram, YouTube, anywhere on the web),
+    // kept on this device with the problem: it survives app updates and goes along when the
+    // problem is shared.
+
+    private SharedPreferences linkPrefs() {
+        return getSharedPreferences("links", MODE_PRIVATE);
+    }
+
+    private List<String> linksOf(String boardKey, long key) {
+        List<String> out = new ArrayList<>();
+        for (String u : linkPrefs().getString(boardKey + ":" + Long.toHexString(key), "").split("\n")) {
+            if (Nearby.goodLink(u)) out.add(u.trim());
+        }
+        return out;
+    }
+
+    /** False if it isn't a link, is there already, or the problem has 20. */
+    private synchronized boolean addLink(String boardKey, String hexKey, String url) {
+        if (!Nearby.goodLink(url) || !hexKey.matches("-?[0-9a-f]{1,16}")) return false;
+        url = url.trim();
+        String k = boardKey + ":" + hexKey, have = linkPrefs().getString(k, "");
+        List<String> l = new ArrayList<>();
+        for (String u : have.split("\n")) if (!u.trim().isEmpty()) l.add(u.trim());
+        if (l.contains(url) || l.size() >= 20) return false;
+        l.add(url);
+        linkPrefs().edit().putString(k, android.text.TextUtils.join("\n", l)).apply();
+        return true;
+    }
+
+    private synchronized void removeLink(String boardKey, long key, String url) {
+        String k = boardKey + ":" + Long.toHexString(key);
+        List<String> l = linksOf(boardKey, key);
+        l.remove(url);
+        if (l.isEmpty()) linkPrefs().edit().remove(k).apply();
+        else linkPrefs().edit().putString(k, android.text.TextUtils.join("\n", l)).apply();
+    }
+
+    /** "instagram.com/reel/Cabc123": a link short enough for a list. */
+    private static String linkSaid(String url) {
+        String s = url.replaceFirst("^https?://", "").replaceFirst("^(www|m)\\.", "");
+        int q = s.indexOf('?');
+        if (q > 0 && !s.startsWith("youtube.com/watch")) s = s.substring(0, q);
+        if (s.endsWith("/")) s = s.substring(0, s.length() - 1);
+        return s.length() > 42 ? s.substring(0, 41) + "\u2026" : s;
+    }
+
+    private void askLink(final Problem p, final String boardKey) {
+        final EditText e = new EditText(this);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        e.setHint("https://\u2026");
+        // A link that was just copied is what's wanted, most of the time.
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            android.content.ClipData cd = cm == null ? null : cm.getPrimaryClip();
+            if (cd != null && cd.getItemCount() > 0) {
+                CharSequence t = cd.getItemAt(0).coerceToText(this);
+                if (t != null && Nearby.goodLink(t.toString())) e.setText(t.toString().trim());
+            }
+        } catch (RuntimeException x) {
+            // no clipboard to read: it is typed or pasted then
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(20), 0, dp(20), 0);
+        box.addView(e, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        new AlertDialog.Builder(this)
+                .setTitle("Link to a video of \"" + p.name + "\"")
+                .setMessage("In Instagram or YouTube: Share, Copy link. Then paste it here.")
+                .setView(box)
+                .setPositiveButton("Keep", (d, w) -> {
+                    String url = e.getText().toString().trim();
+                    if (!Nearby.goodLink(url)) toast("That isn't a link (it starts with https://)");
+                    else if (!addLink(boardKey, Long.toHexString(p.key()), url)) toast("That link is already there");
+                    else toast("Link kept");
+                    if (boardKey.equals(setup)) showVideos(p);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void linkMenu(final Problem p, final String boardKey, final String url) {
+        new AlertDialog.Builder(this)
+                .setTitle(linkSaid(url))
+                .setItems(new String[]{"Open", "Remove this link"}, (d, w) -> {
+                    if (w == 0) {
+                        Welcome.openAny(this, url);
+                    } else {
+                        removeLink(boardKey, p.key(), url);
+                        toast("Link removed");
+                        if (boardKey.equals(setup)) showVideos(p);
+                    }
+                })
+                .show();
+    }
+
+    /** Looks for videos of the problem where climbers post them. */
+    private void findBeta(Problem p, String boardKey, boolean youtube) {
+        String board = Board.MIXED.equals(boardKey) ? "" : Board.setupName(boardKey).replace("MoonBoard", "").trim() + " ";
+        try {
+            String q = java.net.URLEncoder.encode("moonboard " + board + p.name + (youtube ? " " + p.grade : ""), "UTF-8");
+            Welcome.openAny(this, youtube ? "https://www.youtube.com/results?search_query=" + q
+                    : "https://www.instagram.com/explore/search/keyword/?q=" + q);
+        } catch (java.io.UnsupportedEncodingException e) {
+            toast("Couldn't make the search");
+        }
+    }
+
     // ---------------------------------------------------------- import / export
 
     private void pickImport() {
@@ -7088,6 +9222,14 @@ public class MainActivity extends Activity {
                     buf.write(chunk, 0, n);
                     if (buf.size() > 8_000_000) throw new IOException("that file is too big to be a problem list");
                 }
+                final String text = new String(buf.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+                if (Nearby.isPack(text)) {
+                    // A file someone shared: climbs for any of the boards, each to its own.
+                    main.post(() -> {
+                        if (!destroyed) offerPack(text, null, 0);
+                    });
+                    return;
+                }
                 got = ProblemStore.read(new java.io.ByteArrayInputStream(buf.toByteArray()), true);
                 if (got.size() > IMPORT_MOST) throw new IOException("that file has " + got.size()
                         + " problems; at most " + IMPORT_MOST + " can be your own");
@@ -7105,7 +9247,15 @@ public class MainActivity extends Activity {
         });
     }
 
+    private boolean importQuiet;        // a share is coming in: it says what happened itself
+    private int importAdded;
+
+    private void importSay(String text) {
+        if (!importQuiet) toast(text);
+    }
+
     private void addImported(List<Problem> got) {
+        importAdded = 0;
         int added = 0, wrongBoard = 0;
         long now = System.currentTimeMillis();
         List<Problem> before = new ArrayList<>(mine);
@@ -7135,9 +9285,10 @@ public class MainActivity extends Activity {
             added++;
         }
         mine.addAll(0, fresh);
+        importAdded = added;
         String where = isMixed() ? "the mixed wall" : Board.setupName(setup);
         if (added == 0) {
-            toast(wrongBoard > 0 ? "Those problems are for " + (isMixed() ? "a single board" : "the mixed wall")
+            importSay(wrongBoard > 0 ? "Those problems are for " + (isMixed() ? "a single board" : "the mixed wall")
                     + ". Pick that board first."
                     : got.isEmpty() ? "No problems found in that file" : "Those problems are already here");
             return;
@@ -7148,7 +9299,7 @@ public class MainActivity extends Activity {
             return;
         }
         refilterNow();
-        toast("Imported " + added + " problems into " + where
+        importSay("Imported " + added + " problems into " + where
                 + (wrongBoard > 0 ? " (" + wrongBoard + " for another kind of board were skipped)" : ""));
     }
 
@@ -7650,7 +9801,10 @@ public class MainActivity extends Activity {
                 } else if (!gotB && n.endsWith(" B")) {
                     assign('B', devices.get(i), names.get(i));
                     gotB = true;
-                } else if (!n.endsWith(" A") && !n.endsWith(" B")) {
+                } else if (Board.isDefaultLayout() ? !n.endsWith(" A") && !n.endsWith(" B")
+                        : !devices.get(i).getAddress().equals(prefs.getString("dev_A", null))
+                                && !devices.get(i).getAddress().equals(prefs.getString("dev_B", null))) {
+                    // On another wall two boxes may carry the same name: any box not yet given a side can be asked about.
                     others.add(devices.get(i));
                     otherNames.add(names.get(i));
                 }
@@ -7670,8 +9824,8 @@ public class MainActivity extends Activity {
         String[] items = new String[devs.size()];
         for (int i = 0; i < items.length; i++) items[i] = names.get(i) + "  (" + devs.get(i).getAddress() + ")";
         new AlertDialog.Builder(this)
-                .setTitle(side == 'B' ? "Which is the right board (B: 2017 + 2019)?"
-                        : piInUse() ? "Which is the left board (A: 2024 + 2016)?" : "Which is your board's LED box?")
+                .setTitle(side == 'B' ? "Which is the right board (" + Board.sideTitle('B') + ")?"
+                        : piInUse() ? "Which is the left board (" + Board.sideTitle('A') + ")?" : "Which is your board's LED box?")
                 .setItems(items, (d, w) -> {
                     assign(side, devs.get(w), names.get(w));
                     if (!otherDone && devs.size() > 1) {

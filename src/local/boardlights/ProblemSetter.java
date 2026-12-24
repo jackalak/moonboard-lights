@@ -42,16 +42,39 @@ public final class ProblemSetter {
 
     public static final float BOARD_B_X = 11f;
 
+    /** Where each layer of holds is on the wall. The app sets this from the wall's layout (Board); this one is our wall. */
+    public interface Wall {
+        boolean sideB(String set);
+
+        float x(String set, int col);
+
+        float y(String set, int row);
+    }
+
+    public static volatile Wall wall = new Wall() {
+        public boolean sideB(String set) {
+            return "2017".equals(set) || "2019".equals(set);
+        }
+
+        public float x(String set, int col) {
+            return (sideB(set) ? BOARD_B_X : 0) + col + ("2016".equals(set) ? -0.5f : "2019".equals(set) ? 0.5f : 0f);
+        }
+
+        public float y(String set, int row) {
+            return row - ("2016".equals(set) || "2019".equals(set) ? 0.5f : 0f);
+        }
+    };
+
     public static boolean sideB(String set) {
-        return "2017".equals(set) || "2019".equals(set);
+        return wall.sideB(set);
     }
 
     public static float wallX(String set, int col) {
-        return (sideB(set) ? BOARD_B_X : 0) + col + ("2016".equals(set) ? -0.5f : "2019".equals(set) ? 0.5f : 0f);
+        return wall.x(set, col);
     }
 
     public static float wallY(String set, int row) {
-        return row - ("2016".equals(set) || "2019".equals(set) ? 0.5f : 0f);
+        return wall.y(set, row);
     }
 
     // ------------------------------------------------------------------ names

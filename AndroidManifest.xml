@@ -35,6 +35,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Hands one file of climbs to the app the user shares it with (Quick Share, Bluetooth). -->
+        <provider
+            android:name="local.boardlights.ShareProvider"
+            android:authorities="local.boardlights.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <!-- Testing aids, only for adb: other apps don't have this permission. -->
         <activity-alias
             android:name=".Test"

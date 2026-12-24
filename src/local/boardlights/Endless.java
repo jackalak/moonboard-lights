@@ -39,7 +39,7 @@ import java.util.Random;
  * stretch is moved until the ways up come out at the grade asked for. Going across and down it
  * always takes the best holds there are, whatever the grade.
  */
-final class Endless {
+class Endless {
     /** Holds lit at once with the feet shown: two for the hands, two for the feet. */
     static final int SHOWN = 4;
     /** Holds lit at once with any feet: the last three hand holds. */
@@ -72,11 +72,94 @@ final class Endless {
     static final class Lit {
         final Maker.Spot spot;
         final int role;
+        /** A route set by hand: the hold as problems name it, and which move it is (from 1). */
+        final String token;
+        final int number;
 
         Lit(Maker.Spot spot, int role) {
             this.spot = spot;
             this.role = role;
+            this.token = null;
+            this.number = 0;
         }
+
+        Lit(String token, int number) {
+            this.spot = null;
+            this.role = LEFT;
+            this.token = token;
+            this.number = number;
+        }
+    }
+
+    /**
+     * A route somebody set by hand, hold by hold (Route): played as it stands, the last few
+     * holds lit. At its end it is over, or it carries on from the first hold.
+     */
+    static final class Scripted extends Endless {
+        final String name;
+        private final List<String> holds;
+        private final int shown;
+        private final boolean again;
+        private int lit;            // how many holds have been lit since the start
+        private boolean over;
+
+        Scripted(String name, List<String> holds, int shown, boolean again) {
+            super(new ArrayList<Maker.Spot>(), 0, 40, 6, 0, false, new Random(0), 0.5f);
+            this.name = name;
+            this.holds = new ArrayList<>(holds);
+            this.shown = Math.max(1, shown);
+            this.again = again;
+        }
+
+        @Override
+        Step next() {
+            if (holds.isEmpty() || (!again && lit >= holds.size())) {
+                over = true;
+                return null;
+            }
+            lit++;
+            return new Step(null, LEFT, UP, 0);
+        }
+
+        @Override
+        List<Lit> lit() {
+            List<Lit> l = new ArrayList<>();
+            for (int k = Math.max(0, lit - shown); k < lit; k++) {
+                int i = k % holds.size();
+                l.add(new Lit(holds.get(i), i + 1));
+            }
+            return l;
+        }
+
+        @Override
+        boolean over() {
+            return over;
+        }
+
+        /** Times round so far, before the one it is on. */
+        @Override
+        int laps() {
+            return lit == 0 ? 0 : (lit - 1) / holds.size();
+        }
+
+        /** Which hold of the route was lit last (from 1). */
+        int number() {
+            return lit == 0 ? 0 : (lit - 1) % holds.size() + 1;
+        }
+
+        int size() {
+            return holds.size();
+        }
+
+        @Override
+        int phase() {
+            return UP;
+        }
+    }
+
+    /** A route set by hand has come to its end. */
+    boolean over() {
+        return false;
     }
 
     /** The hold that was lit last. */

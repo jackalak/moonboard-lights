@@ -104,8 +104,9 @@ Official boards only** does the same, and ticking the home wall's boards there b
 With no board on the Pi ticked:
 - the app doesn't look for "Moonboard B", and there is one dot for the LED box
 - the AI setter offers only the boards you have, and "Copy onto the mixed wall" is gone
-- lights are the three standard colours (green start, blue hold, red finish); the shades and
-  red feet need the Pi
+- lights are the three standard colours (green start, blue hold, red finish). A problem of
+  your own with holds for the **feet only** is the exception: its hands light blue and its feet
+  red (see [Your own problems](#your-own-problems))
 
 Without a backup computer (see Backup) the **Queue** buttons stay hidden. They show by
 themselves once one has been found or its address typed in.
@@ -140,7 +141,8 @@ and sends show whatever the angle and the hold sets on the wall.
 3. Give it a name, grade and angle. **Light it** tries it on the wall, **↶** takes back the last
    change, **Clear** starts over, **Save** keeps it, **Cancel** leaves (it asks first if there is
    something to lose). **Guess** climbs the problem the way the AI setter does (which hand
-   takes which hold, and how each is held) and says what grade that looks like.
+   takes which hold, and how each is held) and says what grade that looks like. A small
+   network turns what that climb found into the grade (see [The grade guess](#the-grade-guess)).
 4. Find your problems with **Filters → Show → My problems**. Hold a finger on one to **Edit** or
    **Delete** it. A send or a heart goes along when you change a problem.
 5. Hold a finger on any problem to **copy it into a new problem of yours** or (at home) **copy it
@@ -149,11 +151,34 @@ and sends show whatever the angle and the hold sets on the wall.
 **Saved for both angles.** Saving a problem (one you made, or an AI problem you keep) saves it
 twice: for the angle you chose, and the same holds under the same name for the other angle with
 the grade two steps away, harder at 40°: a 6B at 25° is also saved as a 6C at 40°, and a 6C at
-40° as a 6B at 25° (never below 5+). Changing and saving either one brings the other up to date.
+40° as a 6B at 25° (never below 5+, or "5" for a problem that is at least half our own jugs).
+Changing and saving either one brings the other up to date.
 Deleting one leaves the other. Problems saved before 4.5 get their second angle the next time
 you save them.
 
 A problem you haven't saved is still there if Android closes the app in the meantime.
+
+**Red on the mixed wall** means one of two things, and the pill **Red: both holds / Red: feet
+only** under the help line says which for the problem you are setting:
+- **Red: both holds** (the usual): tap the hold above a light and the hold beside it, and that
+  light shows red, for "both of these".
+- **Red: feet only:** tap a hold above its light a fourth time (start → hand → finish → foot) to
+  make it a hold for the feet, not to be taken with a hand. It lights red. A light is then for
+  one hold: the two holds that share it can't both be in the problem.
+
+A problem is one or the other, so the pill won't switch while the problem still has the other
+kind in it. The line under the board always says what red means for the problem on screen.
+
+**Holds for the feet only, on any board.** MoonBoard's own app has no such thing: it gives a
+problem a foot *rule* (feet follow hands, screw-ons, footless) and lights green, blue and red
+for start, hand and finish. Here the pill **Feet only: off / on** under the help line (on a
+single board, or a wall with nothing beside its lights) adds a fourth tap, **start → hand →
+finish → foot**. A foot hold is red with an **F** on it, in the editor and wherever the problem
+is shown. Red hands (both holds of a light, on the mixed wall) have no letter. Red is the
+finish in the standard colours, so a problem with feet-only holds is always lit our way: the
+hands blue (light = start, full = hand, dark = finish in the app; one blue on an LED box),
+the feet red. Problems without them keep whatever colours the board is set to (see
+[Colours on the wall](#colours-on-the-wall)). Only a hold above its light can be one.
 
 ### The AI setter
 **✨ AI problem** sets a problem for you. Choose:
@@ -180,6 +205,9 @@ A problem you haven't saved is still there if Android closes the app in the mean
   three columns), it adds one hold there for the feet: three at most, and the note above the
   board names them. A foot hold lights like any hand hold, so one is only added where the hands
   would gain nothing by grabbing it, and never right next to another hold of the problem.
+  The setter knows the **kicker**: where its holds would serve (a full board has two rows of
+  five under columns B, D, F, H and J; a Mini one row of ten), no hold is lit for the feet. That
+  halves the foot holds low on the board (on the 2024 board at 40°: 1.1 a problem before, 0.6 now).
 - **A foot under a gaston** needs no setting. A gaston with no hold of the problem below it has
   nothing to push against. Up to 6B the setter puts a hold there for a foot (the note says
   "Foot under the gaston: ..."), whether or not the foot-hold box is ticked. From 6B+ on it
@@ -192,7 +220,17 @@ brings the one before back. **⚙** next to Another opens the AI's settings agai
 the grade, reach or anything else from there.
 
 On the mixed wall about one problem in four uses **both holds of one light**: the hold above it
-and the one beside it, 14 cm apart. That light shows red, and the note names the two holds.
+and the one beside it, 14 cm apart. That light shows red, and the note names the two holds. With
+**Add foot holds** ticked it doesn't: red is then for the feet (holds for the feet only, placed
+by rule where the hands leave nothing to stand on; the grade allows for them).
+
+**Our own jugs in the AI's problems.** Tick **Use our own jugs in the empty spots** and the AI
+mixes them in with the MoonBoard holds. It takes a jug to be as good as the best holds on the
+board, good from below and from either side (so as a side pull or a gaston too), never as an
+undercling. With the jugs on, the grade list has one more step under the easiest: **5** at 25°
+and **6A** at 40° ("mostly jugs"). Asked for that, it builds the problem mostly from jugs, and
+it names the problem by what came out: the low step when at least half the hand holds are jugs,
+otherwise the usual easiest grade (5+ at 25°, 6A+ at 40°).
 **Filters → Show → My AI climbs** lists the ones you kept.
 
 The note above the board lists the hands in order with how each hold is held, for example
@@ -261,6 +299,27 @@ How it works (all inside the app, no internet):
   like another grade, the note says so. It can't feel how good a hold is, so treat the grade as
   a guess and adjust.
 
+### The grade guess
+**Guess** in the editor first climbs the problem (which hand takes which hold, how each is
+held, how far each move is), which gives 20 numbers. Until 4.11 the grade was a straight-line
+sum of them. Since 4.12 a small network (20 → 24 → 24 → 1, about 1,200 numbers for each angle,
+worked out in plain Java) reads the same 20 numbers; it never strays more than a grade and a
+half from the straight line, so it can't go far wrong on the mixed wall or with our own jugs,
+which it has not seen. On problems left out of both fits:
+
+| | straight line | network |
+|---|---|---|
+| 40°: grades off on average | 0.89 | 0.69 |
+| 40°: within one grade | 65 in 100 | 76 in 100 |
+| 25°: grades off on average | 1.14 | 1.06 |
+| 25°: within one grade | 55 in 100 | 63 in 100 |
+
+The idea of learning the grade from the climbed sequence is from Duh and Chang's *Recurrent
+Neural Network for MoonBoard Climbing Route Classification and Generation* (arXiv 2102.01788).
+A network that only sees which holds are lit, as in the *moon-board-climbing* project on
+GitHub, did no better than our straight line when both were run on that project's 32,000
+climbs. The AI setter still uses the straight line: its grades were tuned by feel on it.
+
 ### The endless route
 **∞ Climb** (in the row with **+ New** and **AI problem**; Set up shows and hides it together
 with the AI setter) is a route that goes on, for training on the board on screen:
@@ -293,6 +352,9 @@ with the AI setter) is a route that goes on, for training on the board on screen
   - At the bottom of the board your feet go on to the kicker, which has holds but no lights:
     your hands come down onto the last two foot holds, and for one step only those two are
     lit. The next hold is the first one up.
+  - The kicker is drawn under the board while the route runs, with its holds where MoonBoard's
+    template puts them, and **ft** on the two your feet go to whenever no hold is lit for them
+    (at the start and at the bottom of every way down).
 - **Any feet:** only hand holds are lit, the last three, and the hands lead all the way.
 
 Choose the **pace** (a new hold every 3 to 20 seconds, 5 to begin with; **Slower** and **Faster**
@@ -304,6 +366,24 @@ jug that is further away before any MoonBoard hold, and a MoonBoard hold only wh
 in reach (on a board with no empty spots, the best holds there are). The grade is that of each
 way up, graded the way the AI setter grades a problem; across the top and down it always takes
 the best holds. **Pause** stops the clock, **✕** or **Lights off** ends it.
+
+### An endless climb of your own
+**∞ Climb → Your own…** is for routes you set yourself, hold by hold.
+- **+ Set one of your own:** tap the holds in the order you climb them. Each gets its number
+  (1, 2, 3, …), and a hold can come more than once (it then shows both numbers, like 3·7).
+  The board shows **ten moves at a time**, the newest ten while you add holds; from the eleventh
+  hold on a **slider** under the bar picks which ten you see, from hold 1 at the left to the
+  newest at the right. A tap always adds at the end. **Undo** takes the last hold off, **Jugs**
+  shows or hides our own jugs.
+- **Save…** asks for a name, the **time for each move** (3 to 20 seconds), how many holds are
+  **lit at a time** (3 to 6) and whether it **loops** back to hold 1 at the end. **Save and climb**
+  starts it straight away.
+- **Climbing it** is like the endless route: holds 1 and 2 light, 20 seconds to get on, they
+  flash, and then a new hold lights every so many seconds while the oldest goes out. The app
+  shows each lit hold's number. **Slower**, **Faster** and **Pause** work as usual. Without the
+  loop it ends a move after the last hold.
+- Tap a saved one to **climb**, **change** or **delete** it. They are kept on the device, per
+  board, through updates of the app; one you haven't saved yet is kept too and offered again.
 
 ### Messages
 **💬 Message**: type some words (or tap a ready-made one), choose the colour and speed, and tap
@@ -317,12 +397,20 @@ On our home wall each LED sits between two holds, so the colour says which hold 
 - **Blue:** the hold **above** the LED (2024 on A, 2017 on B; circles in the app).
 - **Green:** the hold **beside** the LED (2016 to the left on A, 2019 to the right on B; squares
   in the app).
-- **Red:** a hold for the **feet only**. Only a hold above its LED can be one (2024 on A, 2017 on
-  B). In the editor tap a hold a fourth time to make it a foot hold. The two holds that share an
-  LED can't both be in one problem.
+- **Red** on the mixed wall is one of two things, by problem. In a problem with no holds for the
+  feet: **both holds of that light** are in the problem, the one above and the one beside. In a
+  problem with foot holds: a hold for the **feet only**, no hands (only a hold above its LED can
+  be one: 2024 on A, 2017 on B), and then no light is shared. The line under the board says
+  which. See [Your own problems](#your-own-problems) for the pill that chooses.
+- **Red** on a single board whose holds are above their lights (2024, 2017): feet only, with
+  an **F** in the app.
 - On the wall both boards show plain blue or green, all at the same brightness. Which hold is
   the start, a hand or the finish is in the app's picture (light / full / dark shades).
-- **⋮ → Standard colours** gives green / blue / red on a single home board.
+- **⋮ → Standard colours** gives green / blue / red on a single home board, and on a wall of
+  two boards with nothing beside the lights. It starts **on** for a wall with no set beside
+  its lights and **off** for a staggered wall like ours; changing the wall in **Set up → My
+  wall** from one kind to the other puts it back to that start.
+- A problem with holds for the **feet only** is lit in blue and red whatever this is set to.
 
 On another board, **⋮ → Also light the LED above each hold** does what the official app's setting
 of that name does.
@@ -343,6 +431,13 @@ Under the problem's name is a row of small buttons (hide any of them under Set u
   problem at both angles. It stays through updates of the app; uninstalling the app removes it.
 - **▶ Video:** record a video of the problem or pick one from the phone. It is kept on the device
   and on the backup computer, where the other phones find it. Tap to pause, ½ speed to see a move.
+  A video belongs to its problem by the problem's own key (its holds), which is in the file's
+  name, so it is found again at either angle and on another device. The files are in the app's
+  own folder on the device (`Android/data/local.boardlights/files/videos/<board>/`): they stay
+  through updates and go when the app is uninstalled.
+  **＋ Add a link** keeps a link to somebody's video of the problem (Instagram, YouTube, anything
+  that opens in a browser; a link you copied is filled in for you), and **Look for it on YouTube /
+  on Instagram** searches there for the problem's name. Links are kept on the device.
 - **+ Queue:** lines the problem up for the wall (see below).
 - **+ List:** puts it on one of your lists.
 - **✨ Like this** (**✨ Like** on a phone)**:** the AI makes a new problem much like it: as hard, a step harder or a step easier.
@@ -367,16 +462,48 @@ use all of them.
 ### Missing holds and our own jugs
 - **Set up → Missing or broken holds:** tap a hold that is lost or spinning. It gets a cross,
   problems that need it are hidden and the AI leaves it out. Tap again when it's back.
-- **AI problem → Use our own jugs in the empty spots:** for a wall with a jug of your own wherever
-  the MoonBoard has no hold. The AI may then use those spots (it says which), a small ring marks
-  them, and you can tap them when you set a problem.
+- **Our own jugs:** for a wall with a jug of your own wherever the MoonBoard has no hold. With
+  them on, every such spot gets a dot on the board's picture (all the same size and colour) and
+  can be tapped like any hold. They are switched on and off in three places, all the same
+  setting: **+ New → Jugs on / Jugs off** beside the help line, **AI problem → Use our own jugs
+  in the empty spots**, and the same box in **∞ Climb**.
+  - **Your own problems:** set one from jugs only, or from jugs and MoonBoard holds together.
+    The jug's light is the one of its spot. A saved problem keeps its jugs whether they are
+    showing or not.
+  - **The AI** may use those spots (it says which), and the endless route uses them at every
+    grade; "Jugs only" uses nothing else. See [The AI setter](#the-ai-setter) for the easier
+    grade the jugs make possible.
 - **AI problem → Work on:** gastons, underclings, side pulls, long moves, small holds or crossing
   moves. The AI picks the problem with the most of that.
+
+### A wall like ours, built differently
+**Set up → My wall: boards and layers of holds…** describes a wall whose lights each serve two
+holds, like ours, but put together another way. Ours stays the one the app starts with, and
+**Back to our wall** returns to it.
+- **One board or two** next to each other.
+- For each board: the hold set **on the grid** (above its lights), and a **second layer** that
+  sits half a hole to the **left or right** of the lights: nothing, another MoonBoard set, or
+  **holds of our own** (jugs). For holds of your own, **Mark where our own holds are** opens the
+  board to tap each spot.
+- Each board's **LED box**: MoonBoard's own, or a Raspberry Pi.
+- A tick for a jug of your own in the grid spots that have no MoonBoard hold.
+
+Your own problems, the endless route and the lights work on any such wall. The AI sets across
+both boards only on our own layout; on another wall it sets on one board at a time and leaves a
+layer of holds of your own out. A problem keeps its holds if the layout changes.
 
 ### Games
 **🎮 Games → Add-on:** climbers take turns; each climbs everything so far, then taps one new hold.
 A fall is a strike, three strikes is out. The wall shows the problem as it grows, and **Save**
 puts it in the editor. Messages and party lights are here too.
+
+**🎮 Games → Eliminate:** the AI sets a climb with plenty of holds (10 to begin with; 5 to 14,
+and you choose how hard it starts and the angle). Everyone climbs it, then **Take one off**: one
+hold goes, and the wall shows what is left. The first start hold and the finish never go. The
+hold that goes is the one whose loss leaves the others most evenly spread, so the climb thins
+out all the way up instead of losing a whole stretch, and the last hold standing between start
+and finish is the one nearest the middle. It ends at three holds. **Put one back** goes a round
+back, and the bar says what grade each round looks like where the app can tell.
 
 ### Light test
 **Set up → Light test** lights one column after the other, or every light at once, in green, blue
@@ -400,6 +527,20 @@ example its Tailscale address) in the Backup screen.
 backup computer.
 
 To set up the backup computer, see [Backup server](#backup-server).
+
+### Sharing climbs with someone next to you
+**⋮ → Share climbs with someone nearby…** passes the problems you set to another device with
+this app, without a backup computer.
+- **Over Wi-Fi** (both on the same network, or one on the other's hotspot): one taps **Send**,
+  chooses what to send (the board on screen or all boards) and leaves the window open; the other
+  taps **Get** and sees the sender's name in a list by itself. The receiver sees how many climbs
+  there are per board before taking them. Tick **Their videos too** to fetch the beta videos of
+  those climbs as well; video links always come along.
+- **As a file:** **Send as a file** opens Android's share sheet, so the file can go by Nearby
+  Share / Quick Share, Bluetooth, e-mail or a chat. The other one opens it with **Open a file
+  someone sent me**. Videos don't go in the file.
+- Climbs you already have are left as they are. Mixed-wall climbs are only taken when both walls
+  have the same layout.
 
 ### Sharing a board with other phones
 An official LED box takes one phone at a time, so the app lets go of it a few seconds after each
@@ -502,6 +643,12 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `tools/hold_arrows.tsv`, `tools/hold_data.py` | The holds' arrows and where each came from; makes `assets/holds.tsv` |
 | `tools/hold_sizes.py`, `tools/hold_sizes.tsv` | Every hold's size, measured in the hold pictures (for "room for two hands") |
 | `tools/DumpMoves.java`, `tools/fit_grade.py` | Fit the grade estimate in `Moves` to the real problems |
+| `tools/fit_grade_net.py`, `assets/gradenet.txt` | The small network behind **Guess**: fitted on the same problems, and compared with the straight-line fit on problems left out of both |
+| `src/local/boardlights/Kicker.java` | Where the kicker's foot holds are, from MoonBoard's template guides |
+| `assets/art_mini.jpg`, `assets/art_full.jpg` | The board's own artwork (circle, logo, words), redrawn from the outlines in MoonBoard's Mini template guide and placed as on the photos of the full boards |
+| `src/local/boardlights/Nearby.java`, `ShareProvider.java` | Sharing climbs between two devices: the text that is sent, the little server and its finder on the Wi-Fi, and the file for the share sheet |
+| `src/local/boardlights/Eliminate.java` | The eliminate game's order: which hold goes next so the rest stay evenly spread |
+| `src/local/boardlights/Route.java` | An endless climb set by hand, as it is kept |
 | `src/local/boardlights/Videos.java` | The start screen's row of the channel's latest videos |
 | `src/local/boardlights/Welcome.java`, `assets/home.jpg` | The start screen and its picture (the Real World Climbing channel's banner) |
 | `tools/backup_server.py` | The backup server |
@@ -561,6 +708,7 @@ clears the board.
 | `release-1.14` | 4.9 (code 37) | Your own beta. With the beta showing, **Edit** lets you tap the holds in the order your hands take them (the hands take turns; L↔R, Undo, a second tap on a hold brings the other hand on), add a short note, and **Save** it on the device for that problem at both angles. It is shown in place of the app's from then on, stays through updates, and can be deleted again. An edit closed before saving is kept until the app closes. |
 | `release-1.15` | 4.10 (code 38) | The endless route. **∞ Climb** lights two holds to get on, then a new hold every 3 to 20 seconds, for 5 to 30 minutes or with no limit: up the wall (straight, diagonal, or some of each), across the top row to the far side, down to the very bottom on the biggest holds, and up again another way. With hands and feet, four holds are lit and the app says which are for the hands and which for the feet (the feet lead on the way down and finish on the kicker); with any feet, the last three hand holds. Grades from "Jugs only" (our own jugs) to 6C. |
 | `release-1.16` | 4.11 (code 39) | Every hold's direction on the 2016, 2017, 2019 and 2024 boards now comes from MoonBoard's hold setup lists: the whole 2024 board (sets D, E, F and the wooden sets) is known for the first time, 24 more holds of 2019, and nine directions that had been guessed from pictures are put right. The AI setter is trained again with them, so it sees side pulls, gastons and underclings on every hold of our wall |
+| `release-1.17` | 4.12 (code 40) | **Our own jugs** show as dots that switch on and off, and your own problems can be jugs only or jugs with MoonBoard holds. The **AI setter** can mix the jugs in and then goes a step easier ("5" at 25°, 6A at 40°). **Set up → My wall** describes a wall built differently from ours: one or two boards, a second layer of a MoonBoard set or of your own holds, left or right of the lights. **Share climbs with someone nearby** over Wi-Fi (found by itself) or as a file, with their videos if wanted. **Links** to Instagram or YouTube videos on a problem. **Games → Eliminate:** an AI climb loses a hold every round, down to three. **∞ Climb → Your own:** set an endless climb hold by hold, numbered, with its own seconds per move. Mixed wall: **red** is both holds of a light again, or feet only by the pill in the editor, and the line under the board says which. **Feet-only holds on any board** (pill **Feet only** in the editor): red with an **F**, the hands then blue; MoonBoard's own app has no such hold. **Standard colours** (green, blue, red) start on for a wall with nothing beside its lights. The Minis and every board drawn from hold pictures get the **board's artwork**. The **kicker's foot holds** (from MoonBoard's template guides) are known to the AI setter and drawn under the board in the endless route. **Guess** uses a small network: within one grade 76 times in 100 at 40° (65 before) |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

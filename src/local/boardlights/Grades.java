@@ -11,7 +11,22 @@ public final class Grades {
         "V8", "V8", "V9", "V10", "V11", "V12", "V13", "V14", "V15", "V16"
     };
 
+    /** One step under the list: only for a problem made mostly of jugs of our own. */
+    public static final String LOW = "5";
+
     private Grades() {}
+
+    /** A grade's step: 0 = 5+ and up as rank(), -1 for LOW, Integer.MIN_VALUE if it isn't a grade. */
+    public static int step(String grade) {
+        if (grade != null && LOW.equals(grade.trim())) return -1;
+        int r = rank(grade);
+        return r < 0 ? Integer.MIN_VALUE : r;
+    }
+
+    /** The grade of a step, from LOW (-1) up. */
+    public static String name(int step) {
+        return step < 0 ? LOW : FONT[Math.min(step, FONT.length - 1)];
+    }
 
     public static int rank(String grade) {
         if (grade == null) return -1;
@@ -24,6 +39,7 @@ public final class Grades {
 
     public static String label(String grade) {
         int r = rank(grade);
+        if (r < 0 && grade != null && LOW.equals(grade.trim())) return LOW + " / V0";
         return r < 0 ? grade : FONT[r] + " / " + V[r];
     }
 }

@@ -43,12 +43,22 @@ public final class Moves {
         public final float room;
         /** How hard the hold is to hold, in grades over or under the board's middle hold. */
         public final float hard;
+        /**
+         * A jug of our own: it has no direction. It is as good pulled to either side as straight
+         * down, so it is never a gaston; only as an undercling, from above, is it no use.
+         */
+        public final boolean any;
 
         public Hold(float x, float y, float arrow, float grade, String label) {
             this(x, y, arrow, grade, label, 0.5f, 0);
         }
 
         public Hold(float x, float y, float arrow, float grade, String label, float room, float hard) {
+            this(x, y, arrow, grade, label, room, hard, false);
+        }
+
+        public Hold(float x, float y, float arrow, float grade, String label, float room, float hard, boolean any) {
+            this.any = any;
             this.x = x;
             this.y = y;
             this.arrow = arrow;
@@ -139,6 +149,11 @@ public final class Moves {
 
     /** 0 when the body pulls the hold just the way it is made for, 1 when the opposite way. */
     static float gripCost(Hold h, float[] body) {
+        if (h.any) {
+            // Nothing from below or from either side; from above (an undercling) as bad as it gets.
+            float ax = body[0] - h.x, ay = body[1] - h.y, al = (float) Math.sqrt(ax * ax + ay * ay);
+            return ay <= 0 || al < 0.01f ? 0 : ay / al;
+        }
         if (h.arrow < 0) return 0.3f;
         float vx = body[0] - h.x, vy = body[1] - h.y;
         float len = (float) Math.sqrt(vx * vx + vy * vy);
@@ -148,6 +163,7 @@ public final class Moves {
 
     /** How a hold is held with the body there. */
     static int grip(Hold h, float[] body) {
+        if (h.any) return DOWN;
         if (h.arrow < 0) return UNKNOWN;
         float px = h.px(), py = h.py();
         if (py > 0.5f) return UNDER;
@@ -396,6 +412,65 @@ public final class Moves {
         -0.1202f, 0.0785f, 0.2455f, 0.0000f, 0.0000f, 0.2229f, -0.2175f, BARE_GRADE, 0.5444f, 0.3981f, 0.0194f};
     static float[] W25 = {1.0913f, 1.0125f, -0.0126f, -0.1884f, 0.3999f, 0.1473f, 0.0042f, 0.8497f, 0.0184f,
         -0.0788f, -0.0551f, 0.4214f, 0.0000f, 0.0000f, 0.3383f, -0.2411f, BARE_GRADE, 0.6963f, 0.6102f, 0.0268f};
+
+    // ---- the editor's "Guess": a small net on the same 20 numbers (tools/fit_grade_net.py).
+    // On problems left out of both fits it is 0.69 grades off on average at 40 degrees (the
+    // straight line above: 0.89) and within one grade 76 times in 100 (65); at 25 degrees 1.06
+    // (1.14) and 63 in 100 (55). The AI setter keeps the line: its grades were tuned by feel on it.
+    private static final int NET_IN = 20, NET_H = 24, NET_SIZE = 2 * NET_IN + NET_IN * NET_H + NET_H + NET_H * NET_H + NET_H + NET_H + 1;
+    private static volatile float[] net40, net25;
+
+    /** Reads the net's numbers: a line for 40 degrees and one for 25 (the angle, then NET_SIZE numbers). */
+    public static void loadNet(java.io.InputStream in) throws java.io.IOException {
+        java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(in, "UTF-8"));
+        for (String line; (line = r.readLine()) != null; ) {
+            String[] p = line.trim().split(" ");
+            if (p.length != NET_SIZE + 1) continue;
+            float[] v = new float[NET_SIZE];
+            try {
+                for (int i = 0; i < NET_SIZE; i++) v[i] = Float.parseFloat(p[i + 1]);
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            if (p[0].equals("40")) net40 = v;
+            else if (p[0].equals("25")) net25 = v;
+        }
+    }
+
+    /** What the net alone makes of the 20 numbers; NaN if it has not been read. */
+    static float net(float[] f, int angle) {
+        float[] v = angle == 25 ? net25 : net40;
+        if (v == null || f.length != NET_IN) return Float.NaN;
+        float[] x = new float[NET_IN], h1 = new float[NET_H], h2 = new float[NET_H];
+        for (int i = 0; i < NET_IN; i++) x[i] = i == 12 || i == 13 ? 0 : (f[i] - v[i]) / v[NET_IN + i];
+        int at = 2 * NET_IN;
+        for (int o = 0; o < NET_H; o++) {
+            float s = v[at + NET_IN * NET_H + o];
+            for (int i = 0; i < NET_IN; i++) s += v[at + o * NET_IN + i] * x[i];
+            h1[o] = Math.max(0, s);
+        }
+        at += NET_IN * NET_H + NET_H;
+        for (int o = 0; o < NET_H; o++) {
+            float s = v[at + NET_H * NET_H + o];
+            for (int i = 0; i < NET_H; i++) s += v[at + o * NET_H + i] * h1[i];
+            h2[o] = Math.max(0, s);
+        }
+        at += NET_H * NET_H + NET_H;
+        float out = v[at + NET_H];
+        for (int i = 0; i < NET_H; i++) out += v[at + i] * h2[i];
+        return out;
+    }
+
+    /**
+     * The grade for the editor's "Guess": the net's, never more than a grade and a half from
+     * the straight line's (a net can go anywhere on a kind of problem it has not seen, such
+     * as the mixed wall or our own jugs). Without the net: the line's.
+     */
+    public static float guess(Beta b, List<Hold> all, int angle) {
+        float line = grade(b, all, angle), n = net(features(b, all), angle);
+        if (Float.isNaN(n)) return line;
+        return Math.max(0, Math.min(18, Math.max(line - 1.5f, Math.min(line + 1.5f, n))));
+    }
 
     /** The grade the moves and holds add up to: 0 (5+) upward, with a fraction. */
     public static float grade(Beta b, List<Hold> all, int angle) {
