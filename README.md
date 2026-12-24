@@ -127,8 +127,12 @@ themselves once one has been found or its address typed in.
    yours.
 
 **Filters** has: show (all, benchmarks only, not benchmarks, my problems, favourites, my sends, my AI climbs),
-angle, grade range, sort order and **Hide problems I've sent**. A dot on the button means a filter
-is on. The search box finds problems by name or setter. All of it is remembered. Your favourites
+the wall's angle, grade range, sort order and **Hide problems I've sent**. A dot on the button means a filter
+is on. The search box finds problems by name or setter. All of it is remembered.
+
+**The wall's angle is 40° or 25°**, never both (since 4.15): the wall stands at one angle, so
+the list is for that one. A problem of yours is kept for both angles, and the list shows the
+copy for the angle chosen (one that has no copy at this angle still shows). Your favourites
 and sends show whatever the angle and the hold sets on the wall.
 
 ### Sends, favourites and the logbook
@@ -142,8 +146,9 @@ and sends show whatever the angle and the hold sets on the wall.
 1. Tap **+ New**. At home, pick **Mixed wall** first to use both sides of the wall.
 2. Tap holds on the board. Each tap changes the hold: **start → hand → finish → off**.
 3. Give it a name, grade and angle. **Light it** tries it on the wall, **↶** takes back the last
-   change, **Clear** starts over, **Save** keeps it, **Cancel** leaves (it asks first if there is
-   something to lose). **Guess** climbs the problem the way the AI setter does (which hand
+   change, **Clear** starts over, **Save** keeps it, **‹ List** goes back to the list of problems
+   (it asks first if there is something to lose; it was called Cancel up to 4.14). **🖐 Beta**
+   shows how the hands go, as for a saved problem. **Guess** climbs the problem the way the AI setter does (which hand
    takes which hold, and how each is held) and says what grade that looks like. A small
    network turns what that climb found into the grade (see [The grade guess](#the-grade-guess)).
 4. Find your problems with **Filters → Show → My problems**. Hold a finger on one to **Edit** or
@@ -287,9 +292,32 @@ How it works (all inside the app, no internet):
   It can't see gastons on holds whose arrow it doesn't know (some holds of the Minis).
 - **Room for two hands.** Matching on a hold, or starting on one hold with both hands, is easy
   on a hold with room and hard on one without. Each hold's room comes from its length in the
-  pictures and from how often real problems start on it alone. The setter never starts a
-  problem on one hold that has no room for two, the solver prefers not to match on such a
-  hold, and each such match raises the estimate (about half a grade for a hold with no room).
+  pictures (about 15 cm is half-way; two hands with all their fingers take about 16) and, less,
+  from how often real problems start on it alone. The setter never starts a problem on one hold
+  that has no room for two, the solver prefers not to match on such a hold, and each such match
+  raises the estimate. Up to 4.14 half-way was 14 cm and a start counted twice as much: holds
+  came out as fine for a match that take two fingers of each hand. Now 161 of the 1,022 holds
+  say "yes" to two hands, 249 "tight" and 612 "no" (see [The hold labels](#the-hold-labels)).
+- **Awkward moves (since 4.15).** Three kinds of move made easy problems feel harder than their
+  grade on our wall: a **cross** of the hands (the hands a hole and a half or more past each
+  other), a **gaston taken while the other hand is on a gaston too**, and a **match in the
+  middle of a problem on a hold that is tight for two hands**. Of the problems 4.14 set at 6B
+  and under, about one in five hinged on one of them. Now:
+  - Up to 6B the setter all but rules them out: in 480 problems made as a check (each of our
+    boards and the mixed wall, both angles) not one had such a move. At 6B+ and 6C a few do
+    (1 to 5 in 80). From 6C+ they are part of the climbing, as before.
+  - Where a problem has one, it is graded harder: a cross adds 0.4 of a grade on top of what
+    the fitted line gives it, two gastons at once 0.5, any gaston 0.2, a long move to a gaston
+    0.15 for each hole over three between the hands, a tight match up to 0.6. A long move to a
+    side pull takes a little off (it is easier than the same move to a hold pulled straight
+    down). The grades of problems with none of these stay where they were (checked on 1,120
+    problems 4.14 had set: on average 0.00 of a grade different at 40° and 0.02 at 25°).
+  - These weights are set by feel from the wall, like the bare gaston's. The real problems do
+    not show them: fitted to 75,000 logged problems, a cross or two gastons at once come out
+    at next to nothing (`tools/fit_extras.py` prints it). Real setters put such moves on good
+    holds, and where the body is for a move is a guess.
+  - The beta says so where a move is one of these ("crossing", "both hands on gastons", "tight
+    for both hands").
 - **Hard to hold.** Not the hold's size: for every board and angle, what each hold adds to the
   grades of the real problems it is in, worked out for all the holds together, so a good hold
   is not blamed for the bad holds it usually sits among. The holds the hands use count toward
@@ -329,11 +357,56 @@ which it has not seen. On problems left out of both fits:
 | 25°: grades off on average | 1.14 | 1.06 |
 | 25°: within one grade | 55 in 100 | 63 in 100 |
 
+The network was fitted again for 4.15, on the same problems climbed with the new hold labels:
+it does the same as before on problems left out of the fit (0.69 at 40°, 1.06 at 25°).
+
 The idea of learning the grade from the climbed sequence is from Duh and Chang's *Recurrent
 Neural Network for MoonBoard Climbing Route Classification and Generation* (arXiv 2102.01788).
 A network that only sees which holds are lit, as in the *moon-board-climbing* project on
 GitHub, did no better than our straight line when both were run on that project's 32,000
 climbs. The AI setter still uses the straight line: its grades were tuned by feel on it.
+
+### The hold labels
+[`hold_labels.tsv`](hold_labels.tsv) has one row for every hold of every board (1,022 holds),
+board by board, from the bottom row up and from A to K. It is the app's knowledge of the holds
+in words, **there to be corrected by someone who knows the holds**:
+
+| column | what it says |
+|---|---|
+| board, hold | 2016 ... mini2025, and the place on the board (A1 ... K18) |
+| hold set, no. in set | the set the hold belongs to and its number in MoonBoard's setup list |
+| arrow | the way the hold's arrow points on the wall: N, NE, E, SE, S, SW, W, NW (? = not known) |
+| from the left | how the hold is held when you come to it from the left: **down pull**, **side pull**, **gaston** or **undercling** |
+| from the right | the same coming from the right |
+| two hands | **yes**, **tight** or **no**: can both hands be on it |
+| how good | **easy** (a jug), **medium**, or **hard** (small or slippery) |
+| arrow from | setup list, picture (matched by eye where MoonBoard has no list) or unknown |
+| note | anything you like |
+
+How the two "from" columns follow from the arrow, when nobody has said otherwise. The arrow
+points at the hold's best edge, and the hold is pulled the other way:
+
+| arrow | from the left | from the right |
+|---|---|---|
+| N | down pull | down pull |
+| NE, E | side pull | gaston |
+| NW, W | gaston | side pull |
+| S | undercling | undercling |
+| SE | undercling | gaston |
+| SW | gaston | undercling |
+
+"Two hands" starts from the hold's length and how real problems start on it; "how good" from
+what the hold adds to the grades of the real problems it is in (a third of the holds each way;
+the top row is a guess, since every problem ends there).
+
+**To correct a hold:** open the file in a spreadsheet program (it is tab-separated) or on
+GitHub, change the words in its row, and save it as it was (tab-separated text). An empty
+"from" cell is filled in from the arrow, so after changing an arrow either correct the two
+cells beside it or empty them. Then `python3 tools/hold_data.py` writes the app's
+`assets/holds.tsv` from it: what the file says wins over what was worked out. It prints how
+many cells differ and any word it did not understand. The next build of the app uses them:
+the solver holds each hold the way its row says, the setter matches only where the row allows,
+and "how good" counts in the grade.
 
 ### The endless route
 **∞ Climb** (in the row with **+ New** and **AI problem**; Set up shows and hides it together
@@ -444,12 +517,16 @@ of that name does.
 ### Tools for the open problem
 Under the problem's name is a row of small buttons (hide any of them under Set up):
 - **⏱ Rest:** a rest timer on the wall, for climber 1 (green, left side) or climber 2 (blue, right
-  side). It lights its side of the wall and runs down from the top, one light at a time; a hold
-  of the problem under it shows again once the timer has passed. When the last light goes out,
-  climb. With both timers running they share the wall, each in the columns the problem leaves
-  free. "On the wall" chooses a whole side, three columns or one column.
+  side). It is one column of lights at the edge of the wall, in a column the problem leaves free
+  where there is one, and runs down from the top, one light at a time. When the last light goes
+  out, climb. With both timers running each has its own edge. "On the wall" makes it wider if
+  you want: three columns, or a whole side of the wall (a hold of the problem under a wide timer
+  shows again once the timer has passed). Up to 4.14 a timer took a whole side with the Pi.
 - **🖐 Beta:** writes the hand sequence on the holds (the number is the order, L or R the hand).
   ◀ ▶ step through it, and each step lights just the holds your hands are on.
+  The same button is in the editor (since 4.15), so **a problem the AI has just set shows its
+  beta before it is saved**: the sequence the setter had in mind. A beta you write there stays
+  with the problem when you save it, and from then on yours is the one shown, never the app's.
   **Edit** lets you write your own in its place: tap the holds in the order your hands take them.
   The hands take turns; **L↔R** gives the last step to the other hand, tapping a hold twice in a
   row brings the second hand onto it, and **More** adds a short note (a heel hook, a drop knee),
@@ -733,10 +810,12 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `assets/bg_<board>.jpg`, `assets/cut_<board>.png` | Photos of our four home boards, and the holds of 2016 and 2019 cut out for the mixed wall. Used when the hold sets on the wall are the ones in the photo |
 | `assets/holds_<board>_<set>.webp` | A see-through picture of each hold set, stacked in the app to draw any other board or combination of hold sets |
 | `assets/setter_<board>_<angle>.bin`, `setter_mix_<angle>.bin` | The AI setter's trained networks |
-| `assets/holds.tsv` | Every hold's arrow (which way it faces), its usual grade at 40° and 25°, its room for two hands, and how hard it is to hold |
+| `hold_labels.tsv` | Every hold in words, to read and to correct: arrow, how it is held from the left and from the right, two hands or not, easy / medium / hard (see [The hold labels](#the-hold-labels)) |
+| `assets/holds.tsv` | The same for the app, in numbers: every hold's arrow, its usual grade at 40° and 25°, its room for two hands, how hard it is to hold, and how it is held from each side. Made by `tools/hold_data.py` |
 | `tools/build_assets.py` | Makes the problem lists, hold sets and hold pictures from the Boardsesh data |
 | `tools/train_setter.py` | Trains the AI setter's networks (PyTorch) on the benchmarks and the problems climbed by more than 100 people, 5+ to 7A |
-| `tools/hold_arrows.tsv`, `tools/hold_data.py` | The holds' arrows and where each came from; makes `assets/holds.tsv` |
+| `tools/hold_arrows.tsv`, `tools/hold_data.py` | The holds' arrows and where each came from; makes `assets/holds.tsv`, adds missing rows to `hold_labels.tsv` and lets what that file says win |
+| `tools/fit_extras.py` | Asks the real problems what a cross, two gastons at once and a tight match are worth (very little: those weights are set by feel) |
 | `tools/hold_sizes.py`, `tools/hold_sizes.tsv` | Every hold's size, measured in the hold pictures (for "room for two hands") |
 | `tools/DumpMoves.java`, `tools/fit_grade.py` | Fit the grade estimate in `Moves` to the real problems |
 | `tools/fit_grade_net.py`, `assets/gradenet.txt` | The small network behind **Guess**: fitted on the same problems, and compared with the straight-line fit on problems left out of both |
@@ -808,6 +887,7 @@ clears the board.
 | `release-1.17` | 4.12 (code 40) | **Our own jugs** show as dots that switch on and off, and your own problems can be jugs only or jugs with MoonBoard holds. The **AI setter** can mix the jugs in and then goes a step easier ("5" at 25°, 6A at 40°). **Set up → My wall** describes a wall built differently from ours: one or two boards, a second layer of a MoonBoard set or of your own holds, left or right of the lights. **Share climbs with someone nearby** over Wi-Fi (found by itself) or as a file, with their videos if wanted. **Links** to Instagram or YouTube videos on a problem. **Games → Eliminate:** an AI climb loses a hold every round, down to three. **∞ Climb → Your own:** set an endless climb hold by hold, numbered, with its own seconds per move. Mixed wall: **red** is both holds of a light again, or feet only by the pill in the editor, and the line under the board says which. **Feet-only holds on any board** (pill **Feet only** in the editor): red with an **F**, the hands then blue; MoonBoard's own app has no such hold. **Standard colours** (green, blue, red) start on for a wall with nothing beside its lights. The Minis and every board drawn from hold pictures get the **board's artwork**. The **kicker's foot holds** (from MoonBoard's template guides) are known to the AI setter and drawn under the board in the endless route. **Guess** uses a small network: within one grade 76 times in 100 at 40° (65 before) |
 | `release-1.18` | 4.13 (code 41) | **Ten more games.** On your own: **Lights out** (the problem shows, then the wall and screen go dark), **On the minute** (a new problem every minute or two, from the list or the AI), **Mystery grade** (climb, then guess), **Handicap dice** (a rule thrown for the problem, among them one hold out and the mirror image), and **Twins and mirrors**: the open problem mirrored, on each other hold set of the wall, and flipped about the whole wall, every version to look at, light or save, with the grade it looks like. Together: **Duel with handicap** (each at their own grade, 3-2-1 points, a score table), **H-O-R-S-E**, **Endurance duel** (two endless climbs side by side, one per board, faster and faster), **Pointer** (tap holds and the lights lead the climber) and **Simon** (add-on from memory). The Games menu is in groups |
 | `release-1.19` | 4.14 (code 42) | **AI setter: the foot-hold box is two boxes.** *Add foot holds where the hands have no feet below* adds holds to stand on that light like any other hold; a problem with them can still use both holds of one light. *Make them feet-only holds (red)* is the separate choice to light them red with an **F**, no hands. In 4.12 and 4.13 the one box did both. An AI problem opens in the editor with the red pill the way it was asked for. **∞ Climb: the last six holds stay lit** (four before; with any feet six hand holds, three before): a way up keeps all its holds until there are six, across the top and down the oldest goes out as a new one lights, and at the very bottom it still comes down to the two hand holds |
+| `release-1.20` | 4.15 (code 43) | **Hold labels:** `hold_labels.tsv` lists all 1,022 holds with their arrow, how each is held coming from the left and from the right (down pull, side pull, gaston, undercling), whether two hands fit, and easy / medium / hard; it is there to be corrected, and the app is built from it. **AI setter:** up to 6B no more problems that hinge on a cross of the hands, two gastons at once, or a match on a hold too small for two hands; where a problem has one it is graded harder; fewer holds count as fine for a match. **Beta for AI problems:** the 🖐 Beta button is in the editor, so a problem the AI has just set shows its hand sequence before it is saved, and a beta you write there is kept and shown from then on. **‹ List** in the editor (was Cancel) goes straight back to the problems; modes started from the list go back to it. **Filters:** the angle is 40° or 25°, never both; your own problems show the copy for that angle. **Rest timer:** one column of lights at the edge of the wall (was a whole side with the Pi). |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

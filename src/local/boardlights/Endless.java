@@ -724,7 +724,7 @@ class Endless {
     }
 
     private static float grip(Maker.Spot c, Maker.Spot other) {
-        return Moves.gripCost(c.hold, Moves.body(c.hold, other.hold));
+        return Moves.pullCost(c.hold, Moves.body(c.hold, other.hold));
     }
 
     // ---------------------------------------------------------------- up: the hands lead

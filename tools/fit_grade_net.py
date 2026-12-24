@@ -17,7 +17,7 @@ lines = []
 for ang in ('40', '25'):
     rng = np.random.RandomState(0) if ang == '40' else rng      # the very split fit_grade.py makes
     R = [r for r in rows if r[1] == ang and int(r[2]) <= 9]
-    X = np.array([[float(v) for v in r[5:]] for r in R], dtype=np.float64); X[:, 12:14] = 0
+    X = np.array([[float(v) for v in r[5:25]] for r in R], dtype=np.float64); X[:, 12:14] = 0
     y = np.array([float(r[2]) for r in R]); wt = np.array([3.0 if r[3] == '1' else 1.0 for r in R])
     te = rng.rand(len(R)) < 0.15
     A, t, ww = X[~te], y[~te], wt[~te]

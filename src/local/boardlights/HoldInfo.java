@@ -37,9 +37,17 @@ public final class HoldInfo {
      * is in, once what their other holds add is taken off.
      */
     public final float[] hard40 = new float[N], hard25 = new float[N];
+    /**
+     * How the hold is held when you come to it from the left (your body on its left) and from the
+     * right: Moves.DOWN, SIDE, GASTON or UNDER; -1 if not known. They follow from the arrow, unless
+     * hold_labels.tsv says otherwise for the hold (that file is for people to correct).
+     */
+    public final int[] fromLeft = new int[N], fromRight = new int[N];
 
     private HoldInfo() {
         java.util.Arrays.fill(arrow, -1);
+        java.util.Arrays.fill(fromLeft, -1);
+        java.util.Arrays.fill(fromRight, -1);
         java.util.Arrays.fill(grade40, 5);
         java.util.Arrays.fill(grade25, 3);
         java.util.Arrays.fill(room, 0.5f);
@@ -47,7 +55,7 @@ public final class HoldInfo {
 
     /**
      * Reads holds.tsv: board, hold (A1 ... K18), arrow, how sure, grade at 40 x 10, grade at 25 x 10,
-     * room for two hands x 100, hard to hold at 40 x 10, at 25 x 10.
+     * room for two hands x 100, hard to hold at 40 x 10, at 25 x 10, held from the left, from the right.
      */
     public static synchronized void load(InputStream in) throws IOException {
         BOARDS.clear();
@@ -68,6 +76,13 @@ public final class HoldInfo {
                     b.room[pos] = Integer.parseInt(f[6]) / 100f;
                     b.hard40[pos] = Integer.parseInt(f[7]) / 10f;
                     b.hard25[pos] = Integer.parseInt(f[8]) / 10f;
+                }
+                if (f.length >= 11) {
+                    b.fromLeft[pos] = Integer.parseInt(f[9]);
+                    b.fromRight[pos] = Integer.parseInt(f[10]);
+                } else {
+                    b.fromLeft[pos] = Moves.ruleGrip(b.arrow[pos], true);
+                    b.fromRight[pos] = Moves.ruleGrip(b.arrow[pos], false);
                 }
             } catch (NumberFormatException ignored) {
             }

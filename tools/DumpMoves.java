@@ -8,7 +8,7 @@ public class DumpMoves {
     static List<Moves.Hold> holds(String part, HoldInfo info, int angle) {
         List<Moves.Hold> l = new ArrayList<>();
         for (String h : part.split(",")) { if (h.isEmpty()) continue; int c = h.charAt(0) - 'A', r = Integer.parseInt(h.substring(1)); int pos = c * 18 + r - 1;
-            l.add(new Moves.Hold(c, r, info.arrow[pos], info.grade(pos, angle), h, info.room[pos], info.hard(pos, angle))); }
+            l.add(new Moves.Hold(c, r, info.arrow[pos], info.grade(pos, angle), h, info.room[pos], info.hard(pos, angle), false, info.fromLeft[pos], info.fromRight[pos])); }
         return l;
     }
     public static void main(String[] a) throws Exception {
@@ -31,6 +31,8 @@ public class DumpMoves {
                 float[] f = Moves.features(beta, all);
                 StringBuilder sb = new StringBuilder(b + "\t" + ang + "\t" + g + "\t" + (bench ? 1 : 0) + "\t" + rep);
                 for (float v : f) sb.append('\t').append(v);
+                for (float v : Moves.extras(beta)) sb.append('\t').append(v);        // after the 20: what Moves.feel is made of
+                sb.append('\t').append(Moves.grade(beta, all, ang));
                 out.println(sb); n++;
                 for (Moves.Step st : beta.steps) { grips[ang == 25 ? 1 : 0][st.grip]++; if (st.bare) bare[ang == 25 ? 1 : 0]++; }
                 if (n <= 3) System.out.println(x[0] + " " + x[1] + ": " + beta.describe() + " | skipped " + beta.skipped.size());

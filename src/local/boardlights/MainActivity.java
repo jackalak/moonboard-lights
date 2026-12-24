@@ -80,7 +80,8 @@ public class MainActivity extends Activity {
         "All problems", "Benchmarks only", "Not benchmarks", "My problems", "Favourites", "My sends", "My AI climbs"
     };
     private static final String AI_SETTER = "Board Lights AI";
-    private static final String[] ANGLES = {"40° and 25°", "40° only", "25° only"};
+    // The wall stands at one angle: the list is for 40 degrees or for 25, never both.
+    private static final String[] ANGLES = {"40°", "25°"};
     private static final String[] SORTS = {
         "Most repeats", "Best rated", "Newest", "Grade: easiest first", "Grade: hardest first", "Name"
     };
@@ -188,7 +189,7 @@ public class MainActivity extends Activity {
         linkG.setRelease(prefs.getBoolean("shareG", true));
 
         fShow = clamp(prefs.getInt("show2", 0), SHOW.length);
-        fAngle = clamp(prefs.getInt("angle", 1), ANGLES.length);
+        fAngle = prefs.getInt("angle", 1) == 2 ? 2 : 1;          // 1 = 40 degrees, 2 = 25
         fFrom = clamp(prefs.getInt("from", 0), Grades.FONT.length);
         fTo = clamp(prefs.getInt("to", Grades.FONT.length - 1), Grades.FONT.length);
         fSort = clamp(prefs.getInt("sort2", 0), SORTS.length);
@@ -1339,7 +1340,7 @@ public class MainActivity extends Activity {
         LinearLayout fp = new LinearLayout(this);
         fp.setOrientation(LinearLayout.VERTICAL);
         fp.setPadding(dp(16), dp(8), dp(16), dp(8));
-        final Spinner show = spinner(SHOW, fShow), angle = spinner(ANGLES, fAngle);
+        final Spinner show = spinner(SHOW, fShow), angle = spinner(ANGLES, fAngle == 2 ? 1 : 0);
         final Spinner from = spinner(gradeLabels(), fFrom), to = spinner(gradeLabels(), fTo);
         final Spinner sort = spinner(SORTS, fSort);
         final CheckBox hide = new CheckBox(this);
@@ -1348,7 +1349,7 @@ public class MainActivity extends Activity {
         fp.addView(label("Show"));
         fp.addView(show);
         fp.addView(hide);
-        fp.addView(label("Angle"));
+        fp.addView(label("Wall angle"));
         fp.addView(angle);
         fp.addView(label("Grade from"));
         fp.addView(from);
@@ -1367,14 +1368,13 @@ public class MainActivity extends Activity {
                 .setNeutralButton("Clear", (d, w) -> {
                     holdFilter.clear();
                     show.setSelection(0);
-                    angle.setSelection(0);
                     from.setSelection(0);
                     to.setSelection(Grades.FONT.length - 1);
                     hide.setChecked(false);
                 })
                 .setOnDismissListener(d -> {
                     fShow = show.getSelectedItemPosition();
-                    fAngle = angle.getSelectedItemPosition();
+                    fAngle = angle.getSelectedItemPosition() == 1 ? 2 : 1;
                     fFrom = from.getSelectedItemPosition();
                     fTo = to.getSelectedItemPosition();
                     fSort = sort.getSelectedItemPosition();
@@ -1393,7 +1393,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean isFiltered() {
-        return fShow != 0 || fAngle != 0 || fFrom != 0 || fTo != Grades.FONT.length - 1 || fHideSent;
+        return fShow != 0 || fFrom != 0 || fTo != Grades.FONT.length - 1 || fHideSent;
     }
 
     private void updateFilterButton() {
@@ -1403,7 +1403,7 @@ public class MainActivity extends Activity {
     private String filterSummary() {
         String grades = fFrom == 0 && fTo == Grades.FONT.length - 1 ? "all grades"
                 : Grades.FONT[Math.min(fFrom, fTo)] + "\u2013" + Grades.FONT[Math.max(fFrom, fTo)];
-        return SHOW[fShow] + (fHideSent ? " \u00B7 not sent" : "") + " \u00B7 " + ANGLES[fAngle] + " \u00B7 " + grades
+        return SHOW[fShow] + (fHideSent ? " \u00B7 not sent" : "") + " \u00B7 " + ANGLES[fAngle == 2 ? 1 : 0] + " \u00B7 " + grades
                 + " \u00B7 " + SORTS[fSort];
     }
 
@@ -1844,8 +1844,13 @@ public class MainActivity extends Activity {
                 + "finish, off. \"Jugs on\" shows a dot in every spot with no MoonBoard hold, for a jug of your own: "
                 + "a problem can be all jugs, or jugs and MoonBoard holds.\n\n"
                 + "\u2022 AI problem: the app sets one for you at the grade and reach you ask for. Change it "
-                + "if you like. Save keeps it under Filters, Show, My AI climbs; Another makes a new one.\n\n"
-                + "\u2022 With a problem open: Rest puts a timer on the wall in lights, Beta shows which hand goes where (Edit there writes your own, kept on this device), "
+                + "if you like. Save keeps it under Filters, Show, My AI climbs; Another makes a new one; Beta shows how the "
+                + "hands go as the setter sees it (Edit writes your own, which is then the one shown); \u2039 List goes back "
+                + "to the problems. Up to 6B it sets no problem that hinges on a cross of the hands, two gastons at once, or "
+                + "a match on a hold too small for two hands.\n\n"
+                + "\u2022 Filters: the wall's angle is 40\u00B0 or 25\u00B0, never both. A problem of yours is kept for both, "
+                + "and the list shows the one for the angle chosen.\n\n"
+                + "\u2022 With a problem open: Rest puts a timer on the wall in lights (one column at the edge), Beta shows which hand goes where (Edit there writes your own, kept on this device), "
                 + "Video keeps clips of the problem and links to videos of it on Instagram or YouTube, " + (tool("queue") ? "+ Queue lines it up for the next climber, " : "") + "+ List keeps it on a list, "
                 + "Like this makes a new problem much like it.\n\n"
                 + "\u2022 Lists: your own lists, circuits (a list climbed in order with rests) and sessions the app builds.\n\n"
@@ -1989,7 +1994,9 @@ public class MainActivity extends Activity {
         } else if (betaMoves != null) {
             closeBeta();
         } else if (editing) {
-            leaveDraft(() -> { });
+            // A new problem or one the AI set came from the list; one of yours that is being changed, from its own page.
+            if (editingOriginal == null) leaveDraft(this::toList);
+            else leaveDraft(() -> { });
         } else if (listOnly) {
             listOnly = false;
             arrangeBody();
@@ -2125,6 +2132,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams jl = new LinearLayout.LayoutParams(-2, -2);
         jl.setMargins(dp(6), 0, 0, 0);
         top.addView(jugsToggle, jl);
+        // How the hands go, also for a problem that is not saved yet (one the AI has just set):
+        // the same Beta as on a saved problem, with Edit to write your own, which is then the one shown.
+        editBeta = smallPill("\uD83D\uDD90 Beta", v -> showBeta(draft));
+        editBeta.setContentDescription("Beta: which hand goes where");
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2);
+        bl.setMargins(dp(6), 0, 0, 0);
+        top.addView(editBeta, bl);
         editHelp = help;
         p.addView(top);
         showJugsToggle();
@@ -2164,6 +2178,11 @@ public class MainActivity extends Activity {
         r.addView(undoButton);
         p.addView(r);
         LinearLayout b = row();
+        // The way out, always in the same place: back to the list of problems (it asks first
+        // when there is something to save). No need to pick the wall again to get there.
+        Button out = button("\u2039 List", v -> leaveDraft(this::toList));
+        out.setContentDescription("Back to the list of problems");
+        b.addView(out);
         Button save = button("Save", v -> saveDraft());
         primary(save);
         b.addView(save);
@@ -2185,10 +2204,6 @@ public class MainActivity extends Activity {
             draftDirty = editingOriginal != null;
             board.invalidate();
         }));
-        b.addView(button("Cancel", v -> {
-            if (unsavedWork()) leaveDraft(() -> { });
-            else stopEditing();
-        }));
         // The buttons on one row, sharing the width.
         for (int i = 0; i < b.getChildCount(); i++) {
             Button x = (Button) b.getChildAt(i);
@@ -2201,7 +2216,7 @@ public class MainActivity extends Activity {
         return p;
     }
 
-    private TextView jugsToggle, editHelp, redToggle;
+    private TextView jugsToggle, editHelp, redToggle, editBeta;
     /**
      * The mixed wall, while setting a problem: what a red light is for. False: both holds of that
      * light are used. True: a hold for the feet only, and then a light is for one hold.
@@ -2528,6 +2543,21 @@ public class MainActivity extends Activity {
         for (Map.Entry<Long, ProblemStore.Send> e : sends.entrySet()) if (!e.getValue().removed) sentKeys.add(e.getKey());
         for (Map.Entry<Long, Long> e : favs.entrySet()) if (e.getValue() > 0) favKeys.add(e.getKey());
         final boolean needKeys = hideSent && !sentKeys.isEmpty() || show == 4 || show == 5;
+        // A problem of ours is kept for both angles: the list shows the one for the wall's angle.
+        // One that has no copy at this angle still shows, so nothing of ours is ever hidden.
+        final java.util.Set<Problem> otherAngle = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Problem, Boolean>());
+        {
+            final int want = angle == 2 ? 25 : 40;
+            java.util.Set<String> here = new java.util.HashSet<>();
+            for (Problem p : mine) {
+                if (p.deleted || (p.angle == 25 ? 25 : 40) != want) continue;
+                here.add(p.id);
+                here.add(twinId(p.id));
+            }
+            for (Problem p : mine) {
+                if (!p.deleted && (p.angle == 25 ? 25 : 40) != want && (here.contains(twinId(p.id)) || here.contains(p.id))) otherAngle.add(p);
+            }
+        }
         updateFilterButton();
         worker.execute(() -> {
             List<Problem> out = new ArrayList<>();
@@ -2548,7 +2578,8 @@ public class MainActivity extends Activity {
                 if (show == 2 && p.benchmark) continue;
                 // Only problems our holds can do.
                 if (!p.mine && !marked && !Board.canClimb(p, climbSetup)) continue;
-                // Your own problems always show, whatever the angle filter.
+                // Your own problems: the copy for this angle (see otherAngle above).
+                if (p.mine && !marked && otherAngle.contains(p)) continue;
                 if (!p.mine && !marked && angle == 1 && p.angle == 25) continue;
                 if (!p.mine && !marked && angle == 2 && p.angle != 25) continue;
                 if (!allGrades) {
@@ -3205,6 +3236,8 @@ public class MainActivity extends Activity {
         anotherButton.setVisibility(aiLast != null && editingOriginal == null ? View.VISIBLE : View.GONE);
         optionsButton.setVisibility(anotherButton.getVisibility());
         guessButton.setVisibility(View.VISIBLE);
+        // For every problem the AI sets, and for the others when the Beta tool is switched on.
+        if (editBeta != null) editBeta.setVisibility(tool("beta") || (aiLast != null && editingOriginal == null) ? View.VISIBLE : View.GONE);
         undoButton.setEnabled(!undo.isEmpty());
         if (draft != null) {
             // A problem the AI has just set opens the way it was asked for (its "feet-only holds" box);
@@ -3437,6 +3470,7 @@ public class MainActivity extends Activity {
             }
         }
         remember(false);
+        if (betaMoves != null) closeBeta();     // the holds change: the beta that was showing no longer fits
         board.setBeta(null, null);
         if (draft.start.remove(h)) {
             draft.moves.add(h);
@@ -3624,6 +3658,7 @@ public class MainActivity extends Activity {
 
     private void stopEditing() {
         hideKeyboard();
+        closeBeta();
         dropDraft();
         board.setEditing(false, null);
         arrangeBody();
@@ -4700,6 +4735,7 @@ public class MainActivity extends Activity {
         // What to aim for so that it feels like the grade asked for.
         final Maker.Ask q = new Maker.Ask();
         q.aim = Maker.aim(a.grade, a.feel, a.feet, a.angle, a.target);
+        q.asked = a.grade;
         q.moveAim = Maker.moveAim(a.grade, a.feel);
         // Asked for easier than the MoonBoard holds give, with our jugs in play: mostly jugs then.
         final int floor = Endless.base(a.angle), need = a.jugs ? Math.max(0, floor - a.grade) : 0;
@@ -4720,7 +4756,8 @@ public class MainActivity extends Activity {
         double bestRank = -1e9;
         for (int round = 0; round < 3 && made == null; round++) {
             q.temperature = a.temperature + 0.15f * round;
-            for (Maker.Made m : Maker.several(model, aiPool, AI_THREADS, spots, q, mix ? 64 : 48, rnd)) {
+            // Both holds of one light without an awkward move (see Maker.rank) is a rare find: twice the tries for it.
+            for (Maker.Made m : Maker.several(model, aiPool, AI_THREADS, spots, q, pair ? 128 : mix ? 64 : 48, rnd)) {
                 if (mix && !m.onBothBoards()) continue;        // the mixed wall: always both boards
                 Problem p = problemOf(m, a, mix);
                 if (have.contains(p.key())) continue;          // someone already set this one
@@ -5073,9 +5110,13 @@ public class MainActivity extends Activity {
         linkG.setHold(keep);
     }
 
-    /** Three columns where only MoonBoard's own box is used (it takes long messages slowly); a whole side with the Pi. */
-    private int restSizeDefault() {
-        return Board.gym || !piInUse() ? 1 : 0;
+    /**
+     * How wide the rest timer is on the wall: one column unless another width was chosen. (Up to
+     * 4.14 it took a whole side of the wall with the Pi; that choice was kept under another name,
+     * "restSize", and is left alone, so everyone starts with the one column.)
+     */
+    private int restSize() {
+        return clamp(prefs.getInt("restCols", 0), REST_SIZES.length);
     }
 
     private void showModes() {
@@ -5133,7 +5174,7 @@ public class MainActivity extends Activity {
         }
         if (betaEdit != null) {
             // Writing your own: the words say the step added last.
-            UserBeta.Shown es = betaEdit.show(current == null ? new ArrayList<String>() : current.start, this::holdName);
+            UserBeta.Shown es = betaEdit.show(betaFor() == null ? new ArrayList<String>() : betaFor().start, this::holdName);
             String t = es.text.isEmpty() ? "Your beta \u00B7 tap the holds in the order your hands take them"
                     : es.text.get(es.text.size() - 1) + (phone ? "" : " \u00B7 tap the next hold");
             modeBox.addView(modeRow(phone || twoPane, t, "Undo", (Runnable) this::betaUndo, "L\u2194R", (Runnable) this::betaFlip,
@@ -5332,13 +5373,13 @@ public class MainActivity extends Activity {
         who.check(restEnd[0] > 0 && restEnd[1] == 0 ? 2 : 1);
         box.addView(who);
         TextView note = new TextView(this);
-        note.setText("The timer lights up its side of the wall and runs down from the top, one light at a time. A hold of "
-                + "the problem that it covers shows again once it has passed. When the last light goes out: climb! "
-                + "Two timers at once share the wall, one each side, clear of the problem.");
+        note.setText("The timer is one column of lights at the edge of the wall, clear of the problem where it can be. It "
+                + "runs down from the top, one light at a time. When the last light goes out: climb! Two timers at "
+                + "once take one edge each. \"On the wall\" makes it wider if you want.");
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         note.setPadding(dp(4), dp(4), dp(4), dp(4));
         box.addView(note);
-        final Spinner sizes = spinner(REST_SIZES, clamp(prefs.getInt("restSize", restSizeDefault()), REST_SIZES.length));
+        final Spinner sizes = spinner(REST_SIZES, restSize());
         LinearLayout sr = row();
         sr.addView(label("On the wall"));
         sr.addView(sizes, new LinearLayout.LayoutParams(0, -2, 1));
@@ -5355,7 +5396,7 @@ public class MainActivity extends Activity {
                 final int s = secs[r * 4 + c];
                 TextView b = pill(s < 60 ? s + " s" : s % 60 == 0 ? s / 60 + " min" : s / 60 + "\u00BD min", s == last, v -> {
                     dialog[0].dismiss();
-                    prefs.edit().putInt("restSeconds", s).putInt("restSize", sizes.getSelectedItemPosition()).apply();
+                    prefs.edit().putInt("restSeconds", s).putInt("restCols", sizes.getSelectedItemPosition()).apply();
                     startRest(who.getCheckedRadioButtonId() == 2 ? 1 : 0, s);
                 });
                 b.setPadding(dp(4), dp(10), dp(4), dp(10));
@@ -5393,7 +5434,7 @@ public class MainActivity extends Activity {
         main.post(restTick);
     }
 
-    private static final String[] REST_SIZES = {"A whole side of the wall", "Three columns", "One column"};
+    private static final String[] REST_SIZES = {"One column", "Three columns", "A whole side of the wall"};
 
     /** The lights a problem message turns on: light number -> its colour letter. */
     private static Map<Integer, Character> litBy(String message) {
@@ -5458,7 +5499,7 @@ public class MainActivity extends Activity {
         }
         if (ended) showModes();
         BleLink[] ls = messageLinks();
-        final int rows = Board.rows(setup), cols = Board.COLS * ls.length, size = clamp(prefs.getInt("restSize", restSizeDefault()), REST_SIZES.length);
+        final int rows = Board.rows(setup), cols = Board.COLS * ls.length, size = restSize();
         // What the problem lights, box by box, and how full each column is.
         List<Map<Integer, Character>> problem = new ArrayList<>();
         int[] busy = new int[cols];
@@ -5467,15 +5508,16 @@ public class MainActivity extends Activity {
             problem.add(lit);
             for (int led : lit.keySet()) if (led >= 0 && led / rows < Board.COLS) busy[i * Board.COLS + led / rows]++;
         }
-        // Climber 1 has the left half of the wall, climber 2 the right. One timer alone may take
-        // its whole side; two keep clear of the problem where they can.
+        // Climber 1 has the left half of the wall, climber 2 the right. A timer is one column of
+        // lights at the outer edge, clear of the problem where it can be; wider only if chosen
+        // (one timer alone may then take its whole side).
         final boolean two = restEnd[0] > 0 && restEnd[1] > 0;
-        final int half = cols / 2, most = size == 2 ? 1 : size == 1 ? 3 : half;
+        final int half = cols / 2, most = size == 0 ? 1 : size == 1 ? 3 : half;
         List<Map<Integer, Character>> timer = new ArrayList<>();
         for (int i = 0; i < ls.length; i++) timer.add(new HashMap<Integer, Character>());
         for (int t = 0; t < 2; t++) {
             if (restEnd[t] == 0) continue;
-            int[] at = restPlace(t == 0 ? 0 : cols - half, t == 0 ? half : cols, most, size == 0 && !two, busy, t == 0);
+            int[] at = restPlace(t == 0 ? 0 : cols - half, t == 0 ? half : cols, most, size == 2 && !two, busy, t == 0);
             // One light goes out at a time, from the top row down: the more lights, the faster.
             long left = restEnd[t] - now;
             int all = at[1] * rows, n = (int) Math.max(1, Math.min(all, (left * all + restTotal[t] - 1) / restTotal[t]));
@@ -5553,6 +5595,18 @@ public class MainActivity extends Activity {
     private long betaStashKey;
     private String betaStashSetup;
 
+    /** The problem the beta is for: the one in the editor (a new one, or one the AI has just set), or the open one. */
+    private Problem betaFor() {
+        return editing ? draft : current;
+    }
+
+    /** The beta's own taps are over: in the editor a tap changes the problem again. */
+    private void betaTapsOff() {
+        if (board == null) return;
+        if (editing && draft != null) board.setEditing(true, this::cycleHold);
+        else board.setEditing(false, null);
+    }
+
     private void showBeta(final Problem p) {
         if (betaEdit != null) {
             betaLeaveEdit();
@@ -5570,6 +5624,7 @@ public class MainActivity extends Activity {
             toast("It needs a start and a finish to work out the moves");
             return;
         }
+        if (editing && p == draft) readEditor();      // its angle is the one the editor shows
         final boolean mix = isMixed();
         final String boardKey = setup;
         final int angle = p.angle == 25 ? 25 : 40;
@@ -5613,7 +5668,9 @@ public class MainActivity extends Activity {
                             lab = count + lab;
                             b.text = "Move " + count + " \u00B7 " + hand + (s.match ? " joins on " : " to ") + s.to.label
                                     + (s.grip == Moves.UNKNOWN || s.grip == Moves.DOWN ? "" : " \u00B7 " + Moves.GRIP[s.grip])
-                                    + (s.bare ? " \u00B7 no foot under it" : "") + (s.cross ? " \u00B7 crossing" : "");
+                                    + (s.bare ? " \u00B7 no foot under it" : "") + (s.cross ? " \u00B7 crossing" : "")
+                                    + (s.twoGastons ? " \u00B7 both hands on gastons" : "")
+                                    + (s.tightMatch() ? " \u00B7 tight for both hands" : "");
                         }
                         String had = labels.get(b.token);
                         labels.put(b.token, had == null ? lab : had + "+" + lab);
@@ -5633,7 +5690,7 @@ public class MainActivity extends Activity {
             final int n = count;
             final UserBeta own = mine;
             main.post(() -> {
-                if (destroyed || current != p || editing || picking != 0 || betaMoves != null) return;
+                if (destroyed || betaFor() != p || picking != 0 || betaMoves != null || p.holdsKey() != copy.holdsKey()) return;
                 if (got.isEmpty() && own == null) toast("Can't work out the moves for this one. Edit writes your own.");
                 appMoves = got;
                 appLabels = labels;
@@ -5651,7 +5708,8 @@ public class MainActivity extends Activity {
     /** The beta belongs to the problem it was opened for: when that is gone or has other holds, it closes. */
     private boolean betaGone() {
         if (betaMoves == null) return false;
-        if (current != null && current.holdsKey() == betaKey) return false;
+        Problem p = betaFor();
+        if (p != null && p.holdsKey() == betaKey) return false;
         closeBeta();
         return true;
     }
@@ -5663,9 +5721,10 @@ public class MainActivity extends Activity {
 
     /** Shows the climber's own sequence, or the app's. */
     private void useBeta(boolean mine) {
-        if (current == null || appMoves == null) return;
+        final Problem of = betaFor();
+        if (of == null || appMoves == null) return;
         if (mine && betaOwn != null) {
-            UserBeta.Shown s = betaOwn.show(current.start, this::holdName);
+            UserBeta.Shown s = betaOwn.show(of.start, this::holdName);
             List<BetaMove> l = new ArrayList<>();
             for (int i = 0; i < s.token.size(); i++) {
                 BetaMove b = new BetaMove();
@@ -5714,8 +5773,9 @@ public class MainActivity extends Activity {
 
     /** The board as the edit stands: every step written on its hold, the last one standing out. */
     private void betaEditShow() {
-        if (betaEdit == null || current == null) return;
-        UserBeta.Shown s = betaEdit.show(current.start, this::holdName);
+        final Problem of = betaFor();
+        if (betaEdit == null || of == null) return;
+        UserBeta.Shown s = betaEdit.show(of.start, this::holdName);
         java.util.Set<String> focus = null;
         int n = s.token.size();
         if (n > 0) {
@@ -5729,6 +5789,7 @@ public class MainActivity extends Activity {
 
     private void betaTap(String token) {
         if (betaEdit == null || betaGone()) return;
+        final Problem current = betaFor();
         if (!current.start.contains(token) && !current.moves.contains(token) && !current.end.contains(token)) {
             toast(current.feet.contains(token) ? "That one is for the feet" : "That hold isn't part of this problem");
             return;
@@ -5856,7 +5917,7 @@ public class MainActivity extends Activity {
         betaEdit = null;
         betaStash = null;
         betaDirty = false;
-        board.setEditing(false, null);
+        betaTapsOff();
         useBeta(true);
         toast("Your beta is saved on this " + (phone ? "phone" : "tablet"));
     }
@@ -5873,7 +5934,7 @@ public class MainActivity extends Activity {
         betaEdit = null;
         betaStash = null;
         betaDirty = false;
-        board.setEditing(false, null);
+        betaTapsOff();
         useBeta(false);
     }
 
@@ -5893,7 +5954,7 @@ public class MainActivity extends Activity {
         }
         betaEdit = null;
         if (board != null) {
-            board.setEditing(false, null);
+            betaTapsOff();
             board.setBeta(betaLabels, null);
         }
         showModes();
@@ -5913,6 +5974,7 @@ public class MainActivity extends Activity {
             focus.add(b.token);
             if (b.other != null) focus.add(b.other);
             board.setBeta(betaLabels, focus);
+            final Problem current = betaFor();
             if (!resting() && current != null && !touring) {
                 // Only the holds the hands are on, each in its own colour.
                 Problem sub = new Problem();
@@ -5929,7 +5991,8 @@ public class MainActivity extends Activity {
     private void closeBeta() {
         if (betaMoves == null) return;
         boolean onWall = betaAt >= 0 && !resting();
-        if (betaEdit != null && board != null) board.setEditing(false, null);
+        if (betaEdit != null && board != null) betaTapsOff();
+        final Problem current = betaFor();
         if (betaEdit != null && betaDirty && current != null && current.holdsKey() == betaKey
                 && (betaEdit.size() > 0 || !betaEdit.note.isEmpty())) {
             betaStash = betaEdit;
@@ -5955,6 +6018,7 @@ public class MainActivity extends Activity {
     // The add-on game (3) is further down.
 
     private int picking;
+    private boolean pickFromList;       // the mode was started from the list: leaving it goes back there
     private final List<String> holdFilter = new ArrayList<>();
     private final Problem pickShown = new Problem();
 
@@ -5975,7 +6039,8 @@ public class MainActivity extends Activity {
             board.setBeta(null, null);
             board.setProblem(pickShown, setup);
             board.setEditing(true, this::pickTap);
-            if ((pages && !showingProblem) || listOnly) {
+            pickFromList = (pages && !showingProblem) || listOnly;
+            if (pickFromList) {
                 showingProblem = true;
                 listOnly = false;
             }
@@ -6086,7 +6151,10 @@ public class MainActivity extends Activity {
         final boolean ours = picking == 7 || picking == 8;     // its holds are on the wall: the open problem comes back
         picking = 0;
         board.setEditing(false, null);
-        if (toList && pages) showingProblem = false;
+        // Back to where it was started from: the list, if that was where.
+        if ((toList || pickFromList) && pages) showingProblem = false;
+        else if (pickFromList && !twoPane) listOnly = true;
+        pickFromList = false;
         arrangeBody();
         showProblem(current);
         showModes();

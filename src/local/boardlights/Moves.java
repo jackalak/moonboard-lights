@@ -20,6 +20,10 @@ import java.util.Map;
  * Two hands on one hold (a match, or a problem that starts on one hold) is easy on a hold with
  * room for two and hard on one without (HoldInfo.room).
  *
+ * Which of the four a hold is, coming from the left and coming from the right, is written down
+ * for every hold in hold_labels.tsv (HoldInfo.fromLeft, fromRight): it follows from the arrow
+ * (ruleGrip), and people who know the hold can correct it there.
+ *
  * Positions are in holes (20 cm) on the wall. A hold is best pulled opposite to its arrow
  * (see HoldInfo). The body is taken to hang between the hands, about two holes below the lower
  * one, or nearer the upper one when the hands are far apart.
@@ -48,6 +52,8 @@ public final class Moves {
          * down, so it is never a gaston; only as an undercling, from above, is it no use.
          */
         public final boolean any;
+        /** How it is held coming from the left, and from the right: DOWN, SIDE, GASTON, UNDER; -1 = not known. */
+        public final int gl, gr;
 
         public Hold(float x, float y, float arrow, float grade, String label) {
             this(x, y, arrow, grade, label, 0.5f, 0);
@@ -58,6 +64,12 @@ public final class Moves {
         }
 
         public Hold(float x, float y, float arrow, float grade, String label, float room, float hard, boolean any) {
+            this(x, y, arrow, grade, label, room, hard, any, ruleGrip(arrow, true), ruleGrip(arrow, false));
+        }
+
+        public Hold(float x, float y, float arrow, float grade, String label, float room, float hard, boolean any, int gl, int gr) {
+            this.gl = gl;
+            this.gr = gr;
             this.any = any;
             this.x = x;
             this.y = y;
@@ -90,10 +102,29 @@ public final class Moves {
         public float gripCost;
         public float cost;
         public boolean cross, match, start;
+        /** The hold is a finish hold. Matching it is how a problem ends, not an awkward move. */
+        public boolean finish;
+
+        /** Both hands on a hold in the middle of the problem that is tight for two (or has no room at all). */
+        public boolean tightMatch() {
+            return match && !start && !finish && squeeze > 0.4f;
+        }
         /** A gaston with no hold of the problem under it for a foot. */
         public boolean bare;
         /** Two hands on this hold: 0 when it has room for both ... 1 when it has none. */
         public float squeeze;
+        /** A gaston taken while the other hand is on a gaston too. */
+        public boolean twoGastons;
+        /** A cross: how far the left hand is to the right of the right hand, in holes. */
+        public float crossBy;
+
+        /**
+         * A cross that takes some doing: the hands a hole and a half or more past each other. (One
+         * hand a single column past the other, on a hold well above it, is hands stacked, not crossed.)
+         */
+        public boolean hardCross() {
+            return cross && crossBy >= HARD_CROSS;
+        }
     }
 
     public static final class Beta {
@@ -124,11 +155,16 @@ public final class Moves {
         public String describe() {
             StringBuilder b = new StringBuilder();
             for (Step s : steps) {
-                if (s.match) continue;
+                if (s.match) {
+                    // Not a line of its own; a match on a hold that is tight for two is worth a word.
+                    if (s.tightMatch()) b.append(" (then both hands on it: tight)");
+                    continue;
+                }
                 if (b.length() > 0) b.append(", ");
                 b.append(s.start && s.to == s.other ? "" : s.hand == 0 ? "L " : "R ").append(s.to.label);
                 if (s.grip != UNKNOWN) b.append(' ').append(GRIP[s.grip]);
                 if (s.bare) b.append(" (no foot under it)");
+                if (s.twoGastons) b.append(" (both hands on gastons)");
                 if (s.cross) b.append(" (crossing)");
             }
             return b.toString();
@@ -154,6 +190,25 @@ public final class Moves {
             float ax = body[0] - h.x, ay = body[1] - h.y, al = (float) Math.sqrt(ax * ax + ay * ay);
             return ay <= 0 || al < 0.01f ? 0 : ay / al;
         }
+        if (h.arrow < 0 && h.gl < 0) return 0.3f;
+        float c = pullCost(h, body);
+        // What the hold is called from this side has its say: a gaston is never a good grip,
+        // a side pull never a bad one, however the angles happen to work out.
+        int g = grip(h, body);
+        if (g == GASTON) return Math.max(c, 0.6f);
+        if (g == SIDE) return Math.min(c, 0.4f);
+        return c;
+    }
+
+    /**
+     * The same from the arrow alone: how far the pull on the hold is from the way it is made for.
+     * (The endless climb picks its holds by this, as it did before the holds had their labels.)
+     */
+    static float pullCost(Hold h, float[] body) {
+        if (h.any) {
+            float ax = body[0] - h.x, ay = body[1] - h.y, al = (float) Math.sqrt(ax * ax + ay * ay);
+            return ay <= 0 || al < 0.01f ? 0 : ay / al;
+        }
         if (h.arrow < 0) return 0.3f;
         float vx = body[0] - h.x, vy = body[1] - h.y;
         float len = (float) Math.sqrt(vx * vx + vy * vy);
@@ -161,18 +216,44 @@ public final class Moves {
         return (1 - (h.px() * vx + h.py() * vy) / len) / 2;
     }
 
+    /**
+     * How a hold with this arrow is held coming from the left (the body on its left) or from the
+     * right, when nobody has said otherwise. The arrow points at the hold's best edge, and the hold
+     * is pulled the other way:
+     *   arrow up: straight down from either side
+     *   arrow up and to the right, or to the right: pulled to the left, so a side pull from the
+     *     left and a gaston from the right (and the mirror image for an arrow to the left)
+     *   arrow down: an undercling
+     *   arrow down and to one side: an undercling from its good side, as bad as a gaston from the other
+     * The same table as RULE in tools/hold_data.py.
+     */
+    public static int ruleGrip(float arrow, boolean fromLeft) {
+        if (arrow < 0) return -1;
+        int d = (Math.round(arrow / 45f) % 8 + 8) % 8;        // 0 = N, 1 = NE ... 7 = NW
+        switch (d) {
+            case 0: return DOWN;
+            case 1: case 2: return fromLeft ? SIDE : GASTON;
+            case 3: return fromLeft ? UNDER : GASTON;
+            case 4: return UNDER;
+            case 5: return fromLeft ? GASTON : UNDER;
+            default: return fromLeft ? GASTON : SIDE;
+        }
+    }
+
+    // Which is the easier way to hold a hold, for the body straight under it: down, side pull, undercling, gaston.
+    private static final int[] RANK = {0, 1, 3, 2, 4};
+
     /** How a hold is held with the body there. */
     static int grip(Hold h, float[] body) {
         if (h.any) return DOWN;
-        if (h.arrow < 0) return UNKNOWN;
-        float px = h.px(), py = h.py();
-        if (py > 0.5f) return UNDER;
-        if (Math.abs(px) < 0.4f) return DOWN;
+        if (h.gl < 0 || h.gr < 0 || h.gl > UNDER || h.gr > UNDER) return UNKNOWN;
+        if (h.gl == h.gr) return h.gl;
         float side = body[0] - h.x;
-        if (px * side >= 0 || Math.abs(side) < 0.5f) return SIDE;
-        // Pulled away from the body: a gaston on a sideways hold; a slanting hold a little to
-        // the wrong side is still just pulled down on.
-        return Math.abs(px) > 0.9f || Math.abs(side) > 1.5f ? GASTON : DOWN;
+        // Under the hold, or nearly: neither side, and it is held the easier of its two ways. A hold
+        // that slants (arrow up and to one side) has a wider "under" than one that faces sideways.
+        boolean slants = h.arrow >= 0 && Math.abs(h.px()) < 0.9f && Math.abs(h.py()) < 0.9f;
+        if (Math.abs(side) < (slants ? 1f : 0.5f)) return RANK[h.gl] <= RANK[h.gr] ? h.gl : h.gr;
+        return side < 0 ? h.gl : h.gr;
     }
 
     private static final class Node {
@@ -194,8 +275,13 @@ public final class Moves {
 
     /** A gaston on a hold this low has the kickboard under it. */
     static final float KICKBOARD_ROW = 6.5f;
-    /** Extra cost of a gaston with no foot under it, and of two hands on a hold with no room. */
-    static float BARE = 0.5f, SQUEEZE = 0.8f;
+    /**
+     * Extra cost of a gaston with no foot under it, of two hands on a hold with no room, and of
+     * taking a gaston while the other hand is on one too. (The match was 0.8 up to 4.14: the hands
+     * were sent to match on holds that take two fingers each.)
+     */
+    static float BARE = 0.5f, SQUEEZE = 1.2f, TWO_GASTONS = 0.6f;
+    static final float HARD_CROSS = 1.5f;
 
     /** True if x, y is a place for the foot that presses against a gaston on this hold. */
     public static boolean underGaston(Hold gaston, float x, float y) {
@@ -234,6 +320,7 @@ public final class Moves {
         float lx = hand == 0 ? s.to.x : s.other.x, rx = hand == 0 ? s.other.x : s.to.x;
         if (!s.match && lx > rx + 0.75f) {
             s.cross = true;
+            s.crossBy = lx - rx;
             c += 0.5f + 0.2f * (lx - rx);
         }
         float[] b = body(s.to, s.other);
@@ -247,6 +334,10 @@ public final class Moves {
         if (s.grip == GASTON && bare(h, to, stay, feet)) {
             s.bare = true;
             c += BARE;
+        }
+        if (s.grip == GASTON && !s.match && grip(s.other, b) == GASTON) {
+            s.twoGastons = true;
+            c += TWO_GASTONS;
         }
         s.cost = c;
         return s;
@@ -305,10 +396,12 @@ public final class Moves {
                     // Two finish holds: one hand each.
                     if (finish && !oneFinish && lastOne && stay != n - 2) continue;
                     Step st = move(h, from, stay, hand, i, feet);
+                    st.finish = finish;
                     Node moved = new Node(hand == 0 ? i : at.l, hand == 0 ? at.r : i, at.cost + st.cost, at, st, null);
                     if (!(lastOne && oneFinish)) offer(next, moved);
                     // ... and the other hand may come to the same hold.
                     Step mt = move(h, stay, i, 1 - hand, i, feet);
+                    mt.finish = finish;
                     offer(next, new Node(i, i, moved.cost + mt.cost, moved, mt, null));
                 }
                 if (!finish) offer(next, new Node(at.l, at.r, at.cost + (freeSkip ? 0 : SKIP), at, null, h.get(i)));
@@ -472,11 +565,78 @@ public final class Moves {
         return Math.max(0, Math.min(18, Math.max(line - 1.5f, Math.min(line + 1.5f, n))));
     }
 
+    // ---- what the fitted line misses, set by feel on the wall (4.15)
+    //
+    // The line above is fitted to the real problems, where awkward moves are rare and sit on good
+    // holds, so it gives them next to nothing (a gaston even comes out a shade under no gaston).
+    // On the wall they are what makes an easy problem hard. Each of these is added on top:
+    //   a cross of the hands (a real one, see Step.hardCross); a gaston taken while the other hand is on a gaston too; a gaston at
+    //   all; a long move to a gaston (for each hole over three between the hands); a match in the
+    //   middle of the problem on a hold without room for two hands.
+    // A long move to a side pull is the other way round: easier than the same move to a hold
+    // pulled straight down, so it takes a little off.
+    // CENTRE takes off what all this adds to an ordinary problem with none of the awkward moves,
+    // so that the grades of ordinary problems stay where they were.
+    static float CROSS_FEEL = 0.4f, TWO_GASTONS_FEEL = 0.5f, GASTON_FEEL = 0.2f, FAR_GASTON_FEEL = 0.15f,
+            MID_SQUEEZE_FEEL = 0.6f, FAR_SIDE_FEEL = -0.05f;
+    // Measured on 1,120 problems the 4.14 setter made for our wall (each board alone and the mixed
+    // wall, every grade): those with no awkward move came out 0.31 of a grade higher at 40 degrees
+    // and 0.22 at 25 with the new hold labels and the weights above.
+    static float CENTRE40 = 0.31f, CENTRE25 = 0.22f;
+
+    /**
+     * The awkward moves, counted: {hard crosses, gastons taken with the other hand on a gaston, gastons,
+     * holes over three on moves to a gaston, squeeze of matches in the middle of the problem (not the finish), holes
+     * over three on moves to a side pull, the same on moves to a hold pulled straight down}.
+     */
+    public static float[] extras(Beta b) {
+        float cross = 0, two = 0, gaston = 0, farGaston = 0, squeeze = 0, farSide = 0, farDown = 0;
+        for (Step s : b.steps) {
+            if (s.start) continue;
+            if (s.hardCross()) cross++;
+            if (s.twoGastons) two++;
+            if (s.match && !s.finish) squeeze += s.squeeze;
+            float far = Math.max(0, s.span - 3);
+            if (s.grip == GASTON) {
+                gaston++;
+                farGaston += far;
+            } else if (s.grip == SIDE) {
+                farSide += far;
+            } else if (s.grip == DOWN) {
+                farDown += far;
+            }
+        }
+        return new float[]{cross, two, gaston, farGaston, squeeze, farSide, farDown};
+    }
+
+    /** What the awkward moves add to the grade (see above), before CENTRE comes off. */
+    static float feel(Beta b) {
+        float[] e = extras(b);
+        return CROSS_FEEL * e[0] + TWO_GASTONS_FEEL * e[1] + GASTON_FEEL * e[2] + FAR_GASTON_FEEL * Math.min(6, e[3])
+                + MID_SQUEEZE_FEEL * e[4] + Math.max(-0.3f, FAR_SIDE_FEEL * e[5]);
+    }
+
+    /**
+     * How many moves an easy problem should not hinge on: hard crosses, gastons with the other hand on
+     * a gaston, and matches in the middle of the problem on a hold that is tight for two hands.
+     */
+    public static int awkward(Beta b) {
+        int n = 0;
+        for (Step s : b.steps) {
+            if (s.start) continue;
+            if (s.hardCross()) n++;
+            if (s.twoGastons) n++;
+            if (s.tightMatch()) n++;
+        }
+        return n;
+    }
+
     /** The grade the moves and holds add up to: 0 (5+) upward, with a fraction. */
     public static float grade(Beta b, List<Hold> all, int angle) {
         float[] f = features(b, all), w = angle == 25 ? W25 : W40;
         float g = 0;
         for (int i = 0; i < f.length; i++) g += f[i] * w[i];
+        g += feel(b) - (angle == 25 ? CENTRE25 : CENTRE40);
         return Math.max(0, Math.min(18, g));
     }
 }

@@ -11,7 +11,7 @@ rows = [l.rstrip('\n').split('\t') for l in open(sys.argv[1])]
 rng = np.random.RandomState(0)
 for ang in ('40', '25'):
     R = [r for r in rows if r[1] == ang and int(r[2]) <= 9]            # up to 7B: the grades the setter works in, and a little over
-    X = np.array([[float(v) for v in r[5:]] for r in R]); X[:, 12:14] = 0   # what a move costs repeats the other features: left out
+    X = np.array([[float(v) for v in r[5:25]] for r in R]); X[:, 12:14] = 0   # what a move costs repeats the other features: left out
     y = np.array([float(r[2]) for r in R])
     wt = np.array([3.0 if r[3] == '1' else 1.0 for r in R])           # benchmarks count three times
     te = rng.rand(len(R)) < 0.15

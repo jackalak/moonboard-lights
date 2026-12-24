@@ -168,6 +168,8 @@ public final class Maker {
     public static final class Ask {
         /** The grade to aim for on the scale of Moves' estimate (aim()). */
         public float aim;
+        /** The grade that was asked for (0 = 5+), where the caller says; else it is worked back from the aim. */
+        public int asked = Integer.MIN_VALUE;
         /** The same for the length of the moves (moveAim()). */
         public float moveAim;
         public int angle = 40, length = 3, reach = 6;
@@ -243,7 +245,8 @@ public final class Maker {
             this.led = led;
             this.token = token;
             this.jug = false;
-            this.hold = new Moves.Hold(x, y, info.arrow[pos], info.grade(pos, angle), label, info.room[pos], info.hard(pos, angle));
+            this.hold = new Moves.Hold(x, y, info.arrow[pos], info.grade(pos, angle), label, info.room[pos], info.hard(pos, angle),
+                    false, info.fromLeft[pos], info.fromRight[pos]);
         }
 
         public String name() {
@@ -689,6 +692,12 @@ public final class Maker {
      * off the target; 1.0 for each grade its moves and holds come out over the aim (a harder
      * problem than asked is the worse miss), and 0.25 for each grade under it; 0.3 for each hold
      * no hand needs; and on the easier grades, 0.25 for each gaston and undercling.
+     *
+     * And for every awkward move (Moves.awkward: a cross of the hands, a gaston taken with the
+     * other hand on a gaston, a match in the middle on a hold that is tight for two hands): 3.0 up
+     * to 6B, which all but rules it out there, and 0.6 up to 6C. Above that such a move is part of
+     * the climbing and only counts through the grade it adds (Moves.feel). On the wall these were
+     * what made easy problems feel harder than their grade.
      */
     public static double rank(Made m, Ask q) {
         final float aim = q.aim;
@@ -698,6 +707,8 @@ public final class Maker {
         if (m.beta != null) {
             r -= 0.3 * m.beta.skipped.size();
             if (aim <= 3) r -= 0.25 * (m.beta.count(Moves.GASTON) + m.beta.count(Moves.UNDER));
+            float asked = q.asked != Integer.MIN_VALUE ? q.asked : felt(aim, 0, false, q.angle, null);
+            r -= (asked <= 3.5f ? 3.0 : asked <= 5.5f ? 0.6 : 0) * Moves.awkward(m.beta);
         }
         // Asked for easier than the MoonBoard holds give: the tries with the most jugs.
         if (q.jugBias > 0) r += 2.5 * Math.min(0.7f, m.jugShare());
