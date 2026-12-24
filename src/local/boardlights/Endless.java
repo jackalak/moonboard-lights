@@ -15,7 +15,8 @@ import java.util.Random;
  * diagonal. Nothing here knows about time or lights: next() lights one more hold, and lit() tells
  * what is lit after it and what each hold is for.
  *
- * With the feet shown, four holds are lit: the two the hands are on and two for the feet.
+ * Six holds are lit (SHOWN): the ones in use and, behind them, the ones left last.
+ * With the feet shown, the ones in use are the two the hands are on and two for the feet.
  * <ul>
  * <li>Going up the hands lead: the new hold is a hand hold, the hold that hand leaves is one
  * for the feet, and the lowest foot hold goes out. When a move goes so far to the side that no
@@ -28,7 +29,12 @@ import java.util.Random;
  * feet go to the kicker, which has no lights: the hands come down onto the last two foot holds
  * and for a moment those two are all that is lit.</li>
  * </ul>
- * With any feet, only hand holds are lit, the last three, and the hands lead all the way.
+ * With any feet, only hand holds are lit, and the hands lead all the way.
+ *
+ * The holds left behind (the trail) are the ones lit last, newest first. A way up starts with
+ * none: its holds stay lit until there are six, and from then on the oldest goes out as a new
+ * one lights. Across the top and down it stays at six. At the very bottom, with the feet on the
+ * kicker, the trail runs out, and for a moment only the two hand holds are lit.
  *
  * How hard it is comes from two things, as with the usual setter: how good the holds are that
  * it may pick on the way up, and how far apart they are (the reach setting). The holds of the
@@ -40,16 +46,20 @@ import java.util.Random;
  * always takes the best holds there are, whatever the grade.
  */
 class Endless {
-    /** Holds lit at once with the feet shown: two for the hands, two for the feet. */
-    static final int SHOWN = 4;
-    /** Holds lit at once with any feet: the last three hand holds. */
-    static final int SHOWN_HANDS = 3;
+    /** Holds lit at once: the ones in use (IN_USE or IN_USE_HANDS of them) and the ones left last. */
+    static final int SHOWN = 6;
+    /** Of those, in use with the feet shown: two for the hands, two for the feet. */
+    static final int IN_USE = 4;
+    /** ... and with any feet: the two the hands are on and the one a hand left last. */
+    static final int IN_USE_HANDS = 3;
     /** The hardest grade: 6C. */
     static final int MAX_GRADE = 5;
     static final int UP = 0, ACROSS = 1, DOWN = 2;
     static final String[] PHASE = {"up", "across the top", "down"};
     /** What a lit hold is for: the left hand, the right hand, the feet, or a hand hold just left (any feet). */
     static final int LEFT = 0, RIGHT = 1, FOOT = 2, PAST = 3;
+    /** A hold left behind that is still lit: one of the last six. */
+    static final int TRAIL = 4;
 
     /** The easiest grade of the usual setter: 5+ at 25 degrees, 6A+ at 40. */
     static int base(int angle) {
@@ -197,6 +207,13 @@ class Endless {
     private final List<Maker.Spot> feet = new ArrayList<>();        // with the feet shown: up to two
     private final List<Maker.Spot> past = new ArrayList<>();        // any feet: the hand hold left last
     private final List<Maker.Spot> recent = new ArrayList<>();      // newest last
+    // The holds left behind that may still be lit, the one lit last first; when each hold was lit.
+    private final List<Maker.Spot> trail = new ArrayList<>();
+    private final java.util.Map<Maker.Spot, Integer> litAt = new java.util.IdentityHashMap<>();
+    private boolean fresh;          // a way up has just begun: its trail starts empty
+    // ... and takes only that way's own holds: the two it starts from and what is lit after them.
+    private int turnAt;
+    private final Maker.Spot[] upFrom = new Maker.Spot[2];
     private final List<Maker.Spot> lastUp = new ArrayList<>(), thisUp = new ArrayList<>();
     private int phase = UP, dir = 1, count, laps, borrowed, lastHand = 1, seq;
     private boolean atEdge, kicker;
@@ -213,7 +230,7 @@ class Endless {
      * @param grade     0 = 5+; from lowest(angle) to MAX_GRADE
      * @param reach     1 to 11, 6 the usual
      * @param feel      steps easier (-) or harder (+) for the grade
-     * @param feetShown two of the lit holds are for the feet; otherwise any feet, and three hand holds
+     * @param feetShown two of the lit holds are for the feet; otherwise any feet, and only hand holds
      */
     Endless(List<Maker.Spot> all, int grade, int angle, int reach, int feel, boolean feetShown, Random rnd) {
         this(all, grade, angle, reach, feel, feetShown, rnd, -1);
@@ -375,6 +392,36 @@ class Endless {
         for (Maker.Spot s : past) l.add(new Lit(s, PAST));
         for (Maker.Spot s : feet) l.add(new Lit(s, FOOT));
         for (int h = 0; h < 2; h++) if (hands[h] != null && (count > 1 || h < count)) l.add(new Lit(hands[h], h));
+        // Behind them the holds left last, six lit in all (see trimTrail()).
+        for (Maker.Spot t : trail) l.add(new Lit(t, TRAIL));
+        return l;
+    }
+
+    /**
+     * Keeps of the trail what is lit: the newest, as many as make six with the holds in use.
+     * With the feet on the kicker the trail runs out: one more than the holds in use while a
+     * foot hold is still lit, then none. A hold that has gone out does not come on again.
+     */
+    private void trimTrail() {
+        final List<Maker.Spot> use = inUse();
+        final int room = (onKicker() ? Math.min(SHOWN, use.size() + feet.size()) : SHOWN) - use.size();
+        List<Maker.Spot> keep = new ArrayList<>();
+        for (Maker.Spot t : trail) {
+            if (keep.size() >= room) break;
+            boolean clash = false;
+            for (Maker.Spot u : use) clash |= u == t || u.led == t.led;      // one light, one hold
+            for (Maker.Spot k : keep) clash |= k.led == t.led;
+            if (!clash) keep.add(t);
+        }
+        trail.clear();
+        trail.addAll(keep);
+    }
+
+    /** The holds in use: under a hand, for the feet, or just left by a hand. */
+    private List<Maker.Spot> inUse() {
+        List<Maker.Spot> l = new ArrayList<>(past);
+        l.addAll(feet);
+        for (int h = 0; h < 2; h++) if (hands[h] != null && (count > 1 || h < count)) l.add(hands[h]);
         return l;
     }
 
@@ -394,6 +441,7 @@ class Endless {
     /** Lights the next hold. The first two are where the hands start: left, then right. */
     Step next() {
         Step st;
+        final List<Maker.Spot> before = inUse();
         if (count == 0) {
             start();
             st = new Step(hands[0], LEFT, UP, 0);
@@ -404,6 +452,20 @@ class Endless {
         }
         count++;
         Maker.Spot s = st.spot;
+        // The trail: what was in use and no longer is joins it, what is in use again leaves it,
+        // and a way up that has just begun starts without one.
+        litAt.put(s, count);
+        final List<Maker.Spot> now = inUse();
+        for (Maker.Spot b : before) {
+            if (now.contains(b) || trail.contains(b)) continue;
+            // (A hold of the way down that is still in use at the turn just goes out.)
+            if (when(b) > turnAt || b == upFrom[0] || b == upFrom[1]) trail.add(b);
+        }
+        trail.removeAll(now);
+        if (fresh) trail.clear();
+        fresh = false;
+        Collections.sort(trail, (a, b) -> Integer.compare(when(b), when(a)));
+        trimTrail();
         if (jugsOnly && !s.jug) borrowed++;
         recent.add(s);
         if (recent.size() > 12) recent.remove(0);
@@ -413,6 +475,11 @@ class Endless {
             if (phase != UP) gradeWay();
         }
         return st;
+    }
+
+    private int when(Maker.Spot s) {
+        Integer n = litAt.get(s);
+        return n == null ? 0 : n;
     }
 
     /** One more hold, in the part of the round the route is in; the next part when nothing fits. */
@@ -533,6 +600,10 @@ class Endless {
     private void turnUp() {
         phase = UP;
         laps++;
+        fresh = true;
+        turnAt = count;
+        upFrom[0] = hands[0];
+        upFrom[1] = hands[1];
         // The next way up starts from the two holds the hands are on.
         way.clear();
         way.add(hands[lower()]);
@@ -602,11 +673,13 @@ class Endless {
         return w.length - 1;
     }
 
-    /** Lit now, or sharing its light with one that is, or right next to one. */
+    /** Lit now, or sharing its light with one that is, or right next to one in use. */
     private boolean shown(Maker.Spot s) {
         for (int h = 0; h < 2; h++) if (near(hands[h], s)) return true;
         for (Maker.Spot f : feet) if (near(f, s)) return true;
         for (Maker.Spot p : past) if (near(p, s)) return true;
+        // A hold of the trail is lit already: it can't light up as the new one.
+        for (Maker.Spot t : trail) if (t == s || t.led == s.led) return true;
         return false;
     }
 

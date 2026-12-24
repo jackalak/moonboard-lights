@@ -730,6 +730,16 @@ public final class Maker {
     public static volatile float[][] kicker = Kicker.of(18);
 
     public static void addFeet(Made m, List<Spot> spots, int max, Random rnd) {
+        addFeet(m, spots, max, true, rnd);
+    }
+
+    /**
+     * @param handsMay the holds added light like any other, so the hands may take them: one is
+     *                 only added where that opens no easier way. False: they are for the feet only
+     *                 (lit red), and the best hold to stand on is taken whatever the hands could
+     *                 do with it.
+     */
+    public static void addFeet(Made m, List<Spot> spots, int max, boolean handsMay, Random rnd) {
         m.feet.retainAll(m.underGaston);
         max += m.feet.size();
         if (m.beta == null || m.beta.steps.isEmpty()) return;
@@ -778,16 +788,27 @@ public final class Maker {
             java.util.Collections.shuffle(order, rnd);
             for (int i : order) {
                 Spot s = good.get(i);
-                List<Moves.Hold> with = new ArrayList<>(between);
-                with.add(s.hold);
-                for (Spot f : m.feet) with.add(f.hold);
-                Moves.Beta b = Moves.solve(start, with, end, true);
-                if (b.steps.isEmpty() || b.cost < base - 0.05f) continue;       // the hands would use it
+                if (handsMay) {
+                    List<Moves.Hold> with = new ArrayList<>(between);
+                    with.add(s.hold);
+                    for (Spot f : m.feet) with.add(f.hold);
+                    Moves.Beta b = Moves.solve(start, with, end, true);
+                    if (b.steps.isEmpty() || b.cost < base - 0.05f) continue;   // the hands would use it
+                }
                 m.feet.add(s);
                 leds.add(s.led);
                 break;
             }
         }
+    }
+
+    /**
+     * Whether a hold the setter added for the feet becomes a "feet only" hold (red, no hands):
+     * only when that was asked for, the hold can light red, and no light of the problem is
+     * already red for its two holds. Otherwise it is a hold like any other.
+     */
+    public static boolean footRed(boolean asked, boolean canShowRed, boolean problemHasSharedLight) {
+        return asked && canShowRed && !problemHasSharedLight;
     }
 
     private static float dist(Spot a, Spot b) {

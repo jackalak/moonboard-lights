@@ -201,7 +201,7 @@ the feet red. Problems without them keep whatever colours the board is set to (s
   the note says so ("reach 8 this time").
 - **How hard for the grade** (a slider, "usual" in the middle): slide left if the problems feel
   too hard for their grade, right if too easy. Three steps each way, each a little under a grade.
-- **Add foot holds where the feet would have nothing** (off by default; with them the problems
+- **Add foot holds where the hands have no feet below** (off by default; with them the problems
   come out easier, so the setter then aims half a grade higher). On a MoonBoard the
   feet use the same holds as the hands. The setter climbs its own problem, and wherever the body
   would hang with no hold of the problem under it (roughly 50 to 120 cm below the chest, within
@@ -211,9 +211,20 @@ the feet red. Problems without them keep whatever colours the board is set to (s
   The setter knows the **kicker**: where its holds would serve (a full board has two rows of
   five under columns B, D, F, H and J; a Mini one row of ten), no hold is lit for the feet. That
   halves the foot holds low on the board (on the 2024 board at 40°: 1.1 a problem before, 0.6 now).
+  On the mixed wall a foot hold can be on any of the four sets, and a problem with foot holds
+  can still use both holds of one light.
+- **Make them feet-only holds (red)** is a second box, and a different thing. Ticked, the foot
+  holds the setter adds are for the **feet only**: they light red and show an **F**, and no hand
+  goes on them. So a foot hold can then go wherever the feet need one, also where a hand could
+  have used it. Ticking it ticks the box above too, and clearing that one clears it. On the
+  mixed wall only a hold above its light can be one (2024 on A, 2017 on B), and no problem set
+  this way uses both holds of a light: red means feet only for that problem. A board whose
+  holds sit beside their lights (2016 or 2019 by itself) can't show one, so the box is grey
+  there. Until 4.13 one box did both things at once: it added the foot holds and made them red.
 - **A foot under a gaston** needs no setting. A gaston with no hold of the problem below it has
   nothing to push against. Up to 6B the setter puts a hold there for a foot (the note says
-  "Foot under the gaston: ..."), whether or not the foot-hold box is ticked. From 6B+ on it
+  "Foot under the gaston: ..."), whether or not the foot-hold box is ticked; it is red only
+  with the feet-only box. From 6B+ on it
   leaves the gaston bare, says so in the note ("gaston (no foot under it)") and counts the
   problem half a grade harder for each.
 
@@ -223,9 +234,10 @@ brings the one before back. **⚙** next to Another opens the AI's settings agai
 the grade, reach or anything else from there.
 
 On the mixed wall about one problem in four uses **both holds of one light**: the hold above it
-and the one beside it, 14 cm apart. That light shows red, and the note names the two holds. With
-**Add foot holds** ticked it doesn't: red is then for the feet (holds for the feet only, placed
-by rule where the hands leave nothing to stand on; the grade allows for them).
+and the one beside it, 14 cm apart. That light shows red, and the note names the two holds. That
+also goes for a problem with foot holds added. Only with **Make them feet-only holds (red)**
+ticked it doesn't: red is then for the feet. A problem the AI has just set opens in the editor
+with the red pill the way it was asked for.
 
 **Our own jugs in the AI's problems.** Tick **Use our own jugs in the empty spots** and the AI
 mixes them in with the MoonBoard holds. It takes a jug to be as good as the best holds on the
@@ -336,11 +348,22 @@ with the AI setter) is a route that goes on, for training on the board on screen
    straight up, a third on a diagonal, and a third some of each; one way down in three is
    straight down, the others go part of the way on a diagonal.
 
+**The last six holds stay lit** (since 4.14; four before). The holds in use are lit, and behind
+them the ones you left last, six in all:
+
+- A way up starts with only its own holds: they all stay lit until there are six, and from then
+  on the oldest goes out as a new one lights.
+- Across the top and on the way down it stays at six: every new hold puts the oldest out.
+- At the very bottom the trail runs out (six, four, two), so for a moment only the two hand
+  holds are lit, and the next way up builds up from there.
+- A hold that has gone out does not come on again, and a hold that is still lit is never picked
+  as the new one.
+
 **Feet** has two settings:
 
-- **Hands and feet:** four holds are lit, two for the hands and two for the feet. The app's
-  board says what each is for: **L** and **R** for the hands, **ft** for the feet. The lights on
-  the wall are the same for all four.
+- **Hands and feet:** of the six, four are in use: two for the hands and two for the feet. The
+  app's board says what each is for: **L** and **R** for the hands, **ft** for the feet, and no
+  letter for a hold left behind. The lights on the wall are the same for all of them.
   - Going up the hands lead: the new hold is a hand hold, the hold that hand lets go of becomes
     one for the feet, and the lowest foot hold goes out. When a move goes so far to the side
     that no foot hold would be under you, a foot hold under the new place lights first and the
@@ -358,7 +381,7 @@ with the AI setter) is a route that goes on, for training on the board on screen
   - The kicker is drawn under the board while the route runs, with its holds where MoonBoard's
     template puts them, and **ft** on the two your feet go to whenever no hold is lit for them
     (at the start and at the bottom of every way down).
-- **Any feet:** only hand holds are lit, the last three, and the hands lead all the way.
+- **Any feet:** only hand holds are lit, the last six, and the hands lead all the way.
 
 Choose the **pace** (a new hold every 3 to 20 seconds, 5 to begin with; **Slower** and **Faster**
 change it while you climb), **how long** (5, 10, 15, 20 or 30 minutes, or no limit; the clock
@@ -784,6 +807,7 @@ clears the board.
 | `release-1.16` | 4.11 (code 39) | Every hold's direction on the 2016, 2017, 2019 and 2024 boards now comes from MoonBoard's hold setup lists: the whole 2024 board (sets D, E, F and the wooden sets) is known for the first time, 24 more holds of 2019, and nine directions that had been guessed from pictures are put right. The AI setter is trained again with them, so it sees side pulls, gastons and underclings on every hold of our wall |
 | `release-1.17` | 4.12 (code 40) | **Our own jugs** show as dots that switch on and off, and your own problems can be jugs only or jugs with MoonBoard holds. The **AI setter** can mix the jugs in and then goes a step easier ("5" at 25°, 6A at 40°). **Set up → My wall** describes a wall built differently from ours: one or two boards, a second layer of a MoonBoard set or of your own holds, left or right of the lights. **Share climbs with someone nearby** over Wi-Fi (found by itself) or as a file, with their videos if wanted. **Links** to Instagram or YouTube videos on a problem. **Games → Eliminate:** an AI climb loses a hold every round, down to three. **∞ Climb → Your own:** set an endless climb hold by hold, numbered, with its own seconds per move. Mixed wall: **red** is both holds of a light again, or feet only by the pill in the editor, and the line under the board says which. **Feet-only holds on any board** (pill **Feet only** in the editor): red with an **F**, the hands then blue; MoonBoard's own app has no such hold. **Standard colours** (green, blue, red) start on for a wall with nothing beside its lights. The Minis and every board drawn from hold pictures get the **board's artwork**. The **kicker's foot holds** (from MoonBoard's template guides) are known to the AI setter and drawn under the board in the endless route. **Guess** uses a small network: within one grade 76 times in 100 at 40° (65 before) |
 | `release-1.18` | 4.13 (code 41) | **Ten more games.** On your own: **Lights out** (the problem shows, then the wall and screen go dark), **On the minute** (a new problem every minute or two, from the list or the AI), **Mystery grade** (climb, then guess), **Handicap dice** (a rule thrown for the problem, among them one hold out and the mirror image), and **Twins and mirrors**: the open problem mirrored, on each other hold set of the wall, and flipped about the whole wall, every version to look at, light or save, with the grade it looks like. Together: **Duel with handicap** (each at their own grade, 3-2-1 points, a score table), **H-O-R-S-E**, **Endurance duel** (two endless climbs side by side, one per board, faster and faster), **Pointer** (tap holds and the lights lead the climber) and **Simon** (add-on from memory). The Games menu is in groups |
+| `release-1.19` | 4.14 (code 42) | **AI setter: the foot-hold box is two boxes.** *Add foot holds where the hands have no feet below* adds holds to stand on that light like any other hold; a problem with them can still use both holds of one light. *Make them feet-only holds (red)* is the separate choice to light them red with an **F**, no hands. In 4.12 and 4.13 the one box did both. An AI problem opens in the editor with the red pill the way it was asked for. **∞ Climb: the last six holds stay lit** (four before; with any feet six hand holds, three before): a way up keeps all its holds until there are six, across the top and down the oldest goes out as a new one lights, and at the very bottom it still comes down to the two hand holds |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

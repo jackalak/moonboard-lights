@@ -359,7 +359,8 @@ public class MainActivity extends Activity {
                 a.length = 3;
                 a.reach = in.getIntExtra("reach", 6);
                 a.feel = in.getIntExtra("feel", 0);
-                a.feet = in.getBooleanExtra("feet", false);
+                a.feetRed = in.getBooleanExtra("feetred", false);
+                a.feet = a.feetRed || in.getBooleanExtra("feet", false);
                 a.pair = in.getBooleanExtra("pair", false);
                 a.temperature = 1f;
                 if (in.hasExtra("grade")) a.grade = clamp(in.getIntExtra("grade", 4), Grades.FONT.length);
@@ -1852,9 +1853,11 @@ public class MainActivity extends Activity {
                 + "\u2022 \u221E Climb: an endless route. Two holds light to get on; after 20 seconds they flash, and from then on a new hold "
                 + "lights every few seconds (3 to 20, yours to set), for 5 to 30 minutes or with no limit. It goes up (straight, on a "
                 + "diagonal, or some of each), across the top row until one hand is at the far side, down to the very bottom on the "
-                + "biggest holds, and up again another way. With hands and feet, four holds are lit and the board on screen says which "
-                + "are for the hands (L, R) and which for the feet (ft); going down the feet lead, and at the bottom they go on to the "
-                + "kicker, so only the two hand holds are lit for a moment. With any feet, the last three hand holds are lit. Grades "
+                + "biggest holds, and up again another way. The last six holds stay lit: a way up keeps all its holds lit until there are "
+                + "six, and from then on the oldest goes out as a new one lights. With hands and feet the board on screen says which "
+                + "are for the hands (L, R) and which for the feet (ft); the ones with no letter are the holds left behind. Going "
+                + "down the feet lead, and at the bottom they go on to the kicker, so only the two hand holds are lit for a moment. "
+                + "With any feet, the six are all hand holds. Grades "
                 + "run from \"Jugs only\" (our own jugs) to 6C. \"Your own\u2026\" there is for a route you set yourself: tap the holds "
                 + "in the order you climb them (a hold can come more than once), ten moves show at a time with a slider to look back, "
                 + "and you choose the seconds for each move.\n\n"
@@ -1862,6 +1865,9 @@ public class MainActivity extends Activity {
                 + "or jugs and MoonBoard holds. The AI can mix them in, and then goes a step easier (5 at 25\u00B0, 6A at 40\u00B0).\n\n")
                 + (Board.gym ? "" : "\u2022 Red on the mixed wall: both holds of that light, or a hold for the feet only. The pill \"Red: \u2026\" in + New "
                 + "chooses, and the line under the board says which it is for the problem on screen.\n\n")
+                + "\u2022 AI problem has two boxes for the feet. \"Add foot holds where the hands have no feet below\" adds holds to stand on "
+                + "that light like any other hold" + (Board.gym ? "" : " (on the mixed wall such a problem can still use both holds of one light)")
+                + ". \"Make them feet-only holds (red)\" is the separate choice: those holds then light red with an F, no hands.\n\n"
                 + "\u2022 Holds for the feet only, on any board: the pill \"Feet only\" in + New. Such a hold is red with an F; the problem's hands "
                 + "then light blue. MoonBoard's own app has no such hold. Problems without them use green start, blue hand, red finish on a "
                 + "wall with nothing beside its lights (\u22EE \u2192 Standard colours changes that).\n\n"
@@ -2755,8 +2761,8 @@ public class MainActivity extends Activity {
             return;
         }
         if (picking == 4 && endless != null && endless.feetShown()) {
-            lg.append("   L R = your hands \u00B7 ft = feet");
-            sl.append("\n\nL R = your hands\nft = for the feet");
+            lg.append("   L R = your hands \u00B7 ft = feet \u00B7 no letter = left behind");
+            sl.append("\n\nL R = your hands\nft = for the feet\nno letter =\nleft behind");
         }
         if (Board.jugs && jugSpots() > 0) {
             lg.append("   ");
@@ -3201,7 +3207,11 @@ public class MainActivity extends Activity {
         guessButton.setVisibility(View.VISIBLE);
         undoButton.setEnabled(!undo.isEmpty());
         if (draft != null) {
-            redFeet = !draft.feet.isEmpty() || (feetCan() && !hasPair(draft) && prefs.getBoolean("redFeet", false));
+            // A problem the AI has just set opens the way it was asked for (its "feet-only holds" box);
+            // any other the way the pill was left.
+            boolean want = aiLast != null && editingOriginal == null && aiLast.like == null
+                    ? aiLast.feetRed : prefs.getBoolean("redFeet", false);
+            redFeet = !draft.feet.isEmpty() || (feetCan() && !hasPair(draft) && want);
             draft.feetMode = redFeet;
         }
         showRedToggle();
@@ -3650,6 +3660,7 @@ public class MainActivity extends Activity {
         int feel;               // steps easier (-) or harder (+) than the usual, see Maker.aim
         float temperature;
         boolean feet;           // add foot holds where the hands have nothing to stand on
+        boolean feetRed;        // ... as holds for the feet only: lit red, not for the hands (else like any other hold)
         boolean pair;           // no longer used: one light, one hold
         int focus;              // what to work on, see AI_FOCUS
         boolean jugs;           // our own jugs in the spots with no MoonBoard hold may be used
@@ -3747,6 +3758,8 @@ public class MainActivity extends Activity {
         System.arraycopy(gradeLabels(), 0, gradeNames, lowOff, Maker.MAX_GRADE + 1);
         final Spinner grade = spinner(gradeNames, clamp(prefs.getInt("aiGrade", 4) + lowOff, gradeNames.length));
         final android.widget.CheckBox jugs = new android.widget.CheckBox(this);
+        final android.widget.CheckBox feet = new android.widget.CheckBox(this), feetRed = new android.widget.CheckBox(this);
+        final TextView feetRedNote = new TextView(this);
         final boolean[] ownJugs = {prefs.getBoolean(jugsKey(), false)};
         final Spinner angle = spinner(new String[]{"40°", "25°"}, prefs.getInt("aiAngle", fAngle == 2 ? 1 : 0) == 1 ? 1 : 0);
         LinearLayout r = row();
@@ -3785,6 +3798,14 @@ public class MainActivity extends Activity {
                     + ". Slide left if the problems feel too hard for their grade, right if too easy.");
             int deg = angle.getSelectedItemPosition() == 1 ? 25 : 40;
             final String where = Board.gym ? setup : tKeys.get(clamp(target.getSelectedItemPosition(), tKeys.size()));
+            // A hold for the feet only has to light red, and only a hold above its light can.
+            final boolean mixW = where.startsWith("mix"), redCan = mixW || Board.isAbove(where);
+            if (!redCan && feetRed.isChecked()) feetRed.setChecked(false);
+            feetRed.setEnabled(redCan);
+            feetRedNote.setText(!redCan ? "Not on this board: its holds sit beside their lights, and such a hold can't be shown as feet only."
+                    : "A foot hold then lights red and shows an F: no hands on it. So it can go wherever the feet need one, "
+                    + "also where a hand could have used it." + (mixW && Board.staggered()
+                    ? " Red means feet only for that problem, so none of them uses both holds of one light." : ""));
             float aim = Maker.aim(g, f, false, deg, where);
             float cm = Maker.targetCm(Maker.moveAim(g, f), level);
             String how = level == 6 ? "the usual for " + Grades.name(g) + " (now and then a little shorter or longer, to mix it up)"
@@ -3841,18 +3862,32 @@ public class MainActivity extends Activity {
         jugNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         jugNote.setPadding(dp(6), 0, dp(6), dp(4));
         p.addView(jugNote);
-        final android.widget.CheckBox feet = new android.widget.CheckBox(this);
-        feet.setText("Add foot holds where the feet would have nothing");
+        // Two things, two boxes. The first adds holds to stand on, lit like any other hold. The
+        // second makes those holds "feet only": red, with an F, no hands. (Until 4.13 one box did both.)
+        feet.setText("Add foot holds where the hands have no feet below");
         // Off unless asked for: the problems come out easier with them. ("aiFeet" was the old one, on by default.)
         feet.setChecked(prefs.getBoolean("aiFeet2", false));
         p.addView(feet);
         TextView feetNote = new TextView(this);
-        feetNote.setText("Up to three, on top of the number of holds above, and only where using one as a hand "
-                + "hold wouldn't open an easier way." + (Board.gym ? "" : " On the home wall they light red: feet only."
-                + (isMixed() ? " Without this, about one problem in four on the mixed wall uses both holds of one light, and that light shows red." : "")));
+        feetNote.setText("Up to three, on top of the number of holds above. They light like any other hold, so one is "
+                + "only added where using it as a hand hold wouldn't open an easier way."
+                + (Board.staggered() && tKeys.contains(AI_MIX) ? " On the mixed wall about one problem in four still uses both holds of one light, and that light shows red." : ""));
         feetNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        feetNote.setPadding(dp(6), 0, dp(6), 0);
+        feetNote.setPadding(dp(6), 0, dp(6), dp(4));
         p.addView(feetNote);
+        feetRed.setText("Make them feet-only holds (red)");
+        feetRed.setChecked(feet.isChecked() && feetRed.isEnabled() && prefs.getBoolean("aiFeetRed", false));
+        // Feet-only holds are foot holds: ticking the second ticks the first, clearing the first clears the second.
+        feetRed.setOnCheckedChangeListener((b, on) -> {
+            if (on && !feet.isChecked()) feet.setChecked(true);
+        });
+        feet.setOnCheckedChangeListener((b, on) -> {
+            if (!on && feetRed.isChecked()) feetRed.setChecked(false);
+        });
+        p.addView(feetRed);
+        feetRedNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        feetRedNote.setPadding(dp(6), 0, dp(6), 0);
+        p.addView(feetRedNote);
         ScrollView sv = new ScrollView(this);
         sv.addView(p);
         testDialogView = sv;
@@ -3868,13 +3903,14 @@ public class MainActivity extends Activity {
                     a.temperature = AI_TEMPERATURES[style.getSelectedItemPosition()];
                     a.reach = reach.getProgress() + 1;
                     a.feel = feel.getProgress() - Maker.MAX_FEEL;
-                    a.feet = feet.isChecked();
+                    a.feetRed = feetRed.isEnabled() && feetRed.isChecked();
+                    a.feet = feet.isChecked() || a.feetRed;
                     a.focus = focus.getSelectedItemPosition();
                     a.jugs = jugs.isChecked();
                     Board.jugs = a.jugs;
                     board.invalidate();
                     // The box as it was left; the step under the list ticks it for this problem only.
-                    prefs.edit().putBoolean("aiFeet2", a.feet).putBoolean(jugsKey(), a.grade < 0 ? ownJugs[0] || a.jugs : a.jugs)
+                    prefs.edit().putBoolean("aiFeet2", a.feet).putBoolean("aiFeetRed", a.feetRed).putBoolean(jugsKey(), a.grade < 0 ? ownJugs[0] || a.jugs : a.jugs)
                             .putInt("aiFocus", a.focus).apply();
                     SharedPreferences.Editor e = prefs.edit().putInt("aiGrade", a.grade)
                             .putInt("aiAngle", angle.getSelectedItemPosition())
@@ -4016,15 +4052,16 @@ public class MainActivity extends Activity {
         p.addView(reach);
         p.addView(feelText);
         p.addView(feel);
-        final Spinner feetPick = spinner(new String[]{"Hands and feet: 4 lit, 2 of them for the feet", "Any feet: the last 3 hand holds lit"},
+        final Spinner feetPick = spinner(new String[]{"Hands and feet: the last 6 holds lit", "Any feet: the last 6 hand holds lit"},
                 prefs.getBoolean("endFeet", true) ? 0 : 1);
         LinearLayout r3 = row();
         r3.addView(label("Feet"));
         r3.addView(feetPick, new LinearLayout.LayoutParams(0, -2, 1));
         p.addView(r3);
         TextView feetNote = new TextView(this);
-        feetNote.setText("With hands and feet the board on screen says what each lit hold is for (L, R, ft); the lights on the wall "
-                + "are the same for both. Going up the hands lead and a hold you let go of is the next one for a foot; "
+        feetNote.setText("The last six holds stay lit: a way up keeps all of its holds until there are six, then the oldest goes "
+                + "out as a new one lights. With hands and feet the board on screen says what each lit hold is for (L, R, ft; no "
+                + "letter = a hold left behind); the lights on the wall are the same for all. Going up the hands lead and a hold you let go of is the next one for a foot; "
                 + "when a move goes far to the side, a foot hold under the new place lights first (sooner at the easier grades). "
                 + "Across the top the feet get holds of their own lower down. Going down the feet lead: the new hold is "
                 + "for a foot, and your hands follow onto the holds your feet were on. At the bottom your feet go on to "
@@ -4155,7 +4192,7 @@ public class MainActivity extends Activity {
         float[][] k = Kicker.of(rows);
         List<float[]> hands = new ArrayList<>();         // {side, column, row}
         for (Endless.Lit l : endLit) {
-            if (l.spot == null || l.role == Endless.FOOT || l.role == Endless.PAST) continue;
+            if (l.spot == null || l.role == Endless.FOOT || l.role == Endless.PAST || l.role == Endless.TRAIL) continue;
             String set = l.spot.set, h = l.spot.name();
             float shift = isMixed() ? Board.shiftX(set) : 0;
             hands.add(new float[]{isMixed() && Board.side(set) == 'B' ? 1 : 0, Board.col(h) + shift, Board.row(h)});
@@ -4240,7 +4277,8 @@ public class MainActivity extends Activity {
                 labels.put(l.token, had == null ? String.valueOf(l.number) : had + "\u00B7" + l.number);
                 continue;
             }
-            if (l.role == Endless.PAST && !feetShown) continue;
+            // One of the last six that is no longer in use: lit, with no letter.
+            if (l.role == Endless.TRAIL || (l.role == Endless.PAST && !feetShown)) continue;
             labels.put(endToken(l.spot), l.role == Endless.LEFT ? "L" : l.role == Endless.RIGHT ? "R" : "ft");
         }
         board.setProblem(pickShown, setup);
@@ -4252,7 +4290,7 @@ public class MainActivity extends Activity {
             boolean foot = false, hand = false;
             float low = 99;
             for (Endless.Lit l : endLit) {
-                if (l.spot == null) continue;
+                if (l.spot == null || l.role == Endless.TRAIL) continue;
                 if (l.role == Endless.LEFT || l.role == Endless.RIGHT) {
                     hand = true;
                     low = Math.min(low, l.spot.y);
@@ -4656,7 +4694,9 @@ public class MainActivity extends Activity {
             h.addAll(p.end);
             bench.add(h);
         }
-        final List<Maker.Spot> forFeet = footSpots(spots, mix);
+        // Holds for the feet only have to show red: on the mixed wall those above their light.
+        // Foot holds that light like any other can be any hold.
+        final List<Maker.Spot> forFeet = a.feetRed ? footSpots(spots, mix) : spots;
         // What to aim for so that it feels like the grade asked for.
         final Maker.Ask q = new Maker.Ask();
         q.aim = Maker.aim(a.grade, a.feel, a.feet, a.angle, a.target);
@@ -4668,8 +4708,9 @@ public class MainActivity extends Activity {
         q.length = a.length;
         q.reach = Maker.variedReach(a.focus == 4 ? Math.min(11, a.reach + 2) : a.reach, rnd);
         // The mixed wall, one problem in four: both holds of one light, which then shows red.
-        // Not with foot holds asked for: red is theirs then, and a light is for one hold.
-        final boolean pair = mix && !a.feet && rnd.nextInt(4) == 0;
+        // Not with feet-only holds asked for: red is theirs then, and a light is for one hold.
+        // (Foot holds that light like any other hold change nothing here.)
+        final boolean pair = mix && !a.feetRed && rnd.nextInt(4) == 0;
         q.pairs = pair ? 1 : 0;
         q.footSpots = forFeet;
         // The easier grades: a gaston gets a hold under it for a foot.
@@ -4708,14 +4749,14 @@ public class MainActivity extends Activity {
         for (Maker.Spot s : best.all()) if (s.jug) jugged.add(s.hold.label.replace(" jug", ""));
         if (a.feet) {
             Maker.kicker = kickerSpots(mix, a.target);
-            Maker.addFeet(best, forFeet, 3, rnd);
+            Maker.addFeet(best, forFeet, 3, !a.feetRed, rnd);
         }
         boolean red = false;
         for (Maker.Spot f : best.feet) {
             String t = tokenOf(f, mix);
-            // Red where a hold can show it; elsewhere a hold for the feet looks like any other.
-            // (And like any other when a light's two holds are both used: red says that then.)
-            if (Board.footOk(f.set, mix) && best.sharedLights().isEmpty()) {
+            // Feet only, red: when that was asked for and the hold can show it. Otherwise a hold
+            // for the feet is a hold like any other (also the one under a gaston, which is always there).
+            if (Maker.footRed(a.feetRed, Board.footOk(f.set, mix), !best.sharedLights().isEmpty())) {
                 made.feet.add(t);
                 red = true;
             } else {
@@ -4737,7 +4778,8 @@ public class MainActivity extends Activity {
                         + (need > 0 ? (share >= 0.5f ? " (half or more of the holds, so " : " (under half of the holds, so ") + Grades.name(named) + ")" : "")
                         + ".\n",
                 under.isEmpty() ? "" : "Foot under the gaston: " + android.text.TextUtils.join(", ", under) + ". ",
-                feet.isEmpty() ? "" : "For the feet" + (red ? " (red)" : "") + ": " + android.text.TextUtils.join(", ", feet) + ". ");
+                feet.isEmpty() ? "" : "For the feet" + (red ? " (red, feet only)" : " (lit like the other holds)") + ": "
+                        + android.text.TextUtils.join(", ", feet) + ". ");
         return out;
     }
 
@@ -9583,7 +9625,7 @@ public class MainActivity extends Activity {
                 "Every 8 s to start", "Every 10 s to start"}, clamp(prefs.getInt("racePace", 2), paces.length));
         p.addView(pace);
         final android.widget.CheckBox feet = new android.widget.CheckBox(this);
-        feet.setText("Light holds for the feet too (off: any feet, three hand holds each)");
+        feet.setText("Light holds for the feet too (off: any feet, hand holds only)");
         feet.setChecked(prefs.getBoolean("raceFeet", false));
         p.addView(feet);
         ScrollView sv = new ScrollView(this);
@@ -9681,7 +9723,7 @@ public class MainActivity extends Activity {
         fillPick();
         Map<String, String> labels = new LinkedHashMap<>();
         for (Endless.Lit l : raceLit) {
-            if (l.spot == null || (l.role == Endless.PAST && !raceFeet)) continue;
+            if (l.spot == null || l.role == Endless.TRAIL || (l.role == Endless.PAST && !raceFeet)) continue;
             labels.put(endToken(l.spot), l.role == Endless.LEFT ? "L" : l.role == Endless.RIGHT ? "R" : "ft");
         }
         board.setProblem(pickShown, setup);
