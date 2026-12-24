@@ -15,7 +15,10 @@ and since version 4 it also works on any MoonBoard, for example at a gym. For pr
   what you've already sent, and see a logbook with your sends by grade.
 - **At the wall together:** a shared **queue** and "what's lit now", **rest timers** shown on the
   wall for two climbers, the **beta** (which hand goes where), **videos** of a problem, your own
-  **lists**, **circuits** and a session builder, and the **add-on** game.
+  **lists**, **circuits** and a session builder.
+- **Games:** five for climbing on your own (lights out, on the minute, mystery grade, handicap
+  dice, twins and mirrors of a problem on the other holds of your wall) and seven for climbing
+  together (duel with handicap, H-O-R-S-E, endurance duel, pointer, Simon, add-on, eliminate).
 - **Messages:** type "SEND IT" and the board shows it a letter at a time.
 - **Party mode:** random colours on the whole board for 5 seconds, then back to the last problem.
 - **Backup:** your own problems, sends and favourites are copied to a computer at home and shared
@@ -493,9 +496,79 @@ both boards only on our own layout; on another wall it sets on one board at a ti
 layer of holds of your own out. A problem keeps its holds if the layout changes.
 
 ### Games
-**🎮 Games → Add-on:** climbers take turns; each climbs everything so far, then taps one new hold.
+**🎮 Games** has three groups: on your own, together, and lights (messages and party lights). A
+game keeps a line in the bar under the buttons while it runs, with its own buttons and **✕** to
+end it. Nothing a game shows is saved unless you press its **Save**.
+
+#### On your own
+**Lights out:** the open problem shows for 5 to 30 seconds (10 to begin with), then the wall and
+the board on screen go dark with a beep, and you climb it from memory. **Peek** shows it for three
+seconds, **Again** starts over, **Next** takes another problem from the list. Any problem you open
+while the game is on is played the same way.
+
+**On the minute:** a new problem lights up every 1 to 5 minutes for 5 to 20 rounds: climb it and
+rest for what is left of the time. The problems come from the list as it is filtered, within the
+grades you choose, or the AI sets them (5+ to 7A; the next one is made while you climb). A beep
+counts the last three seconds. **Sent?** marks the round, **Skip** goes on, **Pause** holds the
+clock, and at the end you get the list of what you climbed.
+
+**Mystery grade:** a problem lights up as "Mystery problem 1" with its grade hidden (from the list,
+or a new AI problem). Climb it, press **Guess** and pick a grade: the app shows the real one and
+keeps count of how often you were right or one off.
+
+**Handicap dice:** **Roll** gives the open problem a rule. Twelve are just said (no matching, slow
+motion, silent feet, feet follow hands, down again and so on); "One hold out" takes a hold between
+start and finish off the wall; "Mirror image" lights the problem flipped left to right; "Lights
+out" turns the wall dark after ten seconds. **Next problem** throws for another one.
+
+**Twins and mirrors:** every way the open problem can be put on the other holds of the wall as you
+have set it up, each one to look at, **Light** or **Save** (also by holding a finger on a problem):
+
+- the **mirror** of the problem on its own board;
+- the **twin** on each other hold set: the same grid positions on the other board, and on the sets
+  beside the lights, half a hold down and to the side;
+- the **mirror twin** on each of those, and the **whole-wall mirror**: flipped about the line
+  between the two boards, so a 2024 problem lands on 2017 and a 2016 problem on 2019;
+- for a problem of the mixed wall that uses several sets, the whole thing mirrored or moved (for
+  example "Mirror of the whole wall", "Moved half a hold down and left").
+
+The positions come from the wall's layout (**Set up → My wall**), so a wall built differently gets
+its own versions; a board in a gym has just its mirror. A version is offered only if every hold
+lands on a hold that is on the wall (one of our own jugs counts while the jugs are on); the others
+are listed with the reason. Each version shows what grade it looks like (the same guess as the
+editor's **Guess**), since a twin is another climb on other holds. On a single board, a twin on
+another board switches to that board. **Save** keeps it as a problem of yours named after what it
+is ("Klingon Easy (twin 2017)"), with its copy for the other angle like any saved problem.
+
+#### Together
+**Duel with handicap:** two to six climbers, each with their own grade. Every round each one gets
+a problem at their grade (set by the AI, or taken from the list) and the result is tapped in:
+**Flash** 3 points, **2nd go** 2, **3rd go** 1, **No send** 0. **Scores** shows the table, **Undo**
+takes the last result back, and after the last round (3, 5, 7 or 10) the app names the winner.
+
+**H-O-R-S-E:** one climber sets a problem (any problem that is open, made in the editor, set by
+the AI, or tapped together with **Tap holds**) and climbs it first. Then the others try it in turn,
+and whoever can't repeat it takes a letter. If the setter falls on their own problem nobody takes
+one. Then the next climber sets. Whoever has the whole word (HORSE, SEND, MOON, PIG or GO) is out;
+the last one in wins. **Undo** takes back the last thing tapped.
+
+**Endurance duel:** on the mixed wall, two endless routes at once, one on each board, each climber
+at their own grade. Both get two holds to get on, then a new hold lights for both at the same
+moment: every 4 to 10 seconds to begin with, a tenth sooner every half minute, down to one every
+two seconds. **… fell** ends it and says how long the other one lasted.
+
+**Pointer:** whoever holds the screen taps a hold and it lights; the last one to five holds stay
+lit (the newest in the start colour, numbered on screen), so the climber is led move by move. Tap
+a lit hold to take it off again. **Save** opens the whole way as an endless climb of your own, to
+name and keep.
+
+**Simon:** the add-on game from memory. The wall lights only the newest hold (the two start holds
+at first), the screen shows every hold with its number for whoever is judging, and **Show** lights
+the whole climb for five seconds.
+
+**Add-on:** climbers take turns; each climbs everything so far, then taps one new hold.
 A fall is a strike, three strikes is out. The wall shows the problem as it grows, and **Save**
-puts it in the editor. Messages and party lights are here too.
+puts it in the editor.
 
 **🎮 Games → Eliminate:** the AI sets a climb with plenty of holds (10 to begin with; 5 to 14,
 and you choose how hard it starts and the angle). Everyone climbs it, then **Take one off**: one
@@ -648,6 +721,7 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `assets/art_mini.jpg`, `assets/art_full.jpg` | The board's own artwork (circle, logo, words), redrawn from the outlines in MoonBoard's Mini template guide and placed as on the photos of the full boards |
 | `src/local/boardlights/Nearby.java`, `ShareProvider.java` | Sharing climbs between two devices: the text that is sent, the little server and its finder on the Wi-Fi, and the file for the share sheet |
 | `src/local/boardlights/Eliminate.java` | The eliminate game's order: which hold goes next so the rest stay evenly spread |
+| `src/local/boardlights/Games.java` | The rules of the other games that need no screen: a problem's twins and mirrors on the wall as it is built, the handicap dice, the duel's points, H-O-R-S-E's turns and letters, the endurance duel's pace |
 | `src/local/boardlights/Route.java` | An endless climb set by hand, as it is kept |
 | `src/local/boardlights/Videos.java` | The start screen's row of the channel's latest videos |
 | `src/local/boardlights/Welcome.java`, `assets/home.jpg` | The start screen and its picture (the Real World Climbing channel's banner) |
@@ -709,6 +783,7 @@ clears the board.
 | `release-1.15` | 4.10 (code 38) | The endless route. **∞ Climb** lights two holds to get on, then a new hold every 3 to 20 seconds, for 5 to 30 minutes or with no limit: up the wall (straight, diagonal, or some of each), across the top row to the far side, down to the very bottom on the biggest holds, and up again another way. With hands and feet, four holds are lit and the app says which are for the hands and which for the feet (the feet lead on the way down and finish on the kicker); with any feet, the last three hand holds. Grades from "Jugs only" (our own jugs) to 6C. |
 | `release-1.16` | 4.11 (code 39) | Every hold's direction on the 2016, 2017, 2019 and 2024 boards now comes from MoonBoard's hold setup lists: the whole 2024 board (sets D, E, F and the wooden sets) is known for the first time, 24 more holds of 2019, and nine directions that had been guessed from pictures are put right. The AI setter is trained again with them, so it sees side pulls, gastons and underclings on every hold of our wall |
 | `release-1.17` | 4.12 (code 40) | **Our own jugs** show as dots that switch on and off, and your own problems can be jugs only or jugs with MoonBoard holds. The **AI setter** can mix the jugs in and then goes a step easier ("5" at 25°, 6A at 40°). **Set up → My wall** describes a wall built differently from ours: one or two boards, a second layer of a MoonBoard set or of your own holds, left or right of the lights. **Share climbs with someone nearby** over Wi-Fi (found by itself) or as a file, with their videos if wanted. **Links** to Instagram or YouTube videos on a problem. **Games → Eliminate:** an AI climb loses a hold every round, down to three. **∞ Climb → Your own:** set an endless climb hold by hold, numbered, with its own seconds per move. Mixed wall: **red** is both holds of a light again, or feet only by the pill in the editor, and the line under the board says which. **Feet-only holds on any board** (pill **Feet only** in the editor): red with an **F**, the hands then blue; MoonBoard's own app has no such hold. **Standard colours** (green, blue, red) start on for a wall with nothing beside its lights. The Minis and every board drawn from hold pictures get the **board's artwork**. The **kicker's foot holds** (from MoonBoard's template guides) are known to the AI setter and drawn under the board in the endless route. **Guess** uses a small network: within one grade 76 times in 100 at 40° (65 before) |
+| `release-1.18` | 4.13 (code 41) | **Ten more games.** On your own: **Lights out** (the problem shows, then the wall and screen go dark), **On the minute** (a new problem every minute or two, from the list or the AI), **Mystery grade** (climb, then guess), **Handicap dice** (a rule thrown for the problem, among them one hold out and the mirror image), and **Twins and mirrors**: the open problem mirrored, on each other hold set of the wall, and flipped about the whole wall, every version to look at, light or save, with the grade it looks like. Together: **Duel with handicap** (each at their own grade, 3-2-1 points, a score table), **H-O-R-S-E**, **Endurance duel** (two endless climbs side by side, one per board, faster and faster), **Pointer** (tap holds and the lights lead the climber) and **Simon** (add-on from memory). The Games menu is in groups |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

@@ -399,14 +399,49 @@ public class MainActivity extends Activity {
                 else if (act.equals("missing")) startPick(2);
                 else if (act.equals("lighttest")) askLightTest();
                 else if (act.equals("session")) buildSession(30, Grades.rank("6B"), 40);
-                else if (act.equals("addon")) {
+                else if (act.equals("addon") || act.equals("simon")) {
                     addOnNames.clear();
                     addOnNames.add("Jack");
                     addOnNames.add("Josh");
                     addOnHolds.clear();
+                    addOnLog.clear();
                     addOnStrikes = new int[]{0, 1};
                     addOnTurn = 0;
+                    addOnSimon = act.equals("simon");
                     startPick(3);
+                    if (in.getStringExtra("prob") != null) for (String t : sampleProblem(in.getStringExtra("prob"), 40).allHolds()) addOnTap(t);
+                } else if (act.startsWith("game:")) {
+                    testGame(act.substring(5), in.getStringExtra("prob"));
+                } else if (act.equals("dlg:games")) {
+                    testDialogView = null;
+                    showGames();
+                } else if (act.equals("dlg:minute")) {
+                    testDialogView = null;
+                    askMinute();
+                } else if (act.equals("dlg:mystery")) {
+                    testDialogView = null;
+                    askMystery();
+                } else if (act.equals("dlg:duel")) {
+                    testDialogView = null;
+                    askDuelGrades(java.util.Arrays.asList("Jack", "Josh", "Sam"), true, 5);
+                } else if (act.equals("dlg:horse")) {
+                    testDialogView = null;
+                    askHorse();
+                } else if (act.equals("dlg:race")) {
+                    testDialogView = null;
+                    askRace();
+                } else if (act.equals("dlg:vary")) {
+                    testDialogView = null;
+                    testGame("vary", in.getStringExtra("prob"));
+                    // Drawn once ahead of the picture: that is when the small boards ask for their photos.
+                    main.postDelayed(() -> {
+                        if (testDialogView == null) return;
+                        View c = ((ViewGroup) testDialogView).getChildAt(0);
+                        if (c.getWidth() <= 0 || c.getHeight() <= 0) return;
+                        android.graphics.Bitmap once = android.graphics.Bitmap.createBitmap(c.getWidth(), c.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+                        c.draw(new android.graphics.Canvas(once));
+                        once.recycle();
+                    }, 800);
                 } else if (act.startsWith("route")) {
                     // route:n or routeplay:n: an endless climb of one's own with n holds, in the editor or playing
                     String[] f = act.split(":");
@@ -1060,9 +1095,12 @@ public class MainActivity extends Activity {
         if (picking != 0) {
             board.setProblem(pickShown, setup);
             board.setEditing(true, this::pickTap);
-            infoText.setText(picking == 1 ? "Find by hold" : picking == 2 ? "Missing holds" : picking == 4 ? "Endless route" : picking == 5 ? "Your \u221E climb" : "Add-on");
+            infoText.setText(pickTitle(picking));
             if (picking == 4) endlessDraw(false);
             if (picking == 5) routeDraw();
+            if (picking == 6) raceDraw(false);
+            if (picking == 7) pointDraw();
+            if (picking == 3) simonDraw();
         } else if (betaEdit != null) {
             board.setEditing(true, this::betaTap);
             betaEditShow();
@@ -1243,6 +1281,7 @@ public class MainActivity extends Activity {
     private void switchBoard(String key, boolean gym) {
         if (key.equals(setup) && gym == Board.gym && !reloadBoard) return;
         reloadBoard = false;
+        endPlay();      // a game is on one board
         endModes();
         stopRest(-1);
         if (editing) {
@@ -1695,7 +1734,7 @@ public class MainActivity extends Activity {
 
     /** Clear the boards. */
     private void lightsOff() {
-        if (picking == 4) endPick(false);
+        if (picking == 4 || picking == 6) endPick(false);
         final boolean rested = resting();
         stopMessage(false);
         stopRest(-1);
@@ -1829,7 +1868,14 @@ public class MainActivity extends Activity {
                 + "\u2022 The kicker's holds for the feet show under the board in an endless climb with hands and feet, with \"ft\" where the feet go.\n\n"
                 + "\u2022 \u22EE \u2192 Share climbs with someone nearby: your problems (and their videos, if wanted) go to another device over "
                 + "the same Wi-Fi, found by itself, or as a file.\n\n"
-                + "\u2022 Games: the add-on game, Eliminate (the AI sets a climb with many holds and one comes off every round, down to three), a message written on the wall a letter at a time, and party lights.\n\n"
+                + "\u2022 Games, on your own: Lights out (the problem shows for a few seconds, then the wall and the screen go dark), On the minute "
+                + "(a new problem every minute or two), Mystery grade (climb it, then guess), Handicap dice (a rule thrown for the open problem), "
+                + "and Twins and mirrors: the open problem on the other holds of your wall and flipped left to right, each one to light or to save "
+                + "(also by holding a finger on a problem).\n\n"
+                + "\u2022 Games, together: Duel with handicap (each at their own grade, 3-2-1 points), H-O-R-S-E (set one; whoever can't repeat it "
+                + "takes a letter), Endurance duel (two endless climbs side by side on the two boards, faster and faster), Pointer (tap holds and "
+                + "the lights lead the climber), Simon (add-on from memory), the add-on game and Eliminate (an AI climb loses a hold every round, "
+                + "down to three). A message written on the wall a letter at a time and the party lights are there too.\n\n"
                 + "\u2022 Filters has \"Find by hold\": tap holds and see the problems that use them.\n\n"
                 + "\u2022 \u2302 Home goes to the start screen: Set up (your boards, which buttons show, missing holds, "
                 + "the light test) and the tutorial.\n\n"
@@ -1918,6 +1964,18 @@ public class MainActivity extends Activity {
             routeAskQuit();
         } else if (picking == 4 && endStage < 4) {
             endlessAskStop();
+        } else if (picking == 6 && raceStage == 2) {
+            new AlertDialog.Builder(this)
+                    .setMessage("Stop the endurance duel?")
+                    .setPositiveButton("Stop it", (d, w) -> endPick(false))
+                    .setNegativeButton("Keep climbing", null)
+                    .show();
+        } else if (picking == 7 && pointHolds.size() >= 6) {
+            new AlertDialog.Builder(this)
+                    .setMessage("Leave the pointer? Its " + pointHolds.size() + " moves are lost unless you save them.")
+                    .setPositiveButton("Leave", (d, w) -> endPick(false))
+                    .setNegativeButton("Stay", null)
+                    .show();
         } else if (picking != 0) {
             endPick(false);
         } else if (betaEdit != null) {
@@ -2601,15 +2659,22 @@ public class MainActivity extends Activity {
             return;
         }
         if (picking == 3 && !addOnHolds.isEmpty()) {
-            toast("Finish the add-on game first: Save or \u2715");
+            toast("Finish the " + (addOnSimon ? "game of Simon" : "add-on game") + " first: Save or \u2715");
             return;
         }
+        if (picking == 6 && raceStage == 2) {
+            toast("Stop the endurance duel first: \u2715");
+            return;
+        }
+        if (play != null && p != play.up && !play.opened(p)) endPlay();    // another problem: that game is over
         hideKeyboard();
         stopMessage(!autoLight);    // the new problem takes the letter's place, or else the old one comes back
         if (p != current) closeBeta();
         if (picking != 0) {
             // Out of picking holds: the board shows the problem again (the holds picked still filter the list).
             if (picking == 4) stopEndless();
+            if (picking == 6) stopRace();
+            if (picking == 3 || picking >= 5) board.setBeta(null, null);
             picking = 0;
             board.setEditing(false, null);
             arrangeBody();
@@ -2995,6 +3060,8 @@ public class MainActivity extends Activity {
                 acts.add(() -> copyToWall(p));
             }
         }
+        items.add("Twins and mirrors\u2026");
+        acts.add(() -> leaveDraft(() -> startVary(p)));
         items.add(isSent(p) ? "Sent \u2713 (change)" : "Log a send");
         acts.add(() -> onSentClick(p));
         items.add(isFav(p) ? "Remove from favourites" : "Add to favourites");
@@ -3119,6 +3186,7 @@ public class MainActivity extends Activity {
         baseAngle = from.angle == 25 ? 1 : 0;
         fillEditor();
         arrangeBody();
+        if (play != null) showModes();      // its line is out of the way while the editor is open
         showEditTitle();
         board.setProblem(draft, setup);
         board.setEditing(true, this::cycleHold);
@@ -3550,6 +3618,7 @@ public class MainActivity extends Activity {
         board.setEditing(false, null);
         arrangeBody();
         showProblem(current);
+        if (play != null) showModes();      // a game that went on through the editor has its line again
     }
 
     /** @return whether it could be saved */
@@ -4844,7 +4913,7 @@ public class MainActivity extends Activity {
         {"ai", "\u2728 AI problems, \"more like this\" and \u221E Climb"},
         {"lists", "\u2630 Lists, circuits and sessions"},
         {"queue", "\uD83D\uDC65 Queue and what's lit now (with a backup computer)"},
-        {"games", "\uD83C\uDFAE Games: add-on, eliminate, messages, party lights"},
+        {"games", "\uD83C\uDFAE Games: on your own, together, messages, party lights"},
         {"random", "\uD83C\uDFB2 Random pick"},
         {"rest", "\u23F1 Rest timer on the wall"},
         {"beta", "\uD83D\uDD90 Beta: which hand goes where"},
@@ -4956,7 +5025,8 @@ public class MainActivity extends Activity {
     /** Builds the bar again from what is going on. */
     /** A box shared with other phones is let go between messages: not while a timer or a test runs on it in sight. */
     private void holdBoxes() {
-        boolean keep = inSight && (restEnd[0] != 0 || restEnd[1] != 0 || lightTest != 0 || (picking == 4 && endStage < 4));
+        boolean keep = inSight && (restEnd[0] != 0 || restEnd[1] != 0 || lightTest != 0 || (picking == 4 && endStage < 4)
+                || (picking == 6 && raceStage < 3) || picking == 7 || wallIsDark);
         linkA.setHold(keep);
         linkG.setHold(keep);
     }
@@ -4991,6 +5061,12 @@ public class MainActivity extends Activity {
             showEndlessBar();
         } else if (picking == 5) {
             showRouteBar();
+        } else if (picking == 6) {
+            showRaceBar();
+        } else if (picking == 7) {
+            showPointBar();
+        } else if (picking == 8) {
+            showTapBar();
         } else if (!fList.isEmpty() && circuit == null) {
             modeBox.addView(modeRow("List \u00B7 " + fList + " \u00B7 " + shown.size() + (shown.size() == 1 ? " problem" : " problems"),
                     "All problems", (Runnable) () -> showList("")));
@@ -5003,6 +5079,7 @@ public class MainActivity extends Activity {
                     }));
         }
         if (elim != null && current == elim.shown && picking == 0 && !editing) showElimBar();
+        if (play != null && picking == 0 && !editing) play.bar();
         if (circuit != null) {
             int at = current == null ? -1 : shown.indexOf(current);
             modeBox.addView(modeRow("Circuit \u00B7 " + circuit + " \u00B7 " + (at < 0 ? "pick a problem" : (at + 1) + " of " + shown.size()),
@@ -5103,6 +5180,7 @@ public class MainActivity extends Activity {
     /** Out of whatever is going on that a new task (the editor, the AI, another board) can't share the board with. */
     private void endModes() {
         elim = null;
+        if (play != null && !play.keeps()) endPlay();
         if (picking != 0) endPick(false);
         closeBeta();
         stopCircuit();
@@ -5844,10 +5922,12 @@ public class MainActivity extends Activity {
             return;
         }
         leaveDraft(() -> {
+            if (mode >= 3 && mode != 8) endPlay();      // a game of its own
             endModes();
             stopMessage(true);
             picking = mode;
             if (mode == 4) endlessBegin();
+            if (mode == 6) raceBegin();
             updateLegend();
             fillPick();
             board.setBeta(null, null);
@@ -5858,11 +5938,19 @@ public class MainActivity extends Activity {
                 listOnly = false;
             }
             arrangeBody();
-            infoText.setText(mode == 1 ? "Find by hold" : mode == 2 ? "Missing holds" : mode == 4 ? "Endless route" : mode == 5 ? "Your \u221E climb" : "Add-on");
+            infoText.setText(pickTitle(mode));
             showModes();
             if (mode == 4) endlessDraw(true);
             if (mode == 5) routeDraw();
+            if (mode == 6) raceDraw(true);
+            if (mode == 7) pointChanged();
+            if (mode == 8) tapChanged();
         });
+    }
+
+    private String pickTitle(int mode) {
+        return mode == 1 ? "Find by hold" : mode == 2 ? "Missing holds" : mode == 4 ? "Endless route" : mode == 5 ? "Your \u221E climb"
+                : mode == 6 ? "Endurance duel" : mode == 7 ? "Pointer" : mode == 8 ? "Set one by tapping" : addOnSimon ? "Simon" : "Add-on";
     }
 
     /** Holds marked as missing on the board (or wall) on screen. */
@@ -5899,6 +5987,20 @@ public class MainActivity extends Activity {
                 if (pickShown.start.contains(t) || pickShown.moves.contains(t)) continue;
                 (i == 0 ? pickShown.start : pickShown.moves).add(t);
             }
+        } else if (picking == 6) {
+            // Both climbers' holds, hands and feet alike.
+            for (Endless.Lit l : raceLit) {
+                if (l.spot == null) continue;
+                String t = endToken(l.spot);
+                if (!pickShown.moves.contains(t)) pickShown.moves.add(t);
+            }
+        } else if (picking == 7) {
+            // The last few moves; the newest in the colour of a start hold.
+            int n = pointHolds.size();
+            for (int i = Math.max(0, n - pointLit); i < n; i++) (i == n - 1 ? pickShown.start : pickShown.moves).add(pointHolds.get(i));
+        } else if (picking == 8) {
+            int n = tapHolds.size();
+            for (int i = 0; i < n; i++) (i < Math.min(2, n - 1) ? pickShown.start : i == n - 1 ? pickShown.end : pickShown.moves).add(tapHolds.get(i));
         }
         pickShown.holdsChanged();
     }
@@ -5917,6 +6019,10 @@ public class MainActivity extends Activity {
             addOnTap(token);
         } else if (picking == 5) {
             routeAdd(token);
+        } else if (picking == 7) {
+            pointTap(token);
+        } else if (picking == 8) {
+            tapTap(token);
         }
     }
 
@@ -5932,7 +6038,10 @@ public class MainActivity extends Activity {
     private void endPick(boolean toList) {
         if (picking == 0) return;
         if (picking == 4) stopEndless();
-        if (picking == 5) board.setBeta(null, null);
+        if (picking == 6) stopRace();
+        if (picking == 3 || picking >= 5) board.setBeta(null, null);
+        main.removeCallbacks(simonBack);
+        final boolean ours = picking == 7 || picking == 8;     // its holds are on the wall: the open problem comes back
         picking = 0;
         board.setEditing(false, null);
         if (toList && pages) showingProblem = false;
@@ -5940,6 +6049,7 @@ public class MainActivity extends Activity {
         showProblem(current);
         showModes();
         refilterNow();
+        if (ours) wallToCurrent();
     }
 
     // ------------------------------------------------------------ lists and circuits
@@ -7242,7 +7352,7 @@ public class MainActivity extends Activity {
 
     private void startEliminate(final int grade, final int angle, final int n) {
         if (loading || !canChange()) return;
-        endModes();
+        newGame();
         final boolean mix = isMixed();
         final String boardKey = setup;
         final AiParams a = new AiParams();
@@ -7441,8 +7551,12 @@ public class MainActivity extends Activity {
     private final List<String> addOnHolds = new ArrayList<>(), addOnNames = new ArrayList<>();
     private int[] addOnStrikes = new int[0];
     private int addOnTurn;
+    private boolean addOnSimon;     // from memory: the wall shows only the newest hold
+    private final Runnable simonBack = () -> {
+        if (picking == 3 && addOnSimon) addOnWall();
+    };
 
-    private void askAddOn() {
+    private void askAddOn(final boolean simon) {
         final EditText names = new EditText(this);
         names.setSingleLine(true);
         names.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
@@ -7452,13 +7566,16 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(4), dp(20), 0);
         TextView how = new TextView(this);
-        how.setText("Take turns. Climb everything so far, then tap one new hold on the board to add it. Fall, and you "
-                + "get a strike: three and you're out. The first two holds are the start.\n\nWho is climbing? (names with commas)");
+        how.setText((simon ? "Add-on from memory. Take turns: climb everything so far, then tap one new hold on the board to add it. "
+                + "The wall lights only the newest hold; the screen shows them all, numbered, for whoever is judging. \"Show\" lights "
+                + "the whole climb for five seconds. Fall, or use a hold that isn't in it, and you get a strike: three and you're out. "
+                : "Take turns. Climb everything so far, then tap one new hold on the board to add it. Fall, and you "
+                + "get a strike: three and you're out. ") + "The first two holds are the start.\n\nWho is climbing? (names with commas)");
         how.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         box.addView(how);
         box.addView(names, new LinearLayout.LayoutParams(-1, -2));
         new AlertDialog.Builder(this)
-                .setTitle("\uD83C\uDFAE Add-on")
+                .setTitle(simon ? "\uD83C\uDFAE Simon" : "\uD83C\uDFAE Add-on")
                 .setView(box)
                 .setPositiveButton("Start", (d, w) -> {
                     hideKeyboard();
@@ -7476,6 +7593,7 @@ public class MainActivity extends Activity {
                     addOnLog.clear();
                     addOnStrikes = new int[addOnNames.size()];
                     addOnTurn = 0;
+                    addOnSimon = simon;
                     startPick(3);
                 })
                 .setNegativeButton("Cancel", (d, w) -> hideKeyboard())
@@ -7485,12 +7603,23 @@ public class MainActivity extends Activity {
     private void showAddOnBar() {
         if (addOnNames.isEmpty()) return;
         int n = addOnHolds.size();
-        StringBuilder t = new StringBuilder("Add-on \u00B7 ").append(n).append(n == 1 ? " hold" : " holds").append("\n");
-        t.append(addOnNames.get(addOnTurn)).append(n < 2 ? ": tap a start hold" : ": climb it, then tap a hold to add");
+        StringBuilder t = new StringBuilder(addOnSimon ? "Simon \u00B7 " : "Add-on \u00B7 ").append(n).append(n == 1 ? " hold" : " holds").append("\n");
+        t.append(addOnNames.get(addOnTurn)).append(n < 2 ? ": tap a start hold"
+                : addOnSimon ? ": climb it from memory, then tap a hold to add" : ": climb it, then tap a hold to add");
         StringBuilder s = new StringBuilder();
         for (int i = 0; i < addOnStrikes.length; i++) {
             if (addOnStrikes[i] > 0) s.append(s.length() == 0 ? "\n" : " \u00B7 ").append(addOnNames.get(i)).append(' ')
                     .append(addOnStrikes[i] >= 3 ? ": out" : addOnStrikes[i] == 1 ? ": 1 fall" : ": " + addOnStrikes[i] + " falls");
+        }
+        if (addOnSimon) {
+            modeBox.addView(modeRow(t.append(s), "Fell", (Runnable) this::addOnFell, "Undo", (Runnable) this::addOnUndo, "Show", (Runnable) () -> {
+                // The whole climb on the wall for five seconds, then only the newest hold again.
+                if (touring || pickShown.holdCount() == 0) return;
+                for (Map.Entry<BleLink, String> e : frames(pickShown).entrySet()) e.getKey().send(e.getValue());
+                main.removeCallbacks(simonBack);
+                main.postDelayed(simonBack, 5000);
+            }, "Save", (Runnable) this::addOnSave, "\u2715", (Runnable) this::addOnAskQuit));
+            return;
         }
         modeBox.addView(modeRow(t.append(s), "Fell", (Runnable) this::addOnFell, "Undo", (Runnable) this::addOnUndo,
                 "Save", (Runnable) this::addOnSave, "\u2715", (Runnable) this::addOnAskQuit));
@@ -7590,10 +7719,32 @@ public class MainActivity extends Activity {
 
     private void addOnChanged() {
         fillPick();
+        simonDraw();
         board.invalidate();
         showModes();
+        addOnWall();
+    }
+
+    /** Simon: on the screen every hold has its number, for whoever is judging. */
+    private void simonDraw() {
+        if (picking != 3 || !addOnSimon || board == null) return;
+        Map<String, String> labels = new LinkedHashMap<>();
+        for (int i = 0; i < addOnHolds.size(); i++) labels.put(addOnHolds.get(i), String.valueOf(i + 1));
+        board.setBeta(labels, null);
+    }
+
+    /** The add-on game's holds on the wall; in Simon only the newest one (the two start holds at first). */
+    private void addOnWall() {
+        main.removeCallbacks(simonBack);
         if (touring || pickShown.holdCount() == 0) return;
-        for (Map.Entry<BleLink, String> e : frames(pickShown).entrySet()) e.getKey().send(e.getValue());
+        Problem show = pickShown;
+        int n = addOnHolds.size();
+        if (addOnSimon && n > 2) {
+            show = new Problem();
+            show.end.add(addOnHolds.get(n - 1));
+            show.holdsChanged();
+        }
+        for (Map.Entry<BleLink, String> e : frames(show).entrySet()) e.getKey().send(e.getValue());
     }
 
     /** Into the editor, to give it a name and a grade. */
@@ -7603,7 +7754,7 @@ public class MainActivity extends Activity {
             return;
         }
         Problem p = copyOf(pickShown, true);
-        p.name = "Add-on " + new java.text.SimpleDateFormat("d MMM", Locale.getDefault()).format(new java.util.Date());
+        p.name = (addOnSimon ? "Simon " : "Add-on ") + new java.text.SimpleDateFormat("d MMM", Locale.getDefault()).format(new java.util.Date());
         p.angle = prefs.getInt("draftAngle", 40) == 25 ? 25 : 40;
         p.grade = "6A";
         p.id = "";
@@ -7704,16 +7855,2186 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ games
     private void showGames() {
-        new AlertDialog.Builder(this)
+        final AlertDialog[] dlg = new AlertDialog[1];
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setPadding(dp(6), dp(2), dp(6), dp(8));
+        gameHead(p, "On your own");
+        gameRow(p, dlg, "Lights out", "learn the problem, then the wall goes dark", () -> leaveDraft(this::askLightsOut));
+        gameRow(p, dlg, "On the minute", "a new problem every minute or two", () -> leaveDraft(this::askMinute));
+        gameRow(p, dlg, "Mystery grade", "climb it, then guess its grade", () -> leaveDraft(this::askMystery));
+        gameRow(p, dlg, "Handicap dice", "a rule thrown for the open problem", () -> leaveDraft(this::startDice));
+        gameRow(p, dlg, "Twins and mirrors", "the open problem on your other holds, and mirrored", () -> leaveDraft(() -> startVary(current)));
+        gameHead(p, "Together");
+        gameRow(p, dlg, "Duel with handicap", "each at their own grade, points for few tries", () -> leaveDraft(this::askDuel));
+        gameRow(p, dlg, "H-O-R-S-E", "set one; whoever can't repeat it takes a letter", () -> leaveDraft(this::askHorse));
+        gameRow(p, dlg, "Endurance duel", "two endless climbs side by side, faster and faster", () -> leaveDraft(this::askRace));
+        gameRow(p, dlg, "Pointer", "tap holds and the lights lead the climber", () -> leaveDraft(this::startPointer));
+        gameRow(p, dlg, "Simon", "add-on from memory: only the newest hold is lit", () -> leaveDraft(() -> askAddOn(true)));
+        gameRow(p, dlg, "Add-on", "take turns adding a hold", () -> leaveDraft(() -> askAddOn(false)));
+        gameRow(p, dlg, "Eliminate", "an AI climb loses a hold every round", () -> leaveDraft(this::askEliminate));
+        gameHead(p, "Lights");
+        gameRow(p, dlg, "\uD83D\uDCAC Message", "write on the wall in lights", () -> leaveDraft(this::showMessage));
+        gameRow(p, dlg, "\uD83C\uDF89 Party lights", "", this::startParty);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(p);
+        testDialogView = sv;
+        dlg[0] = new AlertDialog.Builder(this)
                 .setTitle("\uD83C\uDFAE Games")
-                .setItems(new String[]{"Add-on \u00B7 take turns adding a hold", "Eliminate \u00B7 an AI climb loses a hold every round",
-                        "\uD83D\uDCAC Message \u00B7 write on the wall in lights", "\uD83C\uDF89 Party lights"}, (d, w) -> {
-                    if (w == 0) leaveDraft(this::askAddOn);
-                    else if (w == 1) leaveDraft(this::askEliminate);
-                    else if (w == 2) leaveDraft(this::showMessage);
-                    else startParty();
-                })
+                .setView(sv)
+                .setNegativeButton("Close", null)
                 .show();
+    }
+
+    private void gameHead(LinearLayout to, String text) {
+        TextView t = new TextView(this);
+        t.setText(text.toUpperCase(Locale.ROOT));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(Color.rgb(120, 120, 125));
+        t.setPadding(dp(14), dp(12), dp(14), dp(2));
+        to.addView(t);
+    }
+
+    private void gameRow(LinearLayout to, final AlertDialog[] dlg, String title, String what, final Runnable run) {
+        TextView t = new TextView(this);
+        SpannableStringBuilder s = new SpannableStringBuilder();
+        append(s, title, new StyleSpan(Typeface.BOLD));
+        if (!what.isEmpty()) {
+            s.append("\n");
+            append(s, what, new RelativeSizeSpan(0.85f), new ForegroundColorSpan(Color.rgb(95, 95, 100)));
+        }
+        t.setText(s);
+        t.setTextColor(Color.rgb(28, 28, 32));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        t.setPadding(dp(14), dp(7), dp(14), dp(7));
+        t.setMinHeight(dp(48));
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        TypedValue tv = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+        t.setBackgroundResource(tv.resourceId);
+        t.setOnClickListener(x -> {
+            if (dlg[0] != null) dlg[0].dismiss();
+            run.run();
+        });
+        to.addView(t, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    // ------------------------------------------------------------------ games that run on problems
+    // Lights out, On the minute, Mystery grade, the handicap dice, twins and mirrors, the duel
+    // and H-O-R-S-E all put problems on the board and keep a line in the bar while they last.
+    // Nothing of a game is saved unless its Save button is used.
+
+    /** A game that runs on the open problem, or on problems it puts up itself. */
+    private abstract class Play {
+        /** The problem the game put on screen. Any other one was opened by hand. */
+        Problem up;
+
+        /** Adds the game's line to the bar. */
+        abstract void bar();
+
+        /** Another problem was opened by hand. False: that ends the game. */
+        boolean opened(Problem p) {
+            return false;
+        }
+
+        /** True: opening the editor or the AI setter doesn't end the game (that is how a problem for it gets made). */
+        boolean keeps() {
+            return false;
+        }
+
+        /** Its timers off, the wall as it was. */
+        void stop() {
+        }
+    }
+
+    private Play play;
+
+    /** Whatever else is going on ends: a new game begins. */
+    private void newGame() {
+        endPlay();
+        endModes();
+    }
+
+    private void endPlay() {
+        if (play == null) return;
+        Play p = play;
+        play = null;
+        p.stop();
+    }
+
+    /** Out of a game by its own button. */
+    private void quitPlay() {
+        endPlay();
+        showProblem(current);
+        showModes();
+    }
+
+    /** A game's problem goes on the board and on the wall. */
+    private void playShow(Play g, Problem p) {
+        if (p == null) return;
+        g.up = p;
+        int at = shown.indexOf(p);
+        select(p);
+        if (!autoLight) light(p, false);
+        if (at >= 0 && list != null) {
+            list.setItemChecked(at, true);
+            list.setSelection(Math.max(0, at - 2));
+        }
+    }
+
+    private boolean wallIsDark;
+
+    /** The wall dark for now (the problem comes back with wallBack). @param screen the holds off the app's board too */
+    private void wallDark(boolean screen) {
+        stopLightTest();
+        closeBeta();
+        wallIsDark = true;
+        // A rest timer keeps the wall until it is done (keepDark puts the dark on after it).
+        if (!touring && !resting()) for (Map.Entry<BleLink, String> e : frames(new Problem()).entrySet()) overlay(e.getKey(), e.getValue());
+        if (board != null) board.setDark(screen);
+    }
+
+    private void wallBack() {
+        if (board != null) board.setDark(false);
+        if (!wallIsDark) return;
+        wallIsDark = false;
+        if (!resting()) endOverlay(true);
+    }
+
+    /** Still dark: again after a rest timer had the wall, or a box came back showing the problem. */
+    private void keepDark() {
+        if (!wallIsDark || touring) return;
+        if (overlayWant.isEmpty() && !resting()) {
+            for (Map.Entry<BleLink, String> e : frames(new Problem()).entrySet()) overlay(e.getKey(), e.getValue());
+        } else {
+            pumpOverlay();
+        }
+    }
+
+    /** The wall shows the open problem again, or nothing. */
+    private void wallToCurrent() {
+        if (touring) return;
+        if (current != null) light(current, false);
+        else for (BleLink l : messageLinks()) l.send("l##");
+    }
+
+    private interface Got {
+        void got(Problem p);
+    }
+
+    private boolean gameCancelled;      // while a game is told there is no problem: because Cancel was tapped
+
+    /** The AI setter can set on the board on screen (on a wall built differently from ours, only on one board at a time). */
+    private boolean aiCan() {
+        return tool("ai") && !(isMixed() && !Board.isDefaultLayout());
+    }
+
+    private int gameAngle() {
+        return fAngle == 2 ? 25 : 40;
+    }
+
+    /**
+     * A new AI problem for a game, on the board on screen. Nothing is saved.
+     *
+     * @param wait what to say while it is made; null to make it quietly
+     * @param then gets the problem on the main thread, or null if none could be made
+     */
+    private void gameAi(int grade, final int angle, String wait, final Got then) {
+        final boolean mix = isMixed();
+        final String boardKey = setup;
+        final AiParams a = new AiParams();
+        a.target = Board.gym ? setup : mix ? AI_MIX : setup;
+        a.grade = Math.max(0, Math.min(Maker.MAX_GRADE, grade));
+        a.angle = angle;
+        a.length = 3;
+        a.reach = Math.max(1, Math.min(11, prefs.getInt("aiReach", 6)));
+        a.feel = prefs.getInt("aiFeel", 0);
+        a.temperature = 1.0f;
+        a.jugs = Board.jugs;
+        final Map<String, boolean[]> walls = new HashMap<>();
+        final Map<String, boolean[]> jugWalls = a.jugs ? new HashMap<String, boolean[]>() : null;
+        for (String s : mix ? Board.HOME_SETUPS : new String[]{setup}) {
+            walls.put(s, wallOf(s));
+            if (jugWalls != null) jugWalls.put(s, jugsOf(s));
+        }
+        final List<Problem> known = new ArrayList<>(mine);
+        if (!mix) known.addAll(builtIn);
+        final int gen = ++aiGeneration;
+        final AlertDialog box = wait == null ? null : new AlertDialog.Builder(this)
+                .setMessage(wait)
+                .setNegativeButton("Cancel", (d, w) -> {
+                    aiGeneration++;
+                    if (aiTask != null) aiTask.cancel(true);
+                    gameCancelled = true;
+                    then.got(null);
+                    gameCancelled = false;
+                })
+                .setCancelable(false)
+                .show();
+        aiTask = ai.submit(() -> {
+            Problem made = null;
+            try {
+                AiOut o = makeAi(a, walls, jugWalls, known);
+                if (o != null) made = o.problem;
+            } catch (Exception | OutOfMemoryError e) {
+                android.util.Log.w("BoardLights", "a game's problem", e);
+            }
+            final Problem p = made;
+            main.post(() -> {
+                if (destroyed) return;
+                if (box != null) box.dismiss();
+                if (gen != aiGeneration || !boardKey.equals(setup)) return;
+                then.got(p);
+            });
+        });
+    }
+
+    /** The problems in the list, as it is filtered, with grades in this range. */
+    private List<Problem> listPool(int from, int to) {
+        List<Problem> out = new ArrayList<>();
+        for (Problem p : shown) {
+            int r = p.gradeRank();
+            if (r >= from && r <= to && p.holdCount() >= 3) out.add(p);
+        }
+        return out;
+    }
+
+    /** Another problem of the list, picked by chance. */
+    private Problem randomOther() {
+        if (shown.isEmpty()) return null;
+        for (int i = 0; i < 8; i++) {
+            Problem p = shown.get(rnd.nextInt(shown.size()));
+            if (p != current || shown.size() == 1) return p;
+        }
+        return shown.get(0);
+    }
+
+    /** A problem's holds, name, grade and angle, as a problem that is nobody's yet. */
+    private static Problem holdsCopy(Problem p) {
+        Problem c = new Problem();
+        c.name = p.name;
+        c.grade = p.grade;
+        c.setter = "";
+        c.date = "";
+        c.angle = p.angle;
+        int k = 0;
+        for (List<String> from : java.util.Arrays.asList(p.start, p.moves, p.end, p.feet)) {
+            List<String> to = k == 0 ? c.start : k == 1 ? c.moves : k == 2 ? c.end : c.feet;
+            for (String t : from) {
+                String s = Board.canonicalToken(t);
+                to.add(s == null ? t : s);
+            }
+            k++;
+        }
+        c.holdsChanged();
+        return c;
+    }
+
+    /** Saves a new problem of ours without the editor, with its copy for the other angle. */
+    private boolean saveOwn(Problem p) {
+        if (!canChange()) return false;
+        for (Problem o : mine) {
+            if (!o.deleted && o.key() == p.key()) {
+                toast("You have this one already: \"" + o.name + "\"");
+                return false;
+            }
+        }
+        p.mine = true;
+        p.deleted = false;
+        p.id = UUID.randomUUID().toString();
+        p.modified = stamp(0);
+        if (p.setter == null || p.setter.isEmpty()) p.setter = prefs.getString("userName", "");
+        p.date = today();
+        p.holdsChanged();
+        Problem twin = atOtherAngle(p, null);
+        mine.add(0, p);
+        mine.add(1, twin);
+        if (!persistMine()) {
+            mine.remove(twin);
+            mine.remove(p);
+            return false;
+        }
+        testSaved = p;
+        refilterNow();
+        toast("Saved \"" + p.name + "\" for " + p.angle + "\u00B0 (" + p.grade + ") and for " + twin.angle + "\u00B0 (" + twin.grade
+                + "). Find it under Filters \u2192 Show \u2192 My problems.");
+        return true;
+    }
+
+    private List<String> namesOf(String text, int most) {
+        List<String> out = new ArrayList<>();
+        for (String n : text.split(",")) {
+            n = Problem.clean(n).trim();
+            if (!n.isEmpty() && out.size() < most) out.add(n.length() > 14 ? n.substring(0, 14) : n);
+        }
+        return out;
+    }
+
+    private EditText namesBox() {
+        EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        String me = prefs.getString("userName", "").trim();
+        e.setText(prefs.getString("addOnNames", (me.isEmpty() ? "Climber 1" : me) + ", Climber 2"));
+        return e;
+    }
+
+    private LinearLayout gameBox(String intro) {
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        p.setPadding(dp(20), dp(4), dp(20), 0);
+        TextView t = new TextView(this);
+        t.setText(intro);
+        t.setTextColor(Color.rgb(50, 50, 55));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setPadding(dp(4), dp(4), dp(4), dp(6));
+        p.addView(t);
+        return p;
+    }
+
+    private void onPick(Spinner s, final Runnable r) {
+        s.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(android.widget.AdapterView<?> a, View v, int pos, long id) {
+                r.run();
+            }
+
+            public void onNothingSelected(android.widget.AdapterView<?> a) {
+            }
+        });
+    }
+
+    private boolean gameReady() {
+        if (loading) {
+            toast("Still loading this board. Try again in a moment.");
+            return false;
+        }
+        return true;
+    }
+
+    // ---- lights out: the problem shows for a few seconds, then the wall and the screen go dark
+
+    private final class LightsOut extends Play {
+        final int secs;
+        int stage;              // 0 learning it, 1 dark, 2 a peek
+        long until;
+        int peeks, said = -1;
+        TextView line;
+        final Runnable tick = this::tick;
+
+        LightsOut(int secs) {
+            this.secs = secs;
+        }
+
+        void begin(Problem p) {
+            main.removeCallbacks(tick);
+            wallBack();
+            stage = 0;
+            peeks = 0;
+            if (p == null) {
+                showModes();
+                return;
+            }
+            until = SystemClock.uptimeMillis() + secs * 1000L;
+            light(p, false);
+            showModes();
+            main.postDelayed(tick, 200);
+        }
+
+        void tick() {
+            main.removeCallbacks(tick);
+            if (play != this || destroyed) return;
+            long now = SystemClock.uptimeMillis();
+            if (stage != 1 && now >= until) {
+                stage = 1;
+                wallDark(true);
+                endBeep(120);
+                showModes();
+            }
+            if (stage == 1) {
+                keepDark();
+                main.postDelayed(tick, 1000);
+                return;
+            }
+            int s = (int) ((until - now + 999) / 1000);
+            if (s != said && line != null) {
+                said = s;
+                line.setText(text());
+            }
+            main.postDelayed(tick, 200);
+        }
+
+        String text() {
+            if (current == null) return "Lights out \u00B7 open a problem";
+            if (stage == 1) {
+                return "Lights out \u00B7 climb it from memory" + (peeks == 0 ? "" : " \u00B7 " + peeks + (peeks == 1 ? " peek" : " peeks"));
+            }
+            long s = Math.max(0, (until - SystemClock.uptimeMillis() + 999) / 1000);
+            return (stage == 2 ? "Lights out \u00B7 a peek \u00B7 dark again in " : "Lights out \u00B7 learn it \u00B7 dark in ") + s + " s";
+        }
+
+        void next() {
+            Problem p = randomOther();
+            if (p == null) {
+                toast("No problems in the list");
+                return;
+            }
+            playShow(this, p);
+            up = null;
+            begin(p);
+        }
+
+        @Override
+        void bar() {
+            LinearLayout r;
+            if (stage == 1) {
+                r = modeRow(text(), "Peek", (Runnable) () -> {
+                    stage = 2;
+                    peeks++;
+                    until = SystemClock.uptimeMillis() + 3000;
+                    wallBack();
+                    showModes();
+                    main.postDelayed(tick, 200);
+                }, "Again", (Runnable) () -> begin(current), "Next", (Runnable) this::next, "\u2715", (Runnable) MainActivity.this::quitPlay);
+            } else {
+                r = modeRow(text(), "Dark now", (Runnable) () -> {
+                    until = SystemClock.uptimeMillis();
+                    tick();
+                }, "Next", (Runnable) this::next, "\u2715", (Runnable) MainActivity.this::quitPlay);
+            }
+            line = (TextView) r.getChildAt(0);
+            said = -1;
+            modeBox.addView(r);
+        }
+
+        @Override
+        boolean opened(final Problem p) {
+            // Any problem opened while the game is on is played the same way.
+            main.post(() -> {
+                if (play == this) begin(p);
+            });
+            return true;
+        }
+
+        @Override
+        void stop() {
+            main.removeCallbacks(tick);
+            wallBack();
+        }
+    }
+
+    private void askLightsOut() {
+        if (!gameReady()) return;
+        final int[] secs = {5, 10, 15, 20, 30};
+        String[] names = new String[secs.length];
+        for (int i = 0; i < secs.length; i++) names[i] = secs[i] + " seconds to learn it" + (secs[i] == prefs.getInt("darkSecs", 10) ? "  \u2713" : "");
+        new AlertDialog.Builder(this)
+                .setTitle("Lights out")
+                .setItems(names, (d, w) -> {
+                    prefs.edit().putInt("darkSecs", secs[w]).apply();
+                    newGame();
+                    LightsOut g = new LightsOut(secs[w]);
+                    play = g;
+                    if (current == null) g.next();
+                    else g.begin(current);
+                    toast("The problem shows for " + secs[w] + " seconds, then the wall and this screen go dark. "
+                            + "Any problem you open is played the same way.");
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    // ---- on the minute: a new problem every minute or two, for so many rounds
+
+    private final class Minute extends Play {
+        final List<Problem> pool;
+        final boolean useAi;
+        final int from, to, angle, rounds;
+        final long gap;
+        final List<String> log = new ArrayList<>();
+        int round, sent, said = -1, aiFails;
+        boolean thisSent, waiting;
+        long nextAt, left = -1, began;
+        Problem coming;
+        TextView line;
+        final Runnable tick = this::tick;
+
+        Minute(List<Problem> pool, boolean useAi, int from, int to, int angle, int rounds, long gap) {
+            this.pool = pool;
+            this.useAi = useAi;
+            this.from = from;
+            this.to = to;
+            this.angle = angle;
+            this.rounds = rounds;
+            this.gap = gap;
+        }
+
+        void start() {
+            began = SystemClock.uptimeMillis();
+            if (useAi) {
+                waiting = true;
+                ahead();
+                showModes();
+            } else {
+                advance();
+            }
+        }
+
+        /** AI problems: the next one is made while this one is climbed. */
+        void ahead() {
+            gameAi(from + rnd.nextInt(to - from + 1), angle, null, p -> {
+                if (play != this) return;
+                if (p == null && ++aiFails < 3) {
+                    ahead();
+                    return;
+                }
+                if (p != null) aiFails = 0;
+                coming = p;
+                if (waiting) {
+                    waiting = false;
+                    advance();
+                }
+            });
+        }
+
+        void advance() {
+            main.removeCallbacks(tick);
+            if (play != this) return;
+            if (round >= rounds) {
+                finish();
+                return;
+            }
+            Problem p;
+            if (useAi) {
+                p = coming;
+                coming = null;
+                if (p == null) {
+                    if (aiFails >= 3) {
+                        toast("The AI setter couldn't set one at these grades");
+                        finish();
+                        return;
+                    }
+                    waiting = true;
+                    showModes();
+                    return;
+                }
+            } else {
+                if (pool.isEmpty()) {
+                    finish();
+                    return;
+                }
+                p = pool.remove(rnd.nextInt(pool.size()));
+            }
+            round++;
+            thisSent = false;
+            left = -1;
+            playShow(this, p);
+            nextAt = SystemClock.uptimeMillis() + gap;
+            endBeep(300);
+            if (useAi && round < rounds) ahead();
+            showModes();
+            main.postDelayed(tick, 200);
+        }
+
+        /** The round is over: into the list of what was climbed, and on to the next. */
+        void endRound() {
+            if (up != null) log.add(round + ".  " + up.name + "  " + up.grade + (thisSent ? "  \u2713" : ""));
+            advance();
+        }
+
+        void finish() {
+            main.removeCallbacks(tick);
+            if (play == this) endPlay();
+            showModes();
+            StringBuilder b = new StringBuilder();
+            b.append(log.size()).append(log.size() == 1 ? " problem in " : " problems in ").append(clock(SystemClock.uptimeMillis() - began))
+                    .append(" \u00B7 sent ").append(sent).append("\n");
+            for (String l : log) b.append("\n").append(l);
+            new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("On the minute \u00B7 done")
+                    .setMessage(b)
+                    .setPositiveButton("Close", null)
+                    .show();
+        }
+
+        void tick() {
+            main.removeCallbacks(tick);
+            if (play != this || destroyed || left >= 0 || waiting) return;
+            long now = SystemClock.uptimeMillis();
+            if (now >= nextAt) {
+                endRound();
+                return;
+            }
+            int s = (int) ((nextAt - now + 999) / 1000);
+            if (s != said) {
+                if (said > s && s <= 3) endBeep(70);        // three, two, one
+                said = s;
+                if (line != null) line.setText(text());
+            }
+            main.postDelayed(tick, 200);
+        }
+
+        String text() {
+            if (waiting) return "On the minute \u00B7 setting the " + (round == 0 ? "first" : "next") + " problem\u2026";
+            long ms = left >= 0 ? left : nextAt - SystemClock.uptimeMillis();
+            return "On the minute \u00B7 " + round + " of " + rounds + " \u00B7 " + (round < rounds ? "next in " : "ends in ") + clock(ms + 999)
+                    + (left >= 0 ? " \u00B7 paused" : "") + (sent > 0 ? " \u00B7 sent " + sent : "");
+        }
+
+        @Override
+        void bar() {
+            LinearLayout r = modeRow(text(), thisSent ? "Sent \u2713" : "Sent?", (Runnable) () -> {
+                if (waiting) return;
+                thisSent = !thisSent;
+                sent += thisSent ? 1 : -1;
+                showModes();
+            }, "Skip", (Runnable) () -> {
+                if (!waiting) endRound();
+            }, left >= 0 ? "Go" : "Pause", (Runnable) () -> {
+                if (waiting) return;
+                long now = SystemClock.uptimeMillis();
+                if (left >= 0) {
+                    nextAt = now + left;
+                    left = -1;
+                    main.postDelayed(tick, 200);
+                } else {
+                    left = Math.max(0, nextAt - now);
+                }
+                showModes();
+            }, "\u2715", (Runnable) MainActivity.this::quitPlay);
+            line = (TextView) r.getChildAt(0);
+            modeBox.addView(r);
+        }
+
+        @Override
+        void stop() {
+            main.removeCallbacks(tick);
+        }
+    }
+
+    private void askMinute() {
+        if (!gameReady()) return;
+        LinearLayout p = gameBox("A new problem lights up every minute or two. Climb it, rest for what is left of the time, and go again "
+                + "when the next one lights. A beep counts the last three seconds.");
+        final boolean ai = aiCan();
+        final Spinner src = spinner(ai ? new String[]{"Problems from the list, as it is filtered", "New AI problems (5+ to 7A)"}
+                : new String[]{"Problems from the list, as it is filtered"}, clamp(prefs.getInt("minSrc", 0), ai ? 2 : 1));
+        p.addView(label("Problems"));
+        p.addView(src);
+        final Spinner from = spinner(gradeLabels(), clamp(prefs.getInt("minFrom", 3), Grades.FONT.length));
+        final Spinner to = spinner(gradeLabels(), clamp(prefs.getInt("minTo", 5), Grades.FONT.length));
+        LinearLayout g = row();
+        g.addView(label("Grades"));
+        g.addView(from, new LinearLayout.LayoutParams(0, -2, 1));
+        g.addView(label("to"));
+        g.addView(to, new LinearLayout.LayoutParams(0, -2, 1));
+        p.addView(g);
+        final int[] gaps = {60, 90, 120, 180, 240, 300}, counts = {5, 8, 10, 12, 15, 20};
+        final Spinner gap = spinner(new String[]{"1:00", "1:30", "2:00", "3:00", "4:00", "5:00"}, clamp(prefs.getInt("minGap", 2), gaps.length));
+        final Spinner count = spinner(new String[]{"5", "8", "10", "12", "15", "20"}, clamp(prefs.getInt("minRounds", 2), counts.length));
+        LinearLayout t = row();
+        t.addView(label("A new one every"));
+        t.addView(gap, new LinearLayout.LayoutParams(0, -2, 1));
+        t.addView(label("Rounds"));
+        t.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
+        p.addView(t);
+        final TextView note = label("");
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        p.addView(note);
+        final Runnable say = () -> {
+            int f = Math.min(from.getSelectedItemPosition(), to.getSelectedItemPosition());
+            int h = Math.max(from.getSelectedItemPosition(), to.getSelectedItemPosition());
+            int n = counts[count.getSelectedItemPosition()], secs = n * gaps[gap.getSelectedItemPosition()];
+            String time = "Takes " + clock(secs * 1000L) + ".";
+            if (src.getSelectedItemPosition() == 1) {
+                note.setText(time + (h > Maker.MAX_GRADE ? " The AI sets up to 7A." : ""));
+            } else {
+                int have = listPool(f, h).size();
+                note.setText(time + " " + have + (have == 1 ? " problem" : " problems") + " of these grades in the list"
+                        + (have < n ? ": it ends when they run out." : "."));
+            }
+        };
+        for (Spinner s : new Spinner[]{src, from, to, gap, count}) onPick(s, say);
+        say.run();
+        ScrollView sv = new ScrollView(this);
+        sv.addView(p);
+        testDialogView = sv;
+        new AlertDialog.Builder(this)
+                .setTitle("On the minute")
+                .setView(sv)
+                .setPositiveButton("Start", (d, w) -> {
+                    int f = Math.min(from.getSelectedItemPosition(), to.getSelectedItemPosition());
+                    int h = Math.max(from.getSelectedItemPosition(), to.getSelectedItemPosition());
+                    boolean useAi = src.getSelectedItemPosition() == 1;
+                    prefs.edit().putInt("minSrc", src.getSelectedItemPosition()).putInt("minFrom", f).putInt("minTo", h)
+                            .putInt("minGap", gap.getSelectedItemPosition()).putInt("minRounds", count.getSelectedItemPosition()).apply();
+                    List<Problem> pool = useAi ? new ArrayList<Problem>() : listPool(f, h);
+                    if (!useAi && pool.isEmpty()) {
+                        toast("No problems of " + Grades.FONT[f] + " to " + Grades.FONT[h] + " in the list as it is filtered");
+                        return;
+                    }
+                    if (useAi) {
+                        f = Math.min(f, Maker.MAX_GRADE);
+                        h = Math.min(h, Maker.MAX_GRADE);
+                    }
+                    newGame();
+                    Minute m = new Minute(pool, useAi, f, h, gameAngle(), counts[count.getSelectedItemPosition()],
+                            gaps[gap.getSelectedItemPosition()] * 1000L);
+                    play = m;
+                    m.start();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    // ---- mystery grade: the grade is hidden until you have said what you think it is
+
+    private final class Mystery extends Play {
+        final boolean useAi;
+        final int from, to, angle;
+        final java.util.Set<Long> used = new java.util.HashSet<>();
+        Problem real;
+        int round, right, close, guess = -1;
+        boolean told;
+
+        Mystery(boolean useAi, int from, int to, int angle) {
+            this.useAi = useAi;
+            this.from = from;
+            this.to = to;
+            this.angle = angle;
+        }
+
+        void next() {
+            told = false;
+            guess = -1;
+            if (useAi) {
+                gameAi(from + rnd.nextInt(to - from + 1), angle, "Setting a mystery problem\u2026", p -> {
+                    if (play != this) return;
+                    if (p == null) {
+                        if (!gameCancelled) toast("The AI setter couldn't set one. Try other grades.");
+                        quitPlay();
+                        return;
+                    }
+                    put(p);
+                });
+                return;
+            }
+            List<Problem> pool = listPool(from, to);
+            for (int i = pool.size() - 1; i >= 0; i--) if (used.contains(pool.get(i).key())) pool.remove(i);
+            if (pool.isEmpty()) {
+                toast(round == 0 ? "No problems of these grades in the list as it is filtered" : "That was every problem of these grades in the list");
+                quitPlay();
+                return;
+            }
+            put(pool.get(rnd.nextInt(pool.size())));
+        }
+
+        void put(Problem p) {
+            real = p;
+            used.add(p.key());
+            round++;
+            Problem m = holdsCopy(p);
+            m.name = "Mystery problem " + round;
+            m.grade = "?";
+            playShow(this, m);
+            showModes();
+        }
+
+        void ask() {
+            final int lo = Math.max(0, from - 2), hi = Math.min(Grades.FONT.length - 1, to + 2);
+            String[] g = new String[hi - lo + 1];
+            for (int i = 0; i < g.length; i++) g[i] = Grades.label(Grades.FONT[lo + i]);
+            new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("What grade is it?")
+                    .setItems(g, (d, w) -> tell(lo + w))
+                    .show();
+        }
+
+        void tell(int g) {
+            if (told || real == null || play != this) return;
+            told = true;
+            guess = g;
+            int r = Grades.rank(real.grade);
+            if (r == g) right++;
+            else if (r >= 0 && Math.abs(r - g) == 1) close++;
+            playShow(this, real);
+            showModes();
+        }
+
+        String score() {
+            int n = told ? round : round - 1;
+            return n <= 0 ? "" : " \u00B7 " + right + " right" + (close > 0 ? ", " + close + " close" : "") + " of " + n;
+        }
+
+        @Override
+        void bar() {
+            if (real == null) return;
+            if (!told) {
+                modeBox.addView(modeRow("Mystery grade \u00B7 problem " + round + " \u00B7 climb it, then say what you think it is" + score(),
+                        "Guess", (Runnable) this::ask, "Skip", (Runnable) this::next, "\u2715", (Runnable) MainActivity.this::quitPlay));
+                return;
+            }
+            int r = Grades.rank(real.grade), off = r < 0 ? -1 : Math.abs(r - guess);
+            modeBox.addView(modeRow("You said " + Grades.FONT[guess] + " \u00B7 " + (useAi ? "the setter aimed at " : "it is ") + real.grade
+                    + (off == 0 ? " \u00B7 right!" : off == 1 ? " \u00B7 one off" : off > 1 ? " \u00B7 " + off + " off" : "") + score(),
+                    "Next", (Runnable) this::next, "\u2715", (Runnable) MainActivity.this::quitPlay));
+        }
+    }
+
+    private void askMystery() {
+        if (!gameReady()) return;
+        LinearLayout p = gameBox("A problem lights up with its name and grade hidden. Climb it, then say what grade you think it is.");
+        final boolean ai = aiCan();
+        final Spinner src = spinner(ai ? new String[]{"Problems from the list, as it is filtered", "New AI problems (5+ to 7A)"}
+                : new String[]{"Problems from the list, as it is filtered"}, clamp(prefs.getInt("mysSrc", 0), ai ? 2 : 1));
+        p.addView(label("Problems"));
+        p.addView(src);
+        final Spinner from = spinner(gradeLabels(), clamp(prefs.getInt("mysFrom", 1), Grades.FONT.length));
+        final Spinner to = spinner(gradeLabels(), clamp(prefs.getInt("mysTo", 7), Grades.FONT.length));
+        LinearLayout g = row();
+        g.addView(label("Grades"));
+        g.addView(from, new LinearLayout.LayoutParams(0, -2, 1));
+        g.addView(label("to"));
+        g.addView(to, new LinearLayout.LayoutParams(0, -2, 1));
+        p.addView(g);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(p);
+        testDialogView = sv;
+        new AlertDialog.Builder(this)
+                .setTitle("Mystery grade")
+                .setView(sv)
+                .setPositiveButton("Start", (d, w) -> {
+                    int f = Math.min(from.getSelectedItemPosition(), to.getSelectedItemPosition());
+                    int h = Math.max(from.getSelectedItemPosition(), to.getSelectedItemPosition());
+                    boolean useAi = src.getSelectedItemPosition() == 1;
+                    prefs.edit().putInt("mysSrc", src.getSelectedItemPosition()).putInt("mysFrom", f).putInt("mysTo", h).apply();
+                    if (useAi) {
+                        f = Math.min(f, Maker.MAX_GRADE);
+                        h = Math.min(h, Maker.MAX_GRADE);
+                    }
+                    newGame();
+                    Mystery m = new Mystery(useAi, f, h, gameAngle());
+                    play = m;
+                    m.next();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    // ---- handicap dice: one throw gives the open problem a rule
+
+    private final class Dice extends Play {
+        Problem base;
+        Games.Rule rule;
+        String outHold = "";
+        long darkAt;
+        boolean dark;
+        int said = -1;
+        TextView line;
+        final Runnable tick = this::tick;
+
+        void roll() {
+            main.removeCallbacks(tick);
+            wallBack();
+            dark = false;
+            darkAt = 0;
+            if (base == null) return;
+            Problem mirror = mirrorHere(base);
+            rule = Games.roll(rnd, base.moves.size() >= 2, mirror != null, rule);
+            Problem show = base;
+            outHold = "";
+            if (rule.kind == Games.HOLD_OUT) {
+                String t = base.moves.get(rnd.nextInt(base.moves.size()));
+                show = holdsCopy(base);
+                show.moves.remove(t);
+                show.holdsChanged();
+                show.name = base.name + " without " + pretty(t);
+                outHold = pretty(t);
+            } else if (rule.kind == Games.MIRROR) {
+                show = mirror;
+                show.name = base.name + " (mirror)";
+            }
+            playShow(this, show);
+            if (rule.kind == Games.DARK) {
+                darkAt = SystemClock.uptimeMillis() + 10000;
+                main.postDelayed(tick, 200);
+            }
+            showModes();
+        }
+
+        void tick() {
+            main.removeCallbacks(tick);
+            if (play != this || destroyed || darkAt == 0) return;
+            long now = SystemClock.uptimeMillis();
+            if (!dark && now >= darkAt) {
+                dark = true;
+                wallDark(true);
+                endBeep(120);
+                showModes();
+            }
+            if (dark) {
+                keepDark();
+                main.postDelayed(tick, 1000);
+                return;
+            }
+            int s = (int) ((darkAt - now + 999) / 1000);
+            if (s != said && line != null) {
+                said = s;
+                line.setText(text());
+            }
+            main.postDelayed(tick, 200);
+        }
+
+        String text() {
+            if (rule == null) return "\uD83C\uDFB2 Handicap dice \u00B7 open a problem";
+            String what = rule.kind == Games.HOLD_OUT ? rule.text + " " + outHold
+                    : rule.kind == Games.DARK ? (dark ? "climb it from memory" : "dark in " + Math.max(0, (darkAt - SystemClock.uptimeMillis() + 999) / 1000) + " s")
+                    : rule.text;
+            return "\uD83C\uDFB2 " + rule.title + " \u00B7 " + what;
+        }
+
+        @Override
+        void bar() {
+            LinearLayout r = modeRow(text(), "Roll", (Runnable) this::roll, "Next problem", (Runnable) () -> {
+                Problem p = randomOther();
+                if (p == null) return;
+                base = p;
+                roll();
+            }, "\u2715", (Runnable) MainActivity.this::quitPlay);
+            line = (TextView) r.getChildAt(0);
+            said = -1;
+            modeBox.addView(r);
+        }
+
+        @Override
+        boolean opened(final Problem p) {
+            main.post(() -> {
+                if (play != this) return;
+                base = p;
+                roll();
+            });
+            return true;
+        }
+
+        @Override
+        void stop() {
+            main.removeCallbacks(tick);
+            wallBack();
+        }
+    }
+
+    private void startDice() {
+        if (!gameReady()) return;
+        Problem p = current != null ? current : randomOther();
+        if (p == null) {
+            toast("Open a problem first: the dice give it a rule");
+            return;
+        }
+        newGame();
+        Dice g = new Dice();
+        play = g;
+        g.base = p;
+        g.roll();
+    }
+
+    // ---- twins and mirrors: the open problem on the wall's other holds, and flipped (Games.variants)
+
+    /** A version from Games.variants as a problem of the board on screen; null if it belongs on another board. */
+    private Problem variantHere(Games.Variant v) {
+        if (v.problem == null) return null;
+        if (Board.gym || isMixed()) return holdsCopy(v.problem);
+        if (v.set == null || !v.set.equals(setup)) return null;
+        return holdsCopy(Games.plain(v.problem));
+    }
+
+    /** The problem flipped left to right on the board on screen, if that can be made. */
+    private Problem mirrorHere(Problem p) {
+        for (Games.Variant v : Games.variants(p, setup)) {
+            if (!v.mirror || v.problem == null) continue;
+            Problem h = variantHere(v);
+            if (h != null) return h;
+        }
+        return null;
+    }
+
+    private final class Vary extends Play {
+        final Problem base;
+        final String baseSet;
+        final List<Games.Variant> can, not;
+        final Map<Games.Variant, String> looks = new java.util.concurrent.ConcurrentHashMap<>();
+        final List<TextView> captions = new ArrayList<>();
+        int at = -1;
+        AlertDialog box;
+
+        Vary(Problem base, List<Games.Variant> can, List<Games.Variant> not) {
+            this.base = base;
+            this.can = can;
+            this.not = not;
+            baseSet = isMixed() ? null : setup;
+        }
+
+        /** What each version looks like for a grade, worked out behind the scenes. */
+        void guess() {
+            final int angle = base.angle == 25 ? 25 : 40;
+            final boolean gymNow = Board.gym;
+            final String key = setup;
+            ai.execute(() -> {
+                try {
+                    holdInfo();
+                } catch (Exception e) {
+                    return;
+                }
+                for (Games.Variant v : can) {
+                    try {
+                        Maker.Made m = gymNow ? madeOf(v.problem, false, key, angle, null)
+                                : v.set != null ? madeOf(Games.plain(v.problem), false, v.set, angle, null)
+                                : madeOf(v.problem, true, "mix", angle, null);
+                        if (m != null && m.beta != null && !m.beta.steps.isEmpty() && m.beta.skipped.isEmpty()) {
+                            looks.put(v, Grades.FONT[Math.max(0, Math.min(Grades.FONT.length - 1, Math.round(Maker.guess(m, angle))))]);
+                        }
+                    } catch (RuntimeException e) {
+                        // no guess for this one, then
+                    }
+                }
+                main.post(() -> {
+                    if (play != this || destroyed) return;
+                    captions();
+                    if (at >= 0 && up != null && looks.containsKey(can.get(at))) {
+                        up.grade = looks.get(can.get(at));
+                        showProblem(current);
+                    }
+                    showModes();
+                });
+            });
+        }
+
+        String caption(Games.Variant v) {
+            return v.label + (looks.containsKey(v) ? "\nlooks like " + looks.get(v) : "");
+        }
+
+        void captions() {
+            for (int i = 0; i < captions.size() && i < can.size(); i++) captions.get(i).setText(caption(can.get(i)));
+        }
+
+        /** The name a version is shown and saved under. */
+        String nameOf(Games.Variant v) {
+            String tag;
+            if (v.set == null) tag = v.mirror ? "mirror" : "moved";
+            else if (Board.gym || v.set.equals(baseSet)) tag = "mirror";
+            else tag = (v.mirror ? "mirror " : "twin ") + Board.shortName(v.set);
+            return base.name + " (" + tag + ")";
+        }
+
+        /** Every version as a small board to tap. */
+        void choose() {
+            captions.clear();
+            final boolean mix = isMixed();
+            final int perRow = mix ? (screenW >= 700 ? 2 : 1) : (screenW >= 700 ? 3 : 2);
+            final float high = mix ? 0.84f : Board.rows(setup) == 12 ? 1.14f : 1.64f;
+            LinearLayout col = gameBox("\"" + base.name + "\" on the other holds of " + (Board.gym ? "this board" : "your wall")
+                    + ", and flipped left to right. Tap one to put it on the board; from there you can light it or save it.");
+            col.setPadding(dp(10), dp(4), dp(10), dp(4));
+            LinearLayout line = null;
+            for (int i = 0; i < can.size(); i++) {
+                final int index = i;
+                final Games.Variant v = can.get(i);
+                if (i % perRow == 0) {
+                    line = new LinearLayout(MainActivity.this);
+                    col.addView(line, new LinearLayout.LayoutParams(-1, -2));
+                }
+                LinearLayout cell = new LinearLayout(MainActivity.this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setPadding(dp(3), dp(4), dp(3), dp(6));
+                android.widget.FrameLayout frame = new android.widget.FrameLayout(MainActivity.this) {
+                    @Override
+                    protected void onMeasure(int w, int h) {
+                        int width = View.MeasureSpec.getSize(w);
+                        super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(Math.round(width * high), View.MeasureSpec.EXACTLY));
+                    }
+                };
+                BoardView small = new BoardView(MainActivity.this);
+                if (Board.gym || mix) small.setProblem(v.problem, setup);
+                else small.setProblem(Games.plain(v.problem), v.set);
+                frame.addView(small, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                View tap = new View(MainActivity.this);        // the small board would take the touch for its own zoom
+                tap.setContentDescription(v.label);
+                tap.setOnClickListener(x -> {
+                    if (box != null) box.dismiss();
+                    show(index);
+                });
+                frame.addView(tap, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                cell.addView(frame, new LinearLayout.LayoutParams(-1, -2));
+                TextView cap = new TextView(MainActivity.this);
+                cap.setText(caption(v));
+                cap.setTextColor(Color.rgb(28, 28, 32));
+                cap.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                cap.setGravity(Gravity.CENTER_HORIZONTAL);
+                cap.setTypeface(Typeface.DEFAULT_BOLD);
+                captions.add(cap);
+                cell.addView(cap, new LinearLayout.LayoutParams(-1, -2));
+                line.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            for (int i = can.size(); line != null && i % perRow != 0; i++) line.addView(new View(MainActivity.this), new LinearLayout.LayoutParams(0, 1, 1));
+            if (!not.isEmpty()) {
+                StringBuilder b = new StringBuilder("Not on this wall:");
+                for (Games.Variant v : not) b.append("\n\u2022 ").append(v.label).append(": ").append(v.why);
+                TextView t = new TextView(MainActivity.this);
+                t.setText(b);
+                t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                t.setTextColor(Color.rgb(110, 110, 115));
+                t.setPadding(dp(6), dp(8), dp(6), dp(4));
+                col.addView(t);
+            }
+            ScrollView sv = new ScrollView(MainActivity.this);
+            sv.addView(col);
+            testDialogView = sv;
+            box = new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("Twins and mirrors")
+                    .setView(sv)
+                    .setNegativeButton("Close", null)
+                    .show();
+        }
+
+        void show(int i) {
+            if (play != this || i < 0 || i >= can.size()) return;
+            at = i;
+            final Games.Variant v = can.get(i);
+            Problem here = variantHere(v);
+            if (here != null) {
+                put(v, here);
+                return;
+            }
+            // It is on another board of the wall: over to that one.
+            final Vary me = this;
+            switchBoard(v.set, false);          // ends the game for the moment
+            final Runnable open = () -> {
+                if (editing) {
+                    toast("That board has a problem you haven't saved yet. Save or cancel it, then open Twins and mirrors again.");
+                    return;
+                }
+                if (play != null || !v.set.equals(setup)) return;
+                play = me;
+                put(v, holdsCopy(Games.plain(v.problem)));
+            };
+            if (loading) whenLoaded = open;
+            else open.run();
+        }
+
+        void put(Games.Variant v, Problem here) {
+            here.name = nameOf(v);
+            here.angle = base.angle;
+            here.grade = looks.containsKey(v) ? looks.get(v) : Grades.rank(base.grade) >= 0 ? base.grade : "6B+";
+            playShow(this, here);
+            showModes();
+        }
+
+        void save() {
+            if (up == null || at < 0) return;
+            saveOwn(holdsCopy(up));
+        }
+
+        @Override
+        void bar() {
+            final int n = can.size();
+            if (at < 0) {
+                modeBox.addView(modeRow("Twins and mirrors of " + base.name + " \u00B7 " + n + (n == 1 ? " version" : " versions"),
+                        "Show them", (Runnable) this::choose, "\u2715", (Runnable) MainActivity.this::quitPlay));
+                return;
+            }
+            Games.Variant v = can.get(at);
+            String text = "Twins and mirrors \u00B7 " + (at + 1) + " of " + n + " \u00B7 " + v.label
+                    + (looks.containsKey(v) ? " \u00B7 looks like " + looks.get(v) : "");
+            modeBox.addView(modeRow(phone || twoPane, text, "\u25C0", (Runnable) () -> show((at + n - 1) % n), "\u25B6", (Runnable) () -> show((at + 1) % n),
+                    "Light", (Runnable) () -> light(current, true), "Save", (Runnable) this::save, "All", (Runnable) this::choose,
+                    "\u2715", (Runnable) MainActivity.this::quitPlay));
+        }
+    }
+
+    private void startVary(final Problem p) {
+        if (!gameReady()) return;
+        if (p == null) {
+            toast("Open a problem first: its twins and mirrors are made from it");
+            return;
+        }
+        final List<Games.Variant> can = new ArrayList<>(), not = new ArrayList<>();
+        for (Games.Variant v : Games.variants(p, setup)) {
+            if (v.problem == null) {
+                not.add(v);
+                continue;
+            }
+            // On a single board: a twin has to be on a board you have.
+            if (!Board.gym && !isMixed() && (v.set == null || (!v.set.equals(setup) && (Board.isOwn(v.set) || !boardOn(v.set, false))))) continue;
+            can.add(v);
+        }
+        if (can.isEmpty()) {
+            toast(not.isEmpty() ? "This problem has no twin or mirror on this wall" : "No twin or mirror of it fits the wall: " + not.get(0).why);
+            return;
+        }
+        newGame();
+        if (current != p) select(p);
+        Vary g = new Vary(p, can, not);
+        g.up = p;
+        play = g;
+        g.guess();
+        g.choose();
+        showModes();
+    }
+
+    // ---- duel with handicap: each climber gets a problem at their own grade; few tries, many points
+
+    private final class Duel extends Play {
+        final List<String> names;
+        final int[] grade;
+        final int rounds, angle;
+        final boolean useAi;
+        final int[][] pts;
+        final List<Problem> turns = new ArrayList<>();
+        final java.util.Set<Long> used = new java.util.HashSet<>();
+        int round, who;
+        boolean waiting;
+
+        Duel(List<String> names, int[] grade, int rounds, int angle, boolean useAi) {
+            this.names = names;
+            this.grade = grade;
+            this.rounds = rounds;
+            this.angle = angle;
+            this.useAi = useAi;
+            pts = new int[rounds][names.size()];
+            for (int[] r : pts) java.util.Arrays.fill(r, -1);
+        }
+
+        int total(int i) {
+            int t = 0;
+            for (int[] r : pts) if (r[i] > 0) t += r[i];
+            return t;
+        }
+
+        String totals() {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < names.size(); i++) b.append(i == 0 ? "" : " \u00B7 ").append(names.get(i)).append(' ').append(total(i));
+            return b.toString();
+        }
+
+        /** The problem for whoever's go it is. */
+        void put() {
+            final int index = round * names.size() + who, g = grade[who];
+            if (index < turns.size()) {
+                playShow(this, turns.get(index));
+                showModes();
+                return;
+            }
+            if (useAi) {
+                waiting = true;
+                showModes();
+                gameAi(g, angle, "Setting a problem for " + names.get(who) + "\u2026", p -> {
+                    if (play != this) return;
+                    waiting = false;
+                    if (p == null) {
+                        if (!gameCancelled) toast("The AI setter couldn't set one at " + Grades.FONT[g] + ". The duel ends here.");
+                        finish();
+                        return;
+                    }
+                    turns.add(p);
+                    playShow(this, p);
+                    showModes();
+                });
+                return;
+            }
+            List<Problem> pool = listPool(g, g);
+            for (int i = pool.size() - 1; i >= 0; i--) if (used.contains(pool.get(i).key())) pool.remove(i);
+            if (pool.isEmpty()) {
+                // None left at the grade itself: one step either side.
+                pool = listPool(g - 1, g + 1);
+                for (int i = pool.size() - 1; i >= 0; i--) if (used.contains(pool.get(i).key())) pool.remove(i);
+            }
+            if (pool.isEmpty()) {
+                toast("No more problems around " + Grades.FONT[g] + " in the list. The duel ends here.");
+                finish();
+                return;
+            }
+            Problem p = pool.get(rnd.nextInt(pool.size()));
+            used.add(p.key());
+            turns.add(p);
+            playShow(this, p);
+            showModes();
+        }
+
+        void result(int tries) {
+            if (waiting || play != this) return;
+            pts[round][who] = Games.points(tries);
+            if (++who >= names.size()) {
+                who = 0;
+                round++;
+            }
+            if (round >= rounds) finish();
+            else put();
+        }
+
+        /** Takes back the last result: that climber's problem is up again. */
+        void back() {
+            if (waiting || (round == 0 && who == 0)) return;
+            if (who == 0) {
+                round--;
+                who = names.size() - 1;
+            } else {
+                who--;
+            }
+            pts[round][who] = -1;
+            put();
+        }
+
+        String table() {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < names.size(); i++) {
+                b.append(names.get(i)).append(" (").append(Grades.FONT[grade[i]]).append("):  ");
+                for (int r = 0; r < rounds; r++) b.append(pts[r][i] < 0 ? "\u00B7" : String.valueOf(pts[r][i])).append(r == rounds - 1 ? "" : "  ");
+                b.append("   =  ").append(total(i)).append("\n");
+            }
+            return b.append("\nA flash is 3 points, the second go 2, the third 1.").toString();
+        }
+
+        void finish() {
+            if (play == this) endPlay();
+            showModes();
+            if (round == 0 && who == 0) return;     // nobody has climbed yet: nothing to say
+            int best = 0, count = 0;
+            for (int i = 0; i < names.size(); i++) best = Math.max(best, total(i));
+            StringBuilder w = new StringBuilder();
+            for (int i = 0; i < names.size(); i++) {
+                if (total(i) != best) continue;
+                w.append(count++ == 0 ? "" : " and ").append(names.get(i));
+            }
+            new AlertDialog.Builder(MainActivity.this)
+                    .setTitle(count == 1 ? w + " wins!" : "A draw: " + w)
+                    .setMessage(table())
+                    .setPositiveButton("Close", null)
+                    .setNeutralButton("Again", (d, x) -> {
+                        if (!gameReady()) return;
+                        newGame();
+                        Duel g = new Duel(names, grade, rounds, angle, useAi);
+                        play = g;
+                        g.put();
+                    })
+                    .show();
+        }
+
+        @Override
+        void bar() {
+            String head = "Duel \u00B7 round " + (round + 1) + " of " + rounds + " \u00B7 " + names.get(who)
+                    + (waiting ? ": a problem is being set\u2026" : " climbs (" + Grades.FONT[grade[who]] + ")");
+            modeBox.addView(modeRow(phone, head, "Flash", (Runnable) () -> result(1), "2nd go", (Runnable) () -> result(2),
+                    "3rd go", (Runnable) () -> result(3), "No send", (Runnable) () -> result(0)));
+            modeBox.addView(modeRow(totals(), "Undo", (Runnable) this::back, "Scores", (Runnable) () -> new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("Duel \u00B7 round " + (round + 1) + " of " + rounds)
+                    .setMessage(table())
+                    .setPositiveButton("Close", null)
+                    .show(), "\u2715", (Runnable) () -> new AlertDialog.Builder(MainActivity.this)
+                    .setMessage("End the duel? " + totals())
+                    .setPositiveButton("End it", (d, x) -> quitPlay())
+                    .setNegativeButton("Keep playing", null)
+                    .show()));
+        }
+
+        @Override
+        boolean opened(Problem p) {
+            return true;        // looking at another problem doesn't end the duel
+        }
+
+        @Override
+        boolean keeps() {
+            return true;
+        }
+    }
+
+    private void askDuel() {
+        if (!gameReady()) return;
+        LinearLayout p = gameBox("Everyone climbs a problem at their own grade, in turn. A flash is 3 points, the second go 2, the third 1. "
+                + "Most points after the last round wins.\n\nWho is climbing? (names with commas)");
+        final EditText names = namesBox();
+        p.addView(names, new LinearLayout.LayoutParams(-1, -2));
+        final boolean ai = aiCan();
+        final Spinner src = spinner(ai ? new String[]{"New AI problems (5+ to 7A)", "Problems from the list, as it is filtered"}
+                : new String[]{"Problems from the list, as it is filtered"}, clamp(prefs.getInt("duelSrc", 0), ai ? 2 : 1));
+        p.addView(label("Problems"));
+        p.addView(src);
+        final int[] counts = {3, 5, 7, 10};
+        final Spinner count = spinner(new String[]{"3 rounds", "5 rounds", "7 rounds", "10 rounds"}, clamp(prefs.getInt("duelRounds", 1), counts.length));
+        p.addView(count);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(p);
+        new AlertDialog.Builder(this)
+                .setTitle("Duel with handicap")
+                .setView(sv)
+                .setPositiveButton("Next", (d, w) -> {
+                    hideKeyboard();
+                    List<String> who = namesOf(names.getText().toString(), 6);
+                    if (who.size() < 2) {
+                        toast("It takes at least two climbers");
+                        return;
+                    }
+                    boolean useAi = ai && src.getSelectedItemPosition() == 0;
+                    prefs.edit().putString("addOnNames", android.text.TextUtils.join(", ", who)).putInt("duelSrc", src.getSelectedItemPosition())
+                            .putInt("duelRounds", count.getSelectedItemPosition()).apply();
+                    askDuelGrades(who, useAi, counts[count.getSelectedItemPosition()]);
+                })
+                .setNegativeButton("Cancel", (d, w) -> hideKeyboard())
+                .show();
+    }
+
+    private void askDuelGrades(final List<String> who, final boolean useAi, final int rounds) {
+        final int top = useAi ? Maker.MAX_GRADE + 1 : Grades.FONT.length;
+        // The grade each one had last time.
+        Map<String, Integer> was = new HashMap<>();
+        for (String f : prefs.getString("duelGrades", "").split(";")) {
+            int i = f.lastIndexOf('=');
+            try {
+                if (i > 0) was.put(f.substring(0, i), Integer.parseInt(f.substring(i + 1)));
+            } catch (NumberFormatException e) {
+                // not kept, then
+            }
+        }
+        LinearLayout p = gameBox("The grade each climber gets their problems at" + (useAi ? " (the AI sets 5+ to 7A)." : "."));
+        final Spinner[] grade = new Spinner[who.size()];
+        for (int i = 0; i < grade.length; i++) {
+            LinearLayout r = row();
+            r.addView(label(who.get(i)), new LinearLayout.LayoutParams(0, -2, 1));
+            Integer g = was.get(who.get(i));
+            grade[i] = spinner(java.util.Arrays.copyOf(gradeLabels(), top), clamp(g == null ? 3 : g, top));
+            r.addView(grade[i], new LinearLayout.LayoutParams(0, -2, 1));
+            p.addView(r);
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(p);
+        testDialogView = sv;
+        new AlertDialog.Builder(this)
+                .setTitle("Duel with handicap")
+                .setView(sv)
+                .setPositiveButton("Start", (d, w) -> {
+                    if (!gameReady()) return;
+                    int[] g = new int[grade.length];
+                    StringBuilder keep = new StringBuilder();
+                    for (int i = 0; i < g.length; i++) {
+                        g[i] = grade[i].getSelectedItemPosition();
+                        keep.append(i == 0 ? "" : ";").append(who.get(i)).append('=').append(g[i]);
+                        if (!useAi && listPool(g[i] - 1, g[i] + 1).isEmpty()) {
+                            toast("No problems around " + Grades.FONT[g[i]] + " in the list as it is filtered (for " + who.get(i) + ")");
+                            return;
+                        }
+                    }
+                    prefs.edit().putString("duelGrades", keep.toString()).apply();
+                    newGame();
+                    Duel duel = new Duel(who, g, rounds, gameAngle(), useAi);
+                    play = duel;
+                    duel.put();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    // ---- H-O-R-S-E: one sets a problem and climbs it; whoever can't repeat it takes a letter (Games.Horse)
+
+    private final class HorsePlay extends Play {
+        final Games.Horse g;
+        Problem challenge;
+
+        HorsePlay(Games.Horse g) {
+            this.g = g;
+        }
+
+        String letters() {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < g.names.size(); i++) {
+                b.append(i == 0 ? "" : " \u00B7 ").append(g.names.get(i)).append(' ').append(g.out(i) ? "out" : g.lettersOf(i));
+            }
+            return b.toString();
+        }
+
+        /** The open problem is the one to repeat. */
+        void take() {
+            if (current == null) {
+                toast("Open a problem first, or make one");
+                return;
+            }
+            challenge = current;
+            up = current;
+            g.chosen();
+            light(current, false);
+            showModes();
+        }
+
+        void tap() {
+            tapHolds.clear();
+            startPick(8);
+        }
+
+        void askAi() {
+            if (!aiCan()) {
+                toast("The AI setter can't set on this board");
+                return;
+            }
+            new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("How hard?")
+                    .setItems(java.util.Arrays.copyOf(gradeLabels(), Maker.MAX_GRADE + 1), (d, w) ->
+                            gameAi(w, gameAngle(), "Setting a problem\u2026", p -> {
+                                if (play != this) return;
+                                if (p != null) playShow(this, p);
+                                else if (!gameCancelled) toast("The AI setter couldn't set one at that grade");
+                                showModes();
+                            }))
+                    .show();
+        }
+
+        void did(boolean sent) {
+            if (g.phase == Games.Horse.FIRST) g.setterDid(sent);
+            else g.did(sent);
+            after();
+        }
+
+        void after() {
+            if (g.phase == Games.Horse.OVER) {
+                int w = g.winner();
+                if (play == this) endPlay();
+                showModes();
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle((w < 0 ? "Nobody" : g.names.get(w)) + " wins!")
+                        .setMessage(letters())
+                        .setPositiveButton("Close", null)
+                        .show();
+                return;
+            }
+            if (g.phase != Games.Horse.CHOOSE && challenge != null && current != challenge) playShow(this, challenge);
+            showModes();
+        }
+
+        @Override
+        void bar() {
+            String setter = g.names.get(g.setter);
+            Runnable quit = () -> new AlertDialog.Builder(MainActivity.this)
+                    .setMessage("End the game? " + letters())
+                    .setPositiveButton("End it", (d, x) -> quitPlay())
+                    .setNegativeButton("Keep playing", null)
+                    .show();
+            Runnable back = () -> {
+                g.undo();
+                after();
+            };
+            if (g.phase == Games.Horse.CHOOSE) {
+                modeBox.addView(modeRow(phone, g.word + " \u00B7 " + setter + " sets one: open any problem, or make one, then \"This one\"",
+                        "This one", (Runnable) this::take, "Tap holds", (Runnable) this::tap, "AI sets", (Runnable) this::askAi));
+            } else {
+                boolean first = g.phase == Games.Horse.FIRST;
+                String name = first ? setter : g.names.get(g.at);
+                modeBox.addView(modeRow(phone, g.word + " \u00B7 " + (first ? setter + " set it, and climbs it first"
+                        : name + ": repeat it, or take a letter (" + (g.lettersOf(g.at).equals("\u2013") ? "none yet" : g.lettersOf(g.at)) + ")"),
+                        name + " sent it", (Runnable) () -> did(true), name + " fell", (Runnable) () -> did(false)));
+            }
+            if (g.canUndo()) modeBox.addView(modeRow(letters(), "Undo", back, "\u2715", quit));
+            else modeBox.addView(modeRow(letters(), "\u2715", quit));
+        }
+
+        @Override
+        boolean opened(Problem p) {
+            return true;        // the setter looks around; the others may too
+        }
+
+        @Override
+        boolean keeps() {
+            return true;        // the setter may make the problem in the editor, or have the AI set it
+        }
+    }
+
+    private void askHorse() {
+        if (!gameReady()) return;
+        LinearLayout p = gameBox("One climber sets a problem (any problem here, an AI one, or holds tapped on the board) and climbs it first. "
+                + "Then the others try it in turn: whoever can't repeat it takes a letter. If the setter falls on their own problem, "
+                + "nobody takes one. Then the next climber sets. Spell the whole word and you're out.\n\nWho is climbing? (names with commas)");
+        final EditText names = namesBox();
+        p.addView(names, new LinearLayout.LayoutParams(-1, -2));
+        final String[] words = {"HORSE", "SEND", "MOON", "PIG", "GO"};
+        final Spinner word = spinner(new String[]{"HORSE (five letters)", "SEND (four)", "MOON (four)", "PIG (three)", "GO (two: a short game)"},
+                clamp(prefs.getInt("horseWord", 0), words.length));
+        p.addView(label("The word"));
+        p.addView(word);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(p);
+        testDialogView = sv;
+        new AlertDialog.Builder(this)
+                .setTitle("H-O-R-S-E")
+                .setView(sv)
+                .setPositiveButton("Start", (d, w) -> {
+                    hideKeyboard();
+                    List<String> who = namesOf(names.getText().toString(), 6);
+                    if (who.size() < 2) {
+                        toast("It takes at least two climbers");
+                        return;
+                    }
+                    prefs.edit().putString("addOnNames", android.text.TextUtils.join(", ", who)).putInt("horseWord", word.getSelectedItemPosition()).apply();
+                    newGame();
+                    play = new HorsePlay(new Games.Horse(who, words[word.getSelectedItemPosition()]));
+                    showModes();
+                })
+                .setNegativeButton("Cancel", (d, w) -> hideKeyboard())
+                .show();
+    }
+
+    // Tapping a problem together on the board, for a game: the holds from the bottom up. The
+    // first two are the start and the last is the finish, as in the add-on game.
+
+    private final List<String> tapHolds = new ArrayList<>();
+
+    private void tapTap(String token) {
+        if (!tapHolds.remove(token)) tapHolds.add(token);
+        tapChanged();
+    }
+
+    private void tapChanged() {
+        fillPick();
+        board.invalidate();
+        showModes();
+        if (touring) return;
+        if (pickShown.holdCount() == 0) {
+            for (BleLink l : messageLinks()) l.send("l##");
+            return;
+        }
+        for (Map.Entry<BleLink, String> e : frames(pickShown).entrySet()) e.getKey().send(e.getValue());
+    }
+
+    private String tapSetter() {
+        return play instanceof HorsePlay ? ((HorsePlay) play).g.names.get(((HorsePlay) play).g.setter) : "";
+    }
+
+    private void showTapBar() {
+        int n = tapHolds.size();
+        String who = tapSetter();
+        modeBox.addView(modeRow((who.isEmpty() ? "Set one" : who + " sets one") + " \u00B7 tap the holds from the bottom up: the first two are the start, "
+                + "the last one the finish \u00B7 " + n + (n == 1 ? " hold" : " holds"), "Undo", (Runnable) () -> {
+                    if (tapHolds.isEmpty()) return;
+                    tapHolds.remove(tapHolds.size() - 1);
+                    tapChanged();
+                }, "Done", (Runnable) this::tapDone, "\u2715", (Runnable) () -> endPick(false)));
+    }
+
+    private void tapDone() {
+        if (tapHolds.size() < 3) {
+            toast("It needs at least three holds");
+            return;
+        }
+        String who = tapSetter();
+        Problem c = holdsCopy(pickShown);
+        c.name = who.isEmpty() ? "Tapped problem" : who + "'s problem";
+        c.grade = "?";
+        c.angle = gameAngle();
+        c.setter = who;
+        endPick(false);
+        if (play instanceof HorsePlay) {
+            HorsePlay h = (HorsePlay) play;
+            h.challenge = c;
+            playShow(h, c);
+            h.g.chosen();
+            showModes();
+        } else {
+            select(c);
+        }
+    }
+
+    // ---- endurance duel: two endless routes side by side, one on each board, every hold a little sooner
+    // than the last (Games.pace), until one of the two comes off.
+
+    private Endless[] raceRun, raceNext;
+    private final String[] raceName = {"", ""};
+    private final int[] raceGrade = new int[2];
+    private int raceAngle = 40, raceStage, raceFlash, raceHolds, raceLoser = -1, raceSaid = -1;
+    private float racePace = 6;
+    private boolean raceFeet;
+    private long raceAt, raceFrom, raceTime;
+    private TextView raceLine;
+    private final List<Endless.Lit> raceLit = new ArrayList<>();
+    private final Runnable raceTick = this::raceTick;
+
+    private boolean raceCan() {
+        return !Board.gym && isMixed() && Board.layerSet('A', false) != null && Board.layerSet('B', false) != null;
+    }
+
+    private void askRace() {
+        if (!gameReady()) return;
+        if (!raceCan()) {
+            toast("The endurance duel needs two boards side by side: choose the wall with both boards at the top of the screen");
+            return;
+        }
+        final int angle = gameAngle(), low = Endless.lowest(angle) + 1;
+        LinearLayout p = gameBox("Two endless routes at once: the first climber on the left board (" + Board.layerSet('A', false) + "), the second on the right ("
+                + Board.layerSet('B', false) + "), each at their own grade, at " + angle + "\u00B0. Two holds light to get on; then a new hold lights for both "
+                + "at the same moment, a tenth sooner every half minute, down to one every two seconds. Whoever stays on longer wins."
+                + "\n\nWho is climbing? (left, right)");
+        final EditText names = namesBox();
+        p.addView(names, new LinearLayout.LayoutParams(-1, -2));
+        String[] grades = new String[Endless.MAX_GRADE - low + 1];
+        for (int g = low; g <= Endless.MAX_GRADE; g++) grades[g - low] = Endless.label(g, angle);
+        final Spinner[] grade = new Spinner[2];
+        LinearLayout r = row();
+        for (int k = 0; k < 2; k++) {
+            grade[k] = spinner(grades, clamp(prefs.getInt("raceGrade" + k, Endless.base(angle)) - low, grades.length));
+            r.addView(label(k == 0 ? "Left" : "Right"));
+            r.addView(grade[k], new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        p.addView(r);
+        final int[] paces = {4, 5, 6, 7, 8, 10};
+        final Spinner pace = spinner(new String[]{"A hold every 4 s to start", "Every 5 s to start", "Every 6 s to start", "Every 7 s to start",
+                "Every 8 s to start", "Every 10 s to start"}, clamp(prefs.getInt("racePace", 2), paces.length));
+        p.addView(pace);
+        final android.widget.CheckBox feet = new android.widget.CheckBox(this);
+        feet.setText("Light holds for the feet too (off: any feet, three hand holds each)");
+        feet.setChecked(prefs.getBoolean("raceFeet", false));
+        p.addView(feet);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(p);
+        testDialogView = sv;
+        new AlertDialog.Builder(this)
+                .setTitle("Endurance duel")
+                .setView(sv)
+                .setPositiveButton("Start", (d, w) -> {
+                    hideKeyboard();
+                    List<String> who = namesOf(names.getText().toString(), 2);
+                    if (who.size() < 2) {
+                        toast("It takes two climbers");
+                        return;
+                    }
+                    prefs.edit().putString("addOnNames", android.text.TextUtils.join(", ", who)).putInt("raceGrade0", low + grade[0].getSelectedItemPosition())
+                            .putInt("raceGrade1", low + grade[1].getSelectedItemPosition()).putInt("racePace", pace.getSelectedItemPosition())
+                            .putBoolean("raceFeet", feet.isChecked()).apply();
+                    startRace(new String[]{who.get(0), who.get(1)}, new int[]{low + grade[0].getSelectedItemPosition(), low + grade[1].getSelectedItemPosition()},
+                            angle, paces[pace.getSelectedItemPosition()], feet.isChecked());
+                })
+                .setNegativeButton("Cancel", (d, w) -> hideKeyboard())
+                .show();
+    }
+
+    private void startRace(final String[] names, final int[] grades, final int angle, final float pace, final boolean feet) {
+        if (!gameReady() || !raceCan()) return;
+        final String[] sets = {Board.layerSet('A', false), Board.layerSet('B', false)};
+        final boolean[][] walls = {wallOf(sets[0]), wallOf(sets[1])};
+        final boolean[][] jugs = Board.jugs ? new boolean[][]{jugsOf(sets[0]), jugsOf(sets[1])} : null;
+        final int reach = Math.max(1, Math.min(11, prefs.getInt("aiReach", 6))), feel = prefs.getInt("aiFeel", 0);
+        final int gen = ++aiGeneration;
+        ai.execute(() -> {
+            final Endless[] made = new Endless[2];
+            try {
+                holdInfo();
+                for (int k = 0; k < 2; k++) {
+                    List<Maker.Spot> spots = Maker.boardSpots(sets[k], walls[k], jugs == null ? null : jugs[k], Board.ROWS, angle);
+                    if (spots.size() >= 8) made[k] = Endless.tuned(spots, grades[k], angle, reach, feel, feet, sets[k], new Random());
+                }
+            } catch (Exception | OutOfMemoryError e) {
+                android.util.Log.w("BoardLights", "endurance duel", e);
+            }
+            main.post(() -> {
+                if (destroyed || gen != aiGeneration || !raceCan()) return;
+                if (made[0] == null || made[1] == null) {
+                    toast("Couldn't make the two routes on these boards");
+                    return;
+                }
+                raceNext = made;
+                raceName[0] = names[0];
+                raceName[1] = names[1];
+                raceGrade[0] = grades[0];
+                raceGrade[1] = grades[1];
+                raceAngle = angle;
+                racePace = pace;
+                raceFeet = feet;
+                startPick(6);
+            });
+        });
+    }
+
+    /** Inside startPick: both routes begin, each with its two holds to get on. */
+    private void raceBegin() {
+        main.removeCallbacks(raceTick);
+        raceRun = raceNext;
+        raceNext = null;
+        raceLit.clear();
+        raceHolds = 0;
+        raceLoser = -1;
+        raceLine = null;
+        if (raceRun == null) return;
+        if (resting()) stopRest(-1);
+        raceStep();
+        raceStep();
+        raceHolds = 0;
+        raceStage = 0;
+        raceSaid = -1;
+        raceAt = SystemClock.uptimeMillis() + END_GET_ON;
+        main.postDelayed(raceTick, 200);
+    }
+
+    /** One more hold for each of the two. */
+    private void raceStep() {
+        raceLit.clear();
+        for (Endless e : raceRun) {
+            e.next();
+            raceLit.addAll(e.lit());
+        }
+        raceHolds++;
+    }
+
+    private void raceDraw(boolean wall) {
+        if (picking != 6 || board == null || raceRun == null) return;
+        fillPick();
+        Map<String, String> labels = new LinkedHashMap<>();
+        for (Endless.Lit l : raceLit) {
+            if (l.spot == null || (l.role == Endless.PAST && !raceFeet)) continue;
+            labels.put(endToken(l.spot), l.role == Endless.LEFT ? "L" : l.role == Endless.RIGHT ? "R" : "ft");
+        }
+        board.setProblem(pickShown, setup);
+        board.setBeta(labels, null);
+        if (wall) raceLights(true);
+    }
+
+    private void raceLights(boolean on) {
+        Problem show = on ? pickShown : new Problem();
+        for (Map.Entry<BleLink, String> e : frames(show).entrySet()) overlay(e.getKey(), e.getValue());
+    }
+
+    private void raceTick() {
+        main.removeCallbacks(raceTick);
+        if (picking != 6 || raceRun == null || destroyed) return;
+        long now = SystemClock.uptimeMillis();
+        if (raceStage == 3) {
+            pumpOverlay();
+            main.postDelayed(raceTick, 1000);
+            return;
+        }
+        if (raceStage == 0 && now >= raceAt) {
+            raceStage = 1;
+            raceFlash = 0;
+            showModes();
+        }
+        if (raceStage == 1 && now >= raceAt) {
+            if (raceFlash < 6) {
+                raceLights(raceFlash % 2 == 1);
+                raceFlash++;
+                raceAt = now + 400;
+            } else {
+                raceStage = 2;
+                raceFrom = now;
+                raceStep();
+                raceStep();
+                raceHolds = 2;
+                raceAt = now + (long) (racePace * 1000);
+                endBeep(180);
+                raceDraw(true);
+                showModes();
+            }
+        }
+        if (raceStage == 2 && now >= raceAt) {
+            raceStep();
+            long gap = (long) (Games.pace(racePace, now - raceFrom) * 1000);
+            raceAt = Math.max(raceAt + gap, now + gap / 2);
+            raceDraw(true);
+        }
+        int sec = (int) (Math.max(0, raceAt - now) / 1000) + (raceStage == 2 ? (int) ((now - raceFrom) / 1000) * 100 : 0);
+        if (sec != raceSaid && raceLine != null) {
+            raceSaid = sec;
+            raceLine.setText(raceText());
+            pumpOverlay();
+        }
+        main.postDelayed(raceTick, 100);
+    }
+
+    private String raceText() {
+        String who = raceName[0] + " left (" + Endless.label(raceGrade[0], raceAngle) + "), " + raceName[1] + " right (" + Endless.label(raceGrade[1], raceAngle) + ")";
+        long now = SystemClock.uptimeMillis();
+        if (raceStage <= 1) {
+            return "Endurance duel \u00B7 " + who + (raceStage == 1 ? " \u00B7 go!"
+                    : " \u00B7 get on your two lit holds \u00B7 starts in " + (Math.max(0, raceAt - now) + 999) / 1000 + " s");
+        }
+        if (raceStage == 3) {
+            return raceName[1 - raceLoser] + " wins! " + raceName[raceLoser] + " came off after " + clock(raceTime) + " and " + raceHolds
+                    + " holds, at a hold every " + String.format(Locale.ROOT, "%.1f", Games.pace(racePace, raceTime)) + " s";
+        }
+        return "Endurance duel \u00B7 " + clock(now - raceFrom) + " \u00B7 a hold every "
+                + String.format(Locale.ROOT, "%.1f", Games.pace(racePace, now - raceFrom)) + " s \u00B7 " + who;
+    }
+
+    private void showRaceBar() {
+        if (raceRun == null) return;
+        LinearLayout r;
+        if (raceStage == 3) {
+            r = modeRow(raceText(), "Again", (Runnable) () -> startRace(raceName.clone(), raceGrade.clone(), raceAngle, racePace, raceFeet),
+                    "\u2715", (Runnable) () -> endPick(false));
+        } else if (raceStage <= 1) {
+            r = modeRow(raceText(), "Go now", (Runnable) () -> {
+                if (raceStage == 0) raceAt = SystemClock.uptimeMillis();
+            }, "\u2715", (Runnable) () -> endPick(false));
+        } else {
+            r = modeRow(phone, raceText(), raceName[0] + " fell", (Runnable) () -> raceFell(0), raceName[1] + " fell", (Runnable) () -> raceFell(1),
+                    "\u2715", (Runnable) () -> new AlertDialog.Builder(this)
+                            .setMessage("Stop the endurance duel?")
+                            .setPositiveButton("Stop it", (d, w) -> endPick(false))
+                            .setNegativeButton("Keep climbing", null)
+                            .show());
+        }
+        raceLine = (TextView) r.getChildAt(0);
+        raceSaid = -1;
+        modeBox.addView(r);
+    }
+
+    private void raceFell(int who) {
+        if (raceStage != 2) return;
+        raceStage = 3;
+        raceLoser = who;
+        raceTime = SystemClock.uptimeMillis() - raceFrom;
+        endBeep(400);
+        showModes();
+    }
+
+    private void stopRace() {
+        main.removeCallbacks(raceTick);
+        boolean was = raceRun != null;
+        raceRun = null;
+        raceLit.clear();
+        raceLine = null;
+        if (board != null) board.setBeta(null, null);
+        if (was) endOverlay(true);
+    }
+
+    // ---- pointer: whoever holds the screen taps holds, and the lights lead the climber. The
+    // last few stay lit; the whole way is kept and can be saved as an endless climb of your own.
+
+    private final List<String> pointHolds = new ArrayList<>();
+    private int pointLit = 3;
+
+    private void startPointer() {
+        if (!gameReady()) return;
+        pointHolds.clear();
+        pointLit = Math.max(1, Math.min(5, prefs.getInt("pointLit", 3)));
+        startPick(7);
+    }
+
+    private void pointTap(String token) {
+        int n = pointHolds.size(), at = -1;
+        // A hold that is lit now goes out again; any other one is the next move.
+        for (int i = n - 1; i >= Math.max(0, n - pointLit); i--) {
+            if (pointHolds.get(i).equals(token)) {
+                at = i;
+                break;
+            }
+        }
+        if (at >= 0) {
+            pointHolds.remove(at);
+        } else if (n >= Route.MOST) {
+            toast("That is as long as a climb can be");
+            return;
+        } else {
+            pointHolds.add(token);
+        }
+        pointChanged();
+    }
+
+    /** The moves lit now on the board on screen, each with its number. */
+    private void pointDraw() {
+        if (picking != 7 || board == null) return;
+        fillPick();
+        Map<String, String> labels = new LinkedHashMap<>();
+        int n = pointHolds.size();
+        for (int i = Math.max(0, n - pointLit); i < n; i++) labels.put(pointHolds.get(i), String.valueOf(i + 1));
+        board.setProblem(pickShown, setup);
+        board.setBeta(labels, null);
+        board.invalidate();
+    }
+
+    private void pointChanged() {
+        if (picking != 7) return;
+        pointDraw();
+        showModes();
+        if (touring) return;
+        if (pickShown.holdCount() == 0) {
+            for (BleLink l : messageLinks()) l.send("l##");
+            return;
+        }
+        for (Map.Entry<BleLink, String> e : frames(pickShown).entrySet()) e.getKey().send(e.getValue());
+    }
+
+    private void showPointBar() {
+        final int n = pointHolds.size();
+        modeBox.addView(modeRow(phone, "Pointer \u00B7 tap a hold and it lights; the last " + pointLit + (pointLit == 1 ? " stays" : " stay") + " lit \u00B7 "
+                + n + (n == 1 ? " move" : " moves"), "Lit: " + pointLit, (Runnable) () -> {
+                    pointLit = pointLit % 5 + 1;
+                    prefs.edit().putInt("pointLit", pointLit).apply();
+                    pointChanged();
+                }, "Undo", (Runnable) () -> {
+                    if (pointHolds.isEmpty()) return;
+                    pointHolds.remove(pointHolds.size() - 1);
+                    pointChanged();
+                }, "Clear", (Runnable) () -> {
+                    pointHolds.clear();
+                    pointChanged();
+                }, "Save", (Runnable) () -> {
+                    if (pointHolds.size() < 3) {
+                        toast("It needs at least three moves to be worth keeping");
+                        return;
+                    }
+                    Route r = new Route();
+                    r.holds.addAll(pointHolds);
+                    r.lit = Math.max(3, Math.min(6, pointLit));
+                    r.pace = Math.max(3, Math.min(20, prefs.getInt("endPace", 5)));
+                    editRoute(r, null, true);
+                    toast("Here it is as an endless climb of your own: Save gives it a name");
+                }, "\u2715", (Runnable) () -> endPick(false)));
+    }
+
+    // ---- for the test pictures
+
+    private static Problem sampleProblem(String csv, int angle) {
+        Problem p = new Problem();
+        p.name = "Sample";
+        p.grade = "6B";
+        p.setter = "";
+        p.date = "";
+        p.angle = angle;
+        String[] t = csv.split(",");
+        for (int i = 0; i < t.length; i++) {
+            boolean foot = t[i].endsWith("f");
+            String h = Board.canonicalToken(foot ? t[i].substring(0, t[i].length() - 1) : t[i]);
+            if (h == null) continue;
+            (foot ? p.feet : i == 0 ? p.start : i == t.length - 1 ? p.end : p.moves).add(h);
+        }
+        p.holdsChanged();
+        return p;
+    }
+
+    /** A game in the state a test asks for: game:name[:detail], with an optional problem ("E5,C9,F11,K18"). */
+    private void testGame(String what, String prob) {
+        final String[] f = what.split(":");
+        Problem tp = prob != null ? sampleProblem(prob, gameAngle()) : shown.isEmpty() ? null : shown.get(Math.min(3, shown.size() - 1));
+        if (tp != null && !f[0].equals("pointer") && !f[0].equals("race") && !f[0].equals("tap")) select(tp);
+        switch (f[0]) {
+            case "dark": {
+                final LightsOut g = new LightsOut(10);
+                play = g;
+                g.begin(current);
+                if (f.length > 1) main.postDelayed(() -> {
+                    if (play != g) return;
+                    g.until = 0;
+                    g.tick();
+                }, 500);
+                break;
+            }
+            case "minute": {
+                boolean useAi = f.length > 1;
+                Minute m = new Minute(useAi ? new ArrayList<Problem>() : listPool(0, 18), useAi, 3, 5, gameAngle(), 10, 90000);
+                play = m;
+                m.start();
+                break;
+            }
+            case "mystery": {
+                final Mystery m = new Mystery(f.length > 1 && f[1].equals("ai"), 2, 6, gameAngle());
+                play = m;
+                m.next();
+                if (f.length > 1 && !m.useAi) main.postDelayed(() -> m.tell(4), 500);
+                break;
+            }
+            case "duelai": {
+                Duel d = new Duel(java.util.Arrays.asList("Jack", "Josh"), new int[]{1, 4}, 3, gameAngle(), true);
+                play = d;
+                d.put();
+                break;
+            }
+            case "duelend": {
+                // the last result of a duel: the winner's box
+                Duel d = new Duel(java.util.Arrays.asList("Jack", "Josh"), new int[]{3, 5}, 3, gameAngle(), false);
+                play = d;
+                d.pts[0][0] = 3;
+                d.pts[0][1] = 2;
+                d.pts[1][0] = 0;
+                d.pts[1][1] = 2;
+                d.pts[2][0] = 1;
+                d.round = 2;
+                d.who = 1;
+                for (int i = 0; i < 6; i++) d.turns.add(current);
+                d.put();
+                d.result(1);
+                break;
+            }
+            case "varysave": {
+                startVary(current);
+                if (play instanceof Vary) {
+                    final Vary v = (Vary) play;
+                    main.postDelayed(() -> {
+                        if (v.box != null) v.box.dismiss();
+                        v.show(Math.min(f.length > 1 ? Integer.parseInt(f[1]) : 0, v.can.size() - 1));
+                        v.save();
+                    }, 400);
+                }
+                break;
+            }
+            case "dice": {
+                Dice d = new Dice();
+                play = d;
+                d.base = current;
+                d.roll();
+                // a rule of the kind asked for
+                for (int i = 0; f.length > 1 && i < 60 && d.rule != null && d.rule.kind != Integer.parseInt(f[1]); i++) d.roll();
+                break;
+            }
+            case "vary":
+            case "varydlg": {
+                startVary(current);
+                if (f.length > 1 && play instanceof Vary) {
+                    final Vary v = (Vary) play;
+                    main.postDelayed(() -> {
+                        if (v.box != null) v.box.dismiss();
+                        v.show(Math.min(Integer.parseInt(f[1]), v.can.size() - 1));
+                    }, 400);
+                }
+                break;
+            }
+            case "duel": {
+                Duel d = new Duel(java.util.Arrays.asList("Jack", "Josh"), new int[]{3, 5}, 5, gameAngle(), false);
+                play = d;
+                d.pts[0][0] = 3;
+                d.pts[0][1] = 2;
+                d.round = 1;
+                d.turns.add(current);
+                d.turns.add(current);
+                d.put();
+                break;
+            }
+            case "horse": {
+                Games.Horse g = new Games.Horse(java.util.Arrays.asList("Jack", "Josh", "Sam"), "HORSE");
+                HorsePlay h = new HorsePlay(g);
+                play = h;
+                if (f.length > 1) {
+                    // some way in: Josh has two letters and is trying Jack's problem
+                    g.letters[1] = 2;
+                    g.letters[2] = 1;
+                    h.take();
+                    g.setterDid(true);
+                }
+                showModes();
+                break;
+            }
+            case "tap": {
+                play = new HorsePlay(new Games.Horse(java.util.Arrays.asList("Jack", "Josh"), "PIG"));
+                ((HorsePlay) play).tap();
+                if (tp != null) for (String t : tp.allHolds()) tapTap(t);
+                break;
+            }
+            case "race":
+                startRace(new String[]{"Jack", "Josh"}, new int[]{2, 3}, 40, 4, f.length > 1 && f[1].equals("feet"));
+                // race:go: past the twenty seconds to get on, and climbing
+                if (f.length > 1 && f[1].startsWith("go")) main.postDelayed(() -> {
+                    if (picking == 6 && raceStage == 0) raceAt = SystemClock.uptimeMillis();
+                }, 1500);
+                if (f.length > 1 && f[1].equals("gofell")) main.postDelayed(() -> raceFell(1), 6000);
+                break;
+            case "pointer": {
+                startPointer();
+                if (tp != null) for (String t : tp.allHolds()) pointTap(t);
+                break;
+            }
+            default:
+                break;
+        }
     }
 
     // ------------------------------------------------------------------ set up

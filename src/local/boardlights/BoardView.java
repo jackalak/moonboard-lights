@@ -168,6 +168,15 @@ public class BoardView extends View {
      * @param labels hold -> what to write on it; null for nothing
      * @param focus  the holds of the move being shown (the others are dimmed); null for all
      */
+    private boolean dark;
+
+    /** The holds of the problem are not drawn: a game has you climb it from memory. */
+    public void setDark(boolean d) {
+        if (dark == d) return;
+        dark = d;
+        invalidate();
+    }
+
     public void setBeta(java.util.Map<String, String> labels, java.util.Set<String> focus) {
         beta = labels;
         this.focus = focus;
@@ -527,7 +536,7 @@ public class BoardView extends View {
         }
         if (kickerShown) drawKicker(canvas, sets, rows);
         drawSpots(canvas, sets, rows);
-        if (problem != null) {
+        if (problem != null && !dark) {
             drawHolds(canvas, problem.start, 0);
             drawHolds(canvas, problem.moves, 1);
             drawHolds(canvas, problem.end, 2);
