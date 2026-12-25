@@ -175,6 +175,14 @@ public final class Maker {
      */
     public static final int START_USE = 5;
     public static final float START_LOW = 2.4f, START_HIGH = 7.1f, START_SIDE = 2.2f;
+    /**
+     * The hand holds after the start are never further below the lowest start hold than this, in
+     * rows. (Half a row counts as level: two sets of the mixed wall sit half a hold lower than the
+     * other two.) MoonBoard's own problems list low holds for the feet among their holds, and the
+     * models learned it: 156 of 2,200 problems had one (4.18), 42 of 120 on the Mini 2020. Here a
+     * hold for the feet is asked for with its own box and kept apart (Made.feet).
+     */
+    public static final float UNDER_START = 0.55f;
     /** With a place to start at: how often a problem starts on one hold, where the hold has room for both hands. */
     static final float ONE_START = 0.4f;
 
@@ -495,6 +503,16 @@ public final class Maker {
             return out;
         }
 
+        /** How many of the hand holds after the start are below the lowest start hold (by more than UNDER_START). */
+        public int underStart() {
+            float low = Float.MAX_VALUE;
+            for (Spot s : start) low = Math.min(low, s.y);
+            int n = 0;
+            for (Spot s : moves) if (s.y < low - UNDER_START) n++;
+            for (Spot s : end) if (s.y < low - UNDER_START) n++;
+            return n;
+        }
+
         /** True if the problem has a hand hold on each of the mixed wall's two boards. */
         public boolean onBothBoards() {
             boolean a = false, b = false;
@@ -635,7 +653,7 @@ public final class Maker {
         java.util.Set<Integer> leds = new java.util.HashSet<>();
         List<Spot> picked = new ArrayList<>();
         int segment = 0;                        // 0 start holds, 1 hand holds, 2 finish holds
-        float lastY = -1, lastX = -1, highest = 0;
+        float lastY = -1, lastX = -1, highest = 0, lowStart = 0;
         double logp = 0;
         int choices = 0;
         // Both holds of one light: from this hold on, the second hold of a light is welcome.
@@ -655,6 +673,7 @@ public final class Maker {
                     if (s.y < lastY || (s.y == lastY && s.x <= lastX)) continue;   // holds come bottom to top
                     // Start low; on the mixed wall, on a start hold of MoonBoard's near the place drawn for it.
                     if (segment == 0 && (anchored ? !startsAt(s, q.startX) : s.y > 6)) continue;
+                    if (segment > 0 && s.y < lowStart - UNDER_START) continue;     // never under the start holds
                     if (segment == 2 && (s.y < topRow || s.y < highest)) continue; // finish on the top row
                     if (segment == 1 && s.y >= topRow) continue;                   // which is for finishing
                     float far = 0;
@@ -705,6 +724,10 @@ public final class Maker {
             if (cand[pick] < 0) {
                 model.step(next);
                 if (next == EOS) break;
+                if (segment == 0) {
+                    lowStart = Float.MAX_VALUE;
+                    for (Spot s : out.start) lowStart = Math.min(lowStart, s.y);
+                }
                 segment++;
                 lastY = lastX = -1;
                 continue;

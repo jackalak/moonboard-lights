@@ -4919,6 +4919,7 @@ public class MainActivity extends Activity {
             Maker.measure(m, a.angle);
             if (m.beta == null || m.beta.steps.isEmpty() || !m.beta.skipped.isEmpty()) continue;
             if (m.crux > Math.max(base.crux + 1f, 6f) || (mix && both && !m.onBothBoards())) continue;
+            if (m.underStart() > base.underStart()) continue;       // no new hand hold under the start holds
             if (have.contains(problemOf(m, a, mix).key())) continue;
             double score = -Math.abs(m.grade - target) - 0.15 * Math.abs(m.crux - base.crux) + 0.3 * rnd.nextDouble();
             if (score > bestScore) {
