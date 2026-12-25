@@ -9,7 +9,8 @@ Columns: board, hold, arrow, how sure, usual grade x 10 at 40 degrees, at 25 deg
 hands (0 to 100), hard to hold x 10 at 40 degrees, at 25 degrees, how the hold is held coming from
 the left, and coming from the right (0 down pull, 1 side pull, 2 gaston, 3 undercling, -1 not known),
 and what coming to it from the left, and from the right, adds to the grade at 40 degrees, x 100
-(both empty where nothing is known about the hold's sides).
+(both empty where nothing is known about the hold's sides), and how many of the board's problems
+(the benchmarks and those with 5 or more repeats) start on the hold.
 
 It also keeps hold_labels.tsv (in the project's top folder): one row for every hold, in words, for
 people to read and to correct. This script fills in the rows that are missing from what it works
@@ -308,6 +309,11 @@ def main():
             set_name = {x[0]: (x[2] if len(x) > 2 else '') for x in lines}
             last_row = max(int(h[1:]) for h in holds)
             probs = problems(b)
+            # How many of those problems start on each hold (the AI's start holds on the mixed wall).
+            starts = {}
+            for _, _, _, first in probs:
+                for h in first:
+                    starts[h] = starts.get(h, 0) + 1
             usual = usual_grades(b, probs, holds)
             room = room_for_two(b, probs, holds, sizes)
             h40 = hard_to_hold(probs, holds, 40)
@@ -391,7 +397,8 @@ def main():
                     same += sd == (0.0, 0.0)
                 f.write(f'{b}\t{h}\t{a}\t{sure}\t{round(g40 * 10)}\t{round(g25 * 10)}\t{round(rm * 100)}'
                         f'\t{round(d40 * 10)}\t{round(d25 * 10)}\t{grip[0]}\t{grip[1]}'
-                        + ('' if sd is None else f'\t{round(sd[0] * 100)}\t{round(sd[1] * 100)}') + '\n')
+                        + ('\t\t' if sd is None else f'\t{round(sd[0] * 100)}\t{round(sd[1] * 100)}')
+                        + f'\t{starts.get(h, 0)}\n')
                 n += 1
     if added or filled:
         write_labels(label_rows)

@@ -1858,11 +1858,12 @@ public class MainActivity extends Activity {
                 + (tool("queue") ? "\u2022 Queue: what is on the wall now and who is up next, shared by every phone at the wall.\n\n" : "")
                 + "\u2022 \u221E Climb: an endless route. Two holds light to get on; after 20 seconds they flash, and from then on a new hold "
                 + "lights every few seconds (3 to 20, yours to set), for 5 to 30 minutes or with no limit. It goes up (straight, on a "
-                + "diagonal, or some of each), across the top row until one hand is at the far side, down to the very bottom on the "
-                + "biggest holds, and up again another way. The last six holds stay lit: a way up keeps all its holds lit until there are "
+                + "diagonal, or some of each), across the top row two columns a move until one hand is at the far side, down on the "
+                + "biggest holds until your hands are on rows 4 to 6, and up again another way. The last six holds stay lit: a way up keeps all its holds lit until there are "
                 + "six, and from then on the oldest goes out as a new one lights. With hands and feet the board on screen says which "
                 + "are for the hands (L, R) and which for the feet (ft); the ones with no letter are the holds left behind. Going "
-                + "down the feet lead, and at the bottom they go on to the kicker, so only the two hand holds are lit for a moment. "
+                + "down the feet lead; your hands stop on rows 4 to 6, your feet go on to the kicker, and the foot holds go out one "
+                + "by one until only the two hand holds are lit. "
                 + "With any feet, the six are all hand holds. Grades "
                 + "run from \"Jugs only\" (our own jugs) to 6C. \"Your own\u2026\" there is for a route you set yourself: tap the holds "
                 + "in the order you climb them (a hold can come more than once), ten moves show at a time with a slider to look back, "
@@ -4004,8 +4005,8 @@ public class MainActivity extends Activity {
         TextView what = new TextView(this);
         what.setText("Two holds light up to get on. After 20 seconds they flash and the next two light; from then on a new "
                 + "hold lights every few seconds and an old one goes out. It goes up the wall (straight up, on a diagonal, or "
-                + "some of each), across the top row until one hand is at the far side, down to the very bottom on the "
-                + "biggest holds with small moves, and up again another way.\n"
+                + "some of each), across the top row two columns a move until one hand is at the far side, down on the "
+                + "biggest holds with small moves until your hands are on rows 4 to 6, and up again another way.\n"
                 + "On " + (isMixed() ? "the mixed wall" : Board.setupName(setup)) + ", the board on screen.");
         what.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         what.setPadding(dp(6), dp(4), dp(6), dp(6));
@@ -4113,9 +4114,11 @@ public class MainActivity extends Activity {
                 + "out as a new one lights. With hands and feet the board on screen says what each lit hold is for (L, R, ft; no "
                 + "letter = a hold left behind); the lights on the wall are the same for all. Going up the hands lead and a hold you let go of is the next one for a foot; "
                 + "when a move goes far to the side, a foot hold under the new place lights first (sooner at the easier grades). "
-                + "Across the top the feet get holds of their own lower down. Going down the feet lead: the new hold is "
-                + "for a foot, and your hands follow onto the holds your feet were on. At the bottom your feet go on to "
-                + "the kicker, which has no lights: for a moment only the two hand holds are lit, then it goes up again.");
+                + "Across the top two foot holds light first, about six rows under the top row, and a new one further along after "
+                + "every two hand moves. Going down the feet lead: the new hold is "
+                + "for a foot, and your hands follow onto the holds your feet were on, never lower than row 4. With your hands on "
+                + "rows 4 to 6 your feet go on to the kicker, which has no lights: the foot holds go out one by one until only "
+                + "the two hand holds are lit, then it goes up again.");
         feetNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         feetNote.setPadding(dp(6), 0, dp(6), dp(8));
         p.addView(feetNote);
@@ -4752,6 +4755,8 @@ public class MainActivity extends Activity {
         q.aim = Maker.aim(a.grade, a.feel, a.feet, a.angle, a.target);
         q.asked = a.grade;
         q.wide = mix;
+        // The mixed wall: the problem starts anywhere along it, on holds MoonBoard problems start on.
+        if (mix) q.startX = Maker.startAt(spots, rnd);
         q.moveAim = Maker.moveAim(a.grade, a.feel);
         // Asked for easier than the MoonBoard holds give, with our jugs in play: mostly jugs then.
         final int floor = Endless.base(a.angle), need = a.jugs ? Math.max(0, floor - a.grade) : 0;
@@ -4770,11 +4775,15 @@ public class MainActivity extends Activity {
         Problem made = null;
         Maker.Made best = null;
         double bestRank = -1e9;
-        for (int round = 0; round < 3 && made == null; round++) {
+        // (The mixed wall: also when what it made from the place drawn is too hard for the grade asked.)
+        for (int round = 0; round < 3 && (made == null || (mix && best.grade - q.aim > Maker.START_OVER)); round++) {
             q.temperature = a.temperature + 0.15f * round;
+            if (mix && round > 0) q.startX = Maker.startAt(spots, rnd);     // nothing from there, or too hard: another place
+            // The mixed wall: both boards, unless it starts on the outer half of one.
+            final boolean oneBoard = mix && Maker.oneBoard(q.startX, spots);
             // Both holds of one light without an awkward move (see Maker.rank) is a rare find: twice the tries for it.
             for (Maker.Made m : Maker.several(model, aiPool, AI_THREADS, spots, q, pair ? 128 : mix ? 64 : 48, rnd)) {
-                if (mix && !m.onBothBoards()) continue;        // the mixed wall: always both boards
+                if (mix && !oneBoard && !m.onBothBoards()) continue;
                 Problem p = problemOf(m, a, mix);
                 if (have.contains(p.key())) continue;          // someone already set this one
                 double k = Maker.rank(m, q) + 1.2 * focusScore(m, a.focus);
@@ -4895,7 +4904,7 @@ public class MainActivity extends Activity {
                 for (Maker.Spot s : spots) {
                     float dx = s.x - old.x, dy = s.y - old.y;
                     if (s == old || leds.contains(s.led) || dx * dx + dy * dy > 2.6f * 2.6f) continue;
-                    if (l == m.start && s.y > 6) continue;
+                    if (l == m.start && s.y > (mix ? Maker.START_HIGH : 6)) continue;
                     if (l == m.end ? s.y < topRow : s.y >= topRow) continue;
                     near.add(s);
                 }

@@ -164,6 +164,77 @@ public final class Maker {
         return r < 2 ? 8 : r < 5 ? 5 : r < 8 ? 7 : 6;
     }
 
+    /**
+     * The mixed wall's start holds. The model for that wall starts nearly every problem between
+     * the middle of one board and the middle of the other (in 100 tries, none on the left third of
+     * the left board and one on the right third of the right board), although MoonBoard's own
+     * problems start in every column. So there the start is not left to it: a place along the wall
+     * is drawn evenly from end to end (startAt()), and the start holds are taken near it from the
+     * holds that MoonBoard problems start on (at least START_USE of them, HoldInfo.starts), on
+     * rows 3 to 7. (START_LOW is row 3 of a set that sits half a hold lower.)
+     */
+    public static final int START_USE = 5;
+    public static final float START_LOW = 2.4f, START_HIGH = 7.1f, START_SIDE = 2.2f;
+    /** With a place to start at: how often a problem starts on one hold, where the hold has room for both hands. */
+    static final float ONE_START = 0.4f;
+
+    public static boolean startHold(Spot s) {
+        return !s.jug && s.starts >= START_USE && s.y >= START_LOW && s.y <= START_HIGH;
+    }
+
+    /** A hold a problem with a place to start at (Ask.startX) may start on: a start hold near it, or a jug of ours there. */
+    private static boolean startsAt(Spot s, float startX) {
+        return Math.abs(s.x - startX) <= START_SIDE && (s.jug ? s.y >= START_LOW && s.y <= START_HIGH : startHold(s));
+    }
+
+    /** A place for a problem to start, anywhere along the wall with a start hold near it; NaN if the wall has none. */
+    public static float startAt(List<Spot> spots, Random rnd) {
+        float lo = Float.MAX_VALUE, hi = -Float.MAX_VALUE;
+        for (Spot s : spots) {
+            if (!startHold(s)) continue;
+            lo = Math.min(lo, s.x);
+            hi = Math.max(hi, s.x);
+        }
+        if (lo > hi) return Float.NaN;
+        // (A hold further out than the outermost holds are: those come up as often as the rest.)
+        for (int tries = 0; tries < 40; tries++) {
+            float x = lo - 1f + rnd.nextFloat() * (hi - lo + 2f);
+            for (Spot s : spots) if (startHold(s) && Math.abs(s.x - x) <= START_SIDE) return x;
+        }
+        return Float.NaN;
+    }
+
+    /**
+     * The mixed wall's problems use both boards, except those that start further than this many
+     * holes from where the boards meet (the outer half of a board): they may stay on their board.
+     * Measured over 280 problems with every start made to reach the other board: from the outer
+     * thirds of the wall the problems came out 13 to 14 holes wide, and 57 to 71% of them had a
+     * crossed or doubly awkward move (Moves.awkward); free to stay (560 problems), 5 to 8 holes
+     * wide and 0 to 3%.
+     */
+    public static final float ONE_BOARD_FROM = 5.5f;
+
+    /**
+     * The mixed wall: when the best problem from the place drawn is harder than asked by more than
+     * this (in grade steps of the estimate), another place is drawn, up to three in all. The
+     * easiest grades cannot be set from everywhere: at 40 degrees the left board's two sets have
+     * no benchmark under 6B+. Of 40 problems asked at 6A+ at 40 degrees, 25 were this much too hard
+     * without it and 11 with it (4.17, which started where the model liked: 29).
+     */
+    public static final float START_OVER = 0.75f;
+
+    /** Whether a problem that starts at this place (Ask.startX) on the mixed wall may stay on its own board. */
+    public static boolean oneBoard(float startX, List<Spot> spots) {
+        if (Float.isNaN(startX)) return false;
+        float left = -Float.MAX_VALUE, right = Float.MAX_VALUE;     // the boards' edges where they meet
+        for (Spot s : spots) {
+            if (s.led >= 1000) right = Math.min(right, s.x);
+            else left = Math.max(left, s.x);
+        }
+        if (left == -Float.MAX_VALUE || right == Float.MAX_VALUE) return false;
+        return Math.abs(startX - (left + right) / 2) > ONE_BOARD_FROM;
+    }
+
     /** What is asked of the setter for one problem. */
     public static final class Ask {
         /** The grade to aim for on the scale of Moves' estimate (aim()). */
@@ -175,6 +246,12 @@ public final class Maker {
          * is where the awkward moves come from (see rank()). They count against a try at every grade.
          */
         public boolean wide;
+        /**
+         * The mixed wall: where along the wall the problem starts (startAt()). Its start holds are
+         * then holds MoonBoard problems start on (startHold()), within START_SIDE holes of here.
+         * NaN: wherever the model starts, on any hold up to row 6.
+         */
+        public float startX = Float.NaN;
         /** The same for the length of the moves (moveAim()). */
         public float moveAim;
         public int angle = 40, length = 3, reach = 6;
@@ -226,6 +303,8 @@ public final class Maker {
         final int token;              // in the model, counted from its first hold
         /** One of our own jugs, in a spot with no MoonBoard hold: the model has never seen it. */
         public final boolean jug;
+        /** How many MoonBoard problems start on this hold (HoldInfo.starts); none on a jug of our own. */
+        public final int starts;
 
         /**
          * A jug of our own: as good as the best MoonBoard hold here (best = its usual grade and how
@@ -239,6 +318,7 @@ public final class Maker {
             this.led = led;
             this.token = token;
             this.jug = true;
+            this.starts = 0;
             this.hold = new Moves.Hold(x, y, 0f, best[0], label + " jug", 1f, best[1], true);
         }
 
@@ -250,6 +330,7 @@ public final class Maker {
             this.led = led;
             this.token = token;
             this.jug = false;
+            this.starts = info.starts[pos];
             this.hold = new Moves.Hold(x, y, info.arrow[pos], info.grade(pos, angle), label, info.room[pos], info.hard(pos, angle),
                     false, info.fromLeft[pos], info.fromRight[pos], info.sideLeft[pos], info.sideRight[pos]);
         }
@@ -537,6 +618,7 @@ public final class Maker {
             cand = new int[n0];
         }
         final float cap = capCm(q.moveAim, reach) / HOLE_CM;
+        final boolean anchored = !Float.isNaN(q.startX);
         // Long-reach settings nudge the model toward far holds, short ones toward near holds.
         final float pull = 0.12f * (Math.max(1, Math.min(11, reach)) - 6);
         float top = 0;
@@ -571,7 +653,8 @@ public final class Maker {
                     final boolean second = leds.contains(s.led);
                     if (second && (pairs >= q.pairs || picked.size() < pairFrom || picked.contains(s))) continue;
                     if (s.y < lastY || (s.y == lastY && s.x <= lastX)) continue;   // holds come bottom to top
-                    if (segment == 0 && s.y > 6) continue;                         // start low
+                    // Start low; on the mixed wall, on a start hold of MoonBoard's near the place drawn for it.
+                    if (segment == 0 && (anchored ? !startsAt(s, q.startX) : s.y > 6)) continue;
                     if (segment == 2 && (s.y < topRow || s.y < highest)) continue; // finish on the top row
                     if (segment == 1 && s.y >= topRow) continue;                   // which is for finishing
                     float far = 0;
@@ -586,7 +669,8 @@ public final class Maker {
                         logits[n++] = Float.NaN;        // filled in below
                         jugCount++;
                     } else {
-                        logits[n] = model.score(model.pos0 + s.token);
+                        // (A start hold at a place the model never starts: by how many problems start on it.)
+                        logits[n] = segment == 0 && anchored ? 0.5f * (float) Math.log(s.starts) : model.score(model.pos0 + s.token);
                         bestReal = Math.max(bestReal, logits[n++]);
                     }
                 }
@@ -596,6 +680,12 @@ public final class Maker {
             // Starting on one hold is with both hands on it: not on a hold without room for two.
             if (segment == 0 && here.size() == 1 && n > 0 && here.get(0).hold.room < ONE_START_ROOM) mayMoveOn = false;
             float nextScore = mayMoveOn ? model.score(next) : Float.NEGATIVE_INFINITY;
+            if (mayMoveOn && segment == 0 && anchored && n > 0) {
+                // One start hold or two: not the model's to say here either. (Our jugs have no score yet.)
+                double sum = 0;
+                for (int i = 0; i < n; i++) if (!Float.isNaN(logits[i])) sum += Math.exp(logits[i]);
+                if (sum > 0) nextScore = (float) (Math.log(sum) + Math.log(ONE_START / (1 - ONE_START)));
+            }
             if (jugCount > 0) {
                 // The model has never seen our jugs. Together they get about half the chance of
                 // the hold it likes best here, so that a jug turns up now and then.

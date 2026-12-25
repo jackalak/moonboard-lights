@@ -50,6 +50,8 @@ public final class HoldInfo {
      * about the hold's sides, and its words (fromLeft, fromRight) decide.
      */
     public final float[] sideLeft = new float[N], sideRight = new float[N];
+    /** How many of the board's problems (benchmarks, and those with 5 or more repeats) start on the hold. */
+    public final int[] starts = new int[N];
 
     private HoldInfo() {
         java.util.Arrays.fill(sideLeft, Float.NaN);
@@ -65,7 +67,8 @@ public final class HoldInfo {
     /**
      * Reads holds.tsv: board, hold (A1 ... K18), arrow, how sure, grade at 40 x 10, grade at 25 x 10,
      * room for two hands x 100, hard to hold at 40 x 10, at 25 x 10, held from the left, from the right,
-     * and (where known) what its left side and its right side add to the grade x 100.
+     * (where known) what its left side and its right side add to the grade x 100, and how many
+     * problems start on it.
      */
     public static synchronized void load(InputStream in) throws IOException {
         BOARDS.clear();
@@ -98,6 +101,7 @@ public final class HoldInfo {
                     b.sideLeft[pos] = Integer.parseInt(f[11]) / 100f;
                     b.sideRight[pos] = Integer.parseInt(f[12]) / 100f;
                 }
+                if (f.length >= 14) b.starts[pos] = Integer.parseInt(f[13]);
             } catch (NumberFormatException ignored) {
             }
         }

@@ -192,10 +192,27 @@ the feet red. Problems without them keep whatever colours the board is set to (s
 
 ### The AI setter
 **✨ AI problem** sets a problem for you. Choose:
-- **Build it on** (home wall): the mixed wall, or one of the four single boards. On the mixed
-  wall every problem uses both boards: it starts on one and finishes on the other, and uses
-  both hold sets of each. Our two boards touch, so the app takes the grid as carrying straight
-  on from board A's column K to board B's column A. On a board away from home it uses that board.
+- **Build it on** (home wall): the mixed wall, or one of the four single boards. Our two boards
+  touch, so the app takes the grid as carrying straight on from board A's column K to board B's
+  column A. On a board away from home it uses that board. On the mixed wall (since 4.18):
+  - **A problem starts anywhere along the wall**, from the far left of board A to the far right
+    of board B. A place is drawn evenly from end to end, and the start holds are taken within
+    two holds of it from the holds that MoonBoard's own problems start on (five problems or
+    more), on rows 3 to 7. Before, the setter chose the start itself, and it chose the stretch
+    from the middle of board A to the middle of board B nearly every time: of 140 problems none
+    started on the left third of board A or the right third of board B, and they used 20 to 31
+    different start holds. Now each sixth of the wall gets 13 to 22 in 100 of the starts, on
+    105 to 118 different holds (560 problems).
+  - **A problem that starts on the inner half of a board** (the half next to the other board)
+    **always uses both boards. One that starts on the outer half may stay on its board.** Made
+    to reach the other board from out there, a problem came out 13 to 14 holds wide, and 57 to
+    71 in 100 had a cross of the hands or another awkward move; free to stay it is 5 to 8 holds
+    wide and 0 to 3 in 100 have one. A little over half of all problems are on both boards.
+  - **Too hard from there, another place.** The easiest grades cannot be set from everywhere: at
+    40° board A's two sets have no benchmark under 6B+. When the best problem from the place drawn is
+    harder than asked by three quarters of a grade step or more, another place is drawn, up to
+    three in all. Of 40 problems asked at 6A+ at 40°, 11 are still that much too hard; in 4.17,
+    which started where the setter liked, 29 were.
 - **Grade** (5+ to 7A) and **angle**. 40° and 25° have their own setters. Where a board has no
   benchmarks as easy as you ask (at 40° the easiest are 6B+ on 2016 and 2024, 6A+ on the others),
   the dialog says so and the problem comes out about that hard: 25° goes easier.
@@ -564,8 +581,8 @@ with the AI setter) is a route that goes on, for training on the board on screen
 2. They flash, and the next two holds light. From then on a new hold lights every few seconds
    and an old one goes out.
 3. It climbs to the top, goes across the top row until one hand is at the side that is furthest
-   away, comes down to the very bottom on the biggest holds with small moves (our own jugs, if
-   they are turned on), and sets off up again on other holds. A third of the ways up go
+   away, comes down on the biggest holds with small moves (our own jugs, if they are turned on)
+   until your hands are on rows 4 to 6, and sets off up again on other holds. A third of the ways up go
    straight up, a third on a diagonal, and a third some of each; one way down in three is
    straight down, the others go part of the way on a diagonal.
 
@@ -575,8 +592,8 @@ them the ones you left last, six in all:
 - A way up starts with only its own holds: they all stay lit until there are six, and from then
   on the oldest goes out as a new one lights.
 - Across the top and on the way down it stays at six: every new hold puts the oldest out.
-- At the very bottom the trail runs out (six, four, two), so for a moment only the two hand
-  holds are lit, and the next way up builds up from there.
+- At the bottom the trail runs out and the foot holds go out one by one, so for a moment only
+  the two hand holds are lit, and the next way up builds up from there.
 - A hold that has gone out does not come on again, and a hold that is still lit is never picked
   as the new one.
 
@@ -590,19 +607,24 @@ them the ones you left last, six in all:
     that no foot hold would be under you, a foot hold under the new place lights first and the
     hand moves on the next step. How far is too far grows with the grade: about 1.3 holds to
     the side on the easiest step, a third of a hold more for each grade.
-  - Across the top the hands are on the top row and the feet get holds of their own a few rows
-    lower: lead hand, other hand, a foot hold, and again.
+  - Across the top the hands are on the top row and the feet get holds of their own well
+    below (since 4.18): once both hands are on the top row two low foot holds light, about six
+    rows under it (five to eight and a half), then lead hand, other hand, a foot hold further
+    along, and again. A hand goes on two columns at a time, not one.
   - Going down the feet lead: the new hold is a foot hold under your feet, your higher hand
     comes down onto the hold your upper foot was on (the other hand, if that would cross your
     arms), and the hold that hand was on goes out. Off the top row one foot and one hand step
     down first, to get the hands and feet close enough.
-  - At the bottom of the board your feet go on to the kicker, which has holds but no lights:
-    your hands come down onto the last two foot holds, and for one step only those two are
-    lit. The next hold is the first one up.
+  - **Your hands never go below row 4** (since 4.18; before, they came down onto the lowest
+    foot holds, which is too low to hang from). The feet go on down to rows 1 to 3. With the
+    hands on rows 4 to 6 your feet go on to the kicker, which has holds but no lights: the
+    foot holds go out one at a time, the lowest first, until only the two hand holds are lit.
+    The next hold is the first one up.
   - The kicker is drawn under the board while the route runs, with its holds where MoonBoard's
     template puts them, and **ft** on the two your feet go to whenever no hold is lit for them
     (at the start and at the bottom of every way down).
-- **Any feet:** only hand holds are lit, the last six, and the hands lead all the way.
+- **Any feet:** only hand holds are lit, the last six, and the hands lead all the way. The way
+  down ends when both hands are on rows 4 to 6.
 
 Choose the **pace** (a new hold every 3 to 20 seconds, 5 to begin with; **Slower** and **Faster**
 change it while you climb), **how long** (5, 10, 15, 20 or 30 minutes, or no limit; the clock
@@ -959,7 +981,7 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `assets/holds_<board>_<set>.webp` | A see-through picture of each hold set, stacked in the app to draw any other board or combination of hold sets |
 | `assets/setter_<board>_<angle>.bin`, `setter_mix_<angle>.bin` | The AI setter's trained networks |
 | `hold_labels.tsv` | Every hold in words, to read and to correct: arrow, how it is held from the left and from the right, two hands or not, easy / medium / hard (see [The hold labels](#the-hold-labels)) |
-| `assets/holds.tsv` | The same for the app, in numbers: every hold's arrow, its usual grade at 40° and 25°, its room for two hands, how hard it is to hold, and how it is held from each side. Made by `tools/hold_data.py` |
+| `assets/holds.tsv` | The same for the app, in numbers: every hold's arrow, its usual grade at 40° and 25°, its room for two hands, how hard it is to hold, how it is held from each side, and how many problems start on it (the AI's start holds on the mixed wall). Made by `tools/hold_data.py` |
 | `tools/build_assets.py` | Makes the problem lists, hold sets and hold pictures from the Boardsesh data |
 | `tools/train_setter.py` | Trains the AI setter's networks (PyTorch) on the benchmarks and the problems climbed by more than 100 people, 5+ to 7A |
 | `tools/hold_arrows.tsv`, `tools/hold_data.py` | The holds' arrows and where each came from; makes `assets/holds.tsv`, adds missing rows to `hold_labels.tsv` and lets what that file says win |
@@ -1040,6 +1062,7 @@ clears the board.
 | `release-1.20` | 4.15 (code 43) | **Hold labels:** `hold_labels.tsv` lists all 1,022 holds with their arrow, how each is held coming from the left and from the right (down pull, side pull, gaston, undercling), whether two hands fit, and easy / medium / hard; it is there to be corrected, and the app is built from it. **AI setter:** up to 6B no more problems that hinge on a cross of the hands, two gastons at once, or a match on a hold too small for two hands; where a problem has one it is graded harder; fewer holds count as fine for a match. **Beta for AI problems:** the 🖐 Beta button is in the editor, so a problem the AI has just set shows its hand sequence before it is saved, and a beta you write there is kept and shown from then on. **‹ List** in the editor (was Cancel) goes straight back to the problems; modes started from the list go back to it. **Filters:** the angle is 40° or 25°, never both; your own problems show the copy for that angle. **Rest timer:** one column of lights at the edge of the wall (was a whole side with the Pi). |
 | `release-1.21` | 4.16 (code 44) | **AI setter on the mixed wall:** problems across both boards are ten holds wide and that is where the awkward moves were (88 in 100 of the easy ones 4.14 set there, 6 in 100 on one board). A cross of the hands, two gastons at once, a match on a hold too small for two hands and a hold taken from its hard side now count against a mixed-wall problem at every grade: 4 to 6 in 100 still have one. **Each hold's harder side, measured:** fitted one hold set at a time on the logged problems, 158 holds have a clearly harder side (up to three quarters of a grade) and 101 are the same from both sides; the AI's grade uses the measurement where there is one, and `hold_labels.tsv` has it in a new column, **harder from**, to check and correct (14 holds measure the opposite of their arrow). The beta says "its hard side" on such a move. |
 | `release-1.22` | 4.17 (code 45) | **Guess has new networks.** A single board has one of its own, fitted on that board's problems alone, in which every hold has its own numbers and a window of three holds slides along the climb. The mixed wall has one for all four boards: no hold has numbers of its own in it, each goes in as what its own set's labels and problems say of it (how it is held from the side the hand comes from, its measured harder side, its room, how hard it is). On problems left out the app is now 0.68 grades off at 40° (it was 0.70) and 1.01 at 25° (1.07). How far the mixed-wall one can be trusted was tested four ways, since nobody ever logged a grade on two boards: see [The grade guess](#the-grade-guess). **Filters:** changing a filter while a problem has the screen goes back to the list |
+| `release-1.23` | 4.18 (code 46) | **∞ Climb:** across the top two low foot holds light first, about six rows under the top row, and a hand goes on two columns a move (91 to 100 in 100 of the moves on a full wall). On the way down the hands never go below row 4 and stop on rows 4 to 6; the feet go on to rows 1 to 3 and then to the kicker, and the foot holds go out one by one until only the two hand holds are lit. A lap with the feet shown is about 24 holds, down from 28. **AI setter on the mixed wall:** a problem starts anywhere along the wall, on a hold MoonBoard problems start on, rows 3 to 7; before, none started on the outer third of either board. A problem that starts on the outer half of a board may stay on that board; from the inner half it uses both. `assets/holds.tsv` has a column for how many problems start on each hold |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

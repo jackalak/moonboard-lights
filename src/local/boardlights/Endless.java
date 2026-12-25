@@ -9,8 +9,9 @@ import java.util.Random;
  * The endless route: one hold after another, for as long as you can hang on.
  *
  * It climbs to the top of the wall, goes across the top row until one hand is at the side that
- * is furthest away, climbs down to the very bottom on the biggest holds with small moves, and
- * sets off up again on other holds. A third of the ways up go straight up, a third on a
+ * is furthest away, climbs down on the biggest holds with small moves until the hands are on
+ * rows 4 to 6 (never lower: HAND_FLOOR, HAND_STOP) and the feet at the bottom, and sets off up
+ * again on other holds. A third of the ways up go straight up, a third on a
  * diagonal, a third some of each; one way down in three is straight down, the others part
  * diagonal. Nothing here knows about time or lights: next() lights one more hold, and lit() tells
  * what is lit after it and what each hold is for.
@@ -22,18 +23,23 @@ import java.util.Random;
  * for the feet, and the lowest foot hold goes out. When a move goes so far to the side that no
  * foot hold would be under the climber (how far that is grows with the grade), a foot hold
  * under the new place lights first and the hand moves after it.</li>
- * <li>Across the top the hands are on the top row and the feet on holds of their own a few
- * rows lower: lead hand, other hand, a foot hold, and again.</li>
+ * <li>Across the top the hands are on the top row and the feet on holds of their own well
+ * under them, about six rows down (FEET_UNDER): first two low foot holds light, then lead hand,
+ * other hand, a foot hold further along, and again. A hand goes on two columns at a time
+ * (ACROSS_STEP).</li>
  * <li>Going down the feet lead: the new hold is a foot hold under the feet, the upper foot hold
- * becomes the hold of the higher hand, and the highest hand hold goes out. At the bottom the
- * feet go to the kicker, which has no lights: the hands come down onto the last two foot holds
- * and for a moment those two are all that is lit.</li>
+ * becomes the hold of the higher hand, and the highest hand hold goes out. A foot hold under
+ * row 4 is never taken by a hand. When the feet are at the bottom and the hands on rows 4 to 6,
+ * the feet go to the kicker, which has no lights (land()): the foot holds go out one at a time,
+ * the lowest first, until the two hand holds are all that is lit. The next hold is the first
+ * of the way up.</li>
  * </ul>
- * With any feet, only hand holds are lit, and the hands lead all the way.
+ * With any feet, only hand holds are lit, and the hands lead all the way; the way down ends
+ * when both hands are on rows 4 to 6.
  *
  * The holds left behind (the trail) are the ones lit last, newest first. A way up starts with
  * none: its holds stay lit until there are six, and from then on the oldest goes out as a new
- * one lights. Across the top and down it stays at six. At the very bottom, with the feet on the
+ * one lights. Across the top and down it stays at six. At the bottom, with the feet on the
  * kicker, the trail runs out, and for a moment only the two hand holds are lit.
  *
  * How hard it is comes from two things, as with the usual setter: how good the holds are that
@@ -60,6 +66,16 @@ class Endless {
     static final int LEFT = 0, RIGHT = 1, FOOT = 2, PAST = 3;
     /** A hold left behind that is still lit: one of the last six. */
     static final int TRAIL = 4;
+    /**
+     * The way down ends with the hands on rows 4 to 6: under row 4 a hand hold is too low to hang
+     * from with the feet on the kicker. (A hold of row 4 that sits half a hold lower, as two
+     * sets of the mixed wall do, counts as row 4.)
+     */
+    static final float HAND_FLOOR = 3.4f, HAND_STOP = 6.1f;
+    /** Across the top the foot holds are this many rows under the top row: about, at least, at most. */
+    static final float FEET_UNDER = 6.5f, FEET_UNDER_MIN = 5f, FEET_UNDER_MAX = 8.5f;
+    /** ... and a hand goes this many columns on at a move. */
+    static final float ACROSS_STEP = 2f;
 
     /** The easiest grade of the usual setter: 5+ at 25 degrees, 6A+ at 40. */
     static int base(int angle) {
@@ -351,7 +367,8 @@ class Endless {
      */
     private void drawLine(boolean up) {
         float x = (hands[0].x + hands[1].x) / 2, y = (hands[0].y + hands[1].y) / 2;
-        float end = up ? top : bottom + 1f, h = Math.abs(end - y);
+        // (Down with any feet the hands stop on row 4: the line ends there. With the feet shown they go on to the bottom.)
+        float end = up ? top : feetShown ? bottom + 1f : Math.max(bottom + 1f, HAND_FLOOR + 0.6f), h = Math.abs(end - y);
         int pick = rnd.nextInt(3);
         shape = up ? pick : pick == 0 ? STRAIGHT : MIXED;
         // How much of the height is on the diagonal, and whether that part comes first.
@@ -565,6 +582,7 @@ class Endless {
     private void toDown() {
         phase = DOWN;
         kicker = false;
+        landing = 0;
         drawLine(false);
     }
 
@@ -578,6 +596,8 @@ class Endless {
         atEdge = false;
         seq = 0;
         stuck = 0;
+        settle = 0;
+        walked = false;
     }
 
     /** The way up that has just reached the top, graded as a problem: two start holds, the rest, the top one. */
@@ -814,10 +834,20 @@ class Endless {
             Maker.Spot s = acrossHand(m, lead);
             if (s == null) s = acrossHand(1 - m, lead);
             if (s == null) return null;
-            // (Still on its way up: the hold it leaves is one for the feet.)
-            Step st = hand(handOf, s, ACROSS, true);
+            // Still on its way up: the hold it leaves is one for the feet. In the middle of the
+            // traverse (the top row had a gap) it just goes out: the feet have their low holds.
+            Step st = hand(handOf, s, ACROSS, !walked);
             if (handOf == lead && dir * s.x >= dir * (dir > 0 ? maxX : minX) - 1.01f) atEdge = true;
             return st;
+        }
+        // Before it sets off sideways the feet go down: two holds well under the top row (the ones
+        // left from the way up are right under the hands), and holds down there carry the traverse.
+        walked = true;
+        if (feetShown && seq == 0 && settle < 2 && lowFeet() < 2) {
+            settle++;
+            Step fs = acrossFootStep();
+            if (fs != null) return fs;
+            settle = 2;                                         // nothing down there: on with the hands
         }
         for (int tries = 0; tries < 3; tries++) {
             if (seq == 0) {
@@ -829,6 +859,12 @@ class Endless {
                         footEarly = true;
                         return fs;
                     }
+                }
+                if (dir * (hands[lead].x - hands[trail].x) > 2.4f) {
+                    // The other hand is a long way behind (as it is off the way up): it comes along
+                    // first, so that the leading hand can reach on two columns.
+                    Maker.Spot t = acrossHand(trail, lead);
+                    if (t != null) return acrossStep(trail, t, lead);
                 }
                 Maker.Spot s = acrossHand(lead, lead);
                 seq = 1;
@@ -861,17 +897,35 @@ class Endless {
         return true;
     }
 
-    /** A hold for the feet under the top row: the foot hold that is furthest behind goes out, or one left over from the way up. */
+    /** Whether a foot hold is one of the low ones that carry the traverse. */
+    private boolean low(Maker.Spot f) {
+        return f.y <= top - FEET_UNDER_MIN + 0.6f;
+    }
+
+    private int lowFeet() {
+        int n = 0;
+        for (Maker.Spot f : feet) if (low(f)) n++;
+        return n;
+    }
+
+    /** A hold for the feet well under the top row: the foot hold that is furthest behind goes out, or one left over from the way up. */
     private Step acrossFootStep() {
         Maker.Spot f = acrossFoot();
         if (f == null) return null;
         feet.add(f);
+        // Out goes a hold the climber has long left behind, then one still up under the hands
+        // (off the way up), then the one furthest behind. Never the new one.
+        final float cx = (hands[0].x + hands[1].x) / 2;
         while (feet.size() > 2) {
             int out = 0;
-            for (int i = 1; i < feet.size() - 1; i++) {
-                Maker.Spot a = feet.get(i), b = feet.get(out);
-                boolean aHigh = a.y > top - 2.9f, bHigh = b.y > top - 2.9f;
-                if (aHigh != bHigh ? aHigh : dir * a.x < dir * b.x) out = i;
+            float worst = -1e9f;
+            for (int i = 0; i < feet.size() - 1; i++) {
+                Maker.Spot a = feet.get(i);
+                float behind = dir * (cx - a.x), w = behind + (low(a) ? 0 : 4f) + (behind > 3.5f ? 8f : 0);
+                if (w > worst) {
+                    worst = w;
+                    out = i;
+                }
             }
             feet.remove(out);
         }
@@ -879,8 +933,8 @@ class Endless {
         return new Step(f, FOOT, ACROSS, span());
     }
 
-    private int handOf, stuck;
-    private boolean footEarly;
+    private int handOf, stuck, settle, landing;
+    private boolean footEarly, walked;
 
     private Step acrossStep(int m, Maker.Spot s, int lead) {
         Step st = hand(m, s, ACROSS, false);
@@ -888,7 +942,11 @@ class Endless {
         return st;
     }
 
-    /** A hold on the top row for a hand: the leading hand reaches on, the other comes along behind it. */
+    /**
+     * A hold on the top row for a hand: the leading hand reaches on, the other comes along behind
+     * it, each two columns at a move (so the hands are side by side, then three apart, and again).
+     * One column, or three, only where the row has nothing at two: a gap, or the far side.
+     */
     private Maker.Spot acrossHand(final int m, final int lead) {
         final Maker.Spot from = hands[m], stay = hands[1 - m];
         handOf = m;
@@ -897,33 +955,35 @@ class Endless {
             if (c.y < top - (relax == 0 ? 1.6f : relax < 3 ? 2.6f : 4.2f)) return Float.NaN;
             float span = dist(c, stay);
             // Along a row of holds the hands can be further apart than on the way down.
-            if (span > Math.max(cap(false, relax), 3.1f) || crosses(m, c, stay)) return Float.NaN;
+            if (span > Math.max(cap(false, relax), 4.3f) || crosses(m, c, stay)) return Float.NaN;
             // Never level with the feet.
             for (Maker.Spot f : feet) if (c.y < f.y + 1f) return Float.NaN;
             // Always onward; a hand that comes up from under the top row may come straight up.
             float adv = dir * (c.x - from.x), ahead = dir * (c.x - stay.x);
             boolean under = from.y < top - 2.6f;
             if (adv < (under ? -0.6f : 0.5f) || (under && c.y < from.y + 0.5f)) return Float.NaN;
-            float k = 0.9f * e + 0.3f * sq(span / 3f) + 0.4f * grip(c, stay) + 0.3f * (top - c.y);
-            if (m == lead) {
-                if (ahead < 0.4f) return Float.NaN;
-                return k - 0.3f * Math.min(adv, 2.5f);         // on with it: about two holds at a time
-            }
-            if (ahead > -0.4f) return Float.NaN;
-            return k - 0.15f * Math.min(adv, 2.5f);
+            if (m == lead ? ahead < 0.4f : ahead > -0.4f) return Float.NaN;
+            float k = 0.9f * e + 0.4f * grip(c, stay) + 0.3f * (top - c.y);
+            if (under) return k + 0.3f * sq(span / 3f) - (m == lead ? 0.3f : 0.15f) * Math.min(adv, 2.5f);
+            if (relax < 2 && adv < ACROSS_STEP - 0.6f) return Float.NaN;
+            return k + 0.6f * Math.abs(adv - ACROSS_STEP);
         }, 0.08f);
     }
 
-    /** A hold for the feet under the hands on the top row, a little on in the way it is going. */
+    /**
+     * A hold for the feet well under the hands on the top row: the first right under the climber,
+     * every one after it further on in the way the traverse is going.
+     */
     private Maker.Spot acrossFoot() {
-        final float cx = (hands[0].x + hands[1].x) / 2, want = cx + dir * 0.7f, lowHand = Math.min(hands[0].y, hands[1].y);
+        final float cx = (hands[0].x + hands[1].x) / 2, lowHand = Math.min(hands[0].y, hands[1].y);
+        final float want = cx + dir * (lowFeet() == 0 ? -0.3f : 1f);
         return choose((c, e, relax) -> {
             float under = top - c.y;
             if (c.y > lowHand - 1.5f) return Float.NaN;
-            if (under < 3f - 0.2f * relax || under > 5.6f + 0.5f * relax || Math.abs(c.x - cx) > 2.2f + 0.6f * relax) return Float.NaN;
-            // Not back where the feet have been.
-            for (Maker.Spot f : feet) if (f.y <= top - 2.9f && dir * (c.x - f.x) < -0.6f) return Float.NaN;
-            return 0.6f * e + 0.25f * Math.abs(c.x - want) + 0.15f * Math.abs(under - 4.2f);
+            if (under < FEET_UNDER_MIN - 0.4f * relax || under > FEET_UNDER_MAX + 0.5f * relax || Math.abs(c.x - cx) > 2.6f + 0.6f * relax) return Float.NaN;
+            // On from the low foot holds there are; failing that, at least not back where the feet have been.
+            for (Maker.Spot f : feet) if (low(f) && dir * (c.x - f.x) < (relax < 2 ? 0.9f : -0.6f)) return Float.NaN;
+            return 0.6f * e + 0.25f * Math.abs(c.x - want) + 0.15f * Math.abs(under - FEET_UNDER);
         }, 0.08f);
     }
 
@@ -933,26 +993,44 @@ class Endless {
         final int hi = higher(), o = 1 - hi;
         if (!feetShown) {
             final Maker.Spot from = hands[hi], stay = hands[o];
+            // The other hand is as low as hands go: this one comes down beside it.
+            final boolean beside = stay.y <= HAND_FLOOR + 0.7f;
             Maker.Spot s = choose((c, e, relax) -> {
                 float span = dist(c, stay), drop = stay.y - c.y;
                 if (span > cap(false, relax) || crosses(hi, c, stay)) return Float.NaN;
-                if (drop < 0.4f || c.y >= from.y || Math.abs(c.x - stay.x) > 2.6f + relax) return Float.NaN;
+                // Never under row 4: hanging lower than that with the feet on the kicker is too hard.
+                if (c.y < HAND_FLOOR || c.y >= from.y || Math.abs(c.x - stay.x) > 2.6f + relax) return Float.NaN;
+                if (beside ? c.y > HAND_STOP : drop < 0.4f) return Float.NaN;
                 // Hanging under it on a steep wall: the best hold there is, and not far.
                 return 1.3f * e + 0.6f * sq(span / small) + 0.6f * grip(c, stay) + (drop > 2.5f ? 0.3f * (drop - 2.5f) : 0)
                         + 0.35f * off(c, 0, 0.6f);
             }, 0.08f);
+            if (s == null && stay.y > HAND_STOP) {
+                // Nowhere for the higher hand to go under the other (one above the other at the
+                // side of the wall, say): the lower hand goes on down instead.
+                Maker.Spot t = choose((c, e, relax) -> {
+                    float span = dist(c, from);
+                    if (span > cap(false, relax) || crosses(o, c, from)) return Float.NaN;
+                    if (c.y < HAND_FLOOR || c.y > stay.y - 0.4f || Math.abs(c.x - from.x) > 2.6f + relax) return Float.NaN;
+                    return 1.3f * e + 0.6f * sq(span / small) + 0.6f * grip(c, from) + 0.35f * off(c, 0, 0.6f);
+                }, 0.08f);
+                if (t != null) return hand(o, t, DOWN, false);
+            }
             if (s == null) {
-                // Nothing lower: that was the bottom.
-                if (stay.y > bottom + 3.6f) return null;
+                // Nothing lower that a hand may take: that was the way down.
+                if (stay.y > HAND_STOP + 1.5f) return null;
                 turnUp();
                 return up();
             }
             Step st = hand(hi, s, DOWN, false);
-            if (s.y <= bottom + 1.1f) turnUp();
+            // Both hands on rows 4 to 6: up again from here.
+            if (Math.max(hands[0].y, hands[1].y) <= HAND_STOP) turnUp();
             return st;
         }
-        if (kicker) return toKicker();
+        if (kicker) return land();
         if (feet.isEmpty()) {
+            // Down already, with nothing lit for the feet: up again.
+            if (Math.max(hands[0].y, hands[1].y) <= HAND_STOP) return land();
             // No foot hold yet (straight from the start): one well under the hands.
             final Maker.Spot ref = hands[o];
             Maker.Spot f = choose((c, e, relax) -> {
@@ -970,10 +1048,11 @@ class Endless {
             if (f.y < l.y) l = f;
         }
         final Maker.Spot upper = u, lowerFoot = l, stay = hands[o], from = hands[hi];
-        // The feet are a long way under the hands (straight off the top row), or the upper foot
-        // hold is no hold for that hand: the higher hand comes down a hold first.
-        // At the bottom of the board: the feet go on to the kicker.
-        if (feet.size() == 2 && lowerFoot.y <= bottom + 1.1f) return toKicker();
+        // The hands go no lower than row 4. The foot holds are all under that: the hands stop
+        // here, and the feet go on to the kicker.
+        if (upper.y < HAND_FLOOR) return land();
+        // At the bottom of the board there is nothing further down for the feet.
+        if (feet.size() == 2 && lowerFoot.y <= bottom + 1.1f) return land();
         if (feet.size() == 2 && upper.y - lowerFoot.y < 1f) {
             // The feet are level (off the traverse): one of them steps down first.
             Maker.Spot f = footBelow(lowerFoot, hi, lowerFoot);
@@ -982,6 +1061,8 @@ class Endless {
             feet.add(f);
             return foot(f);
         }
+        // The feet are a long way under the hands (straight off the top row), or the upper foot
+        // hold is no hold for that hand: the higher hand comes down a hold first.
         boolean far = stay.y - upper.y > 3.4f || crosses(hi, upper, stay) || dist(upper, stay) > 7.5f || feet.size() < 2;
         if (far && stay.y - upper.y > 1.9f) {
             Maker.Spot s = handDown(hi, upper);
@@ -993,8 +1074,8 @@ class Endless {
             feet.add(f);
             return foot(f);
         }
-        // The new foot hold will be a hand hold two holds on: for the hand that moves now, with
-        // the other hand on what is the lower foot hold now.
+        // The new foot hold will be a hand hold two holds on (if it is on row 4 or higher): for
+        // the hand that moves now, with the other hand on what is the lower foot hold now.
         Maker.Spot f = footBelow(lowerFoot, hi, lowerFoot);
         if (f == null) return noFoot(lowerFoot, hi, upper);
         // The higher hand takes the upper foot hold; the other one, if that would cross the arms.
@@ -1011,60 +1092,106 @@ class Endless {
     }
 
     /**
-     * The bottom of the board. The feet go on to the kicker, which has holds but no lights: a
-     * hand comes down onto the upper foot hold, then the other onto the last one, and with both
-     * down only the two hand holds are lit. The next hold after that is the first one up.
+     * The end of a way down. The hands stop on rows 4 to 6: a foot hold on row 4 or higher is
+     * still one a hand comes down onto, and a hand left above row 6 comes down beside the other.
+     * The feet are on the bottom rows by then, and from there they step off on to the kicker,
+     * which has holds but no lights: the foot holds go out one at a step, the lowest first, and
+     * with the last one out only the two hand holds are lit. The next hold after that is the
+     * first one up.
      */
-    private Step toKicker() {
-        kicker = true;
+    private Step land() {
         past.clear();
         if (feet.isEmpty()) {
+            kicker = true;
             turnUp();
             return up();
         }
-        Maker.Spot u = feet.get(0);
-        for (Maker.Spot f : feet) if (f.y > u.y) u = f;
-        feet.remove(u);
-        int hi = higher(), o = 1 - hi;
-        int taker = crosses(hi, u, hands[o]) && !crosses(o, u, hands[hi]) ? o : hi;
-        if (dist(u, hands[1 - taker]) > 7.5f) taker = 1 - taker;
-        Step st;
-        if (dist(u, hands[1 - taker]) > 7.5f || crosses(taker, u, hands[1 - taker])) {
-            // A hold neither hand can take just goes out.
-            st = new Step(hands[lower()], lower(), DOWN, span());
-        } else {
-            hands[taker] = u;
-            lastHand = taker;
-            st = new Step(u, taker, DOWN, span());
+        Maker.Spot u = feet.get(0), l = feet.get(0);
+        for (Maker.Spot f : feet) {
+            if (f.y > u.y) u = f;
+            if (f.y < l.y) l = f;
         }
+        final int hi = higher(), o = 1 - hi;
+        if (!kicker && u.y >= HAND_FLOOR) {
+            // Still a hold for a hand: the higher one (the other, if that would cross the arms).
+            feet.remove(u);
+            int taker = crosses(hi, u, hands[o]) && !crosses(o, u, hands[hi]) ? o : hi;
+            if (dist(u, hands[1 - taker]) > 7.5f) taker = 1 - taker;
+            Step st;
+            if (u.y >= hands[taker].y || dist(u, hands[1 - taker]) > 7.5f || crosses(taker, u, hands[1 - taker])) {
+                // A hold neither hand can take just goes out.
+                st = new Step(hands[lower()], lower(), DOWN, span());
+            } else {
+                hands[taker] = u;
+                lastHand = taker;
+                st = new Step(u, taker, DOWN, span());
+            }
+            if (feet.isEmpty()) {
+                kicker = true;
+                turnUp();
+            }
+            return st;
+        }
+        if (!kicker && landing < 3 && hands[hi].y > HAND_STOP) {
+            // A hand is still above row 6: it comes down beside the other.
+            landing++;
+            Maker.Spot s = handLow(hi, u);
+            if (s != null) return hand(hi, s, DOWN, false);
+        }
+        // The feet step off on to the kicker: the lowest foot hold goes out.
+        kicker = true;
+        feet.remove(l);
+        Step st = new Step(hands[lower()], lower(), DOWN, span());
         if (feet.isEmpty()) turnUp();
         return st;
     }
 
     /**
      * No hold for the feet further down (or none the hands could follow to). On the bottom rows
-     * that is the end of the board, and the feet go on to the kicker; higher up the higher hand
+     * that is the end of the board, and the way down ends (land()); higher up the higher hand
      * comes down a hold instead, and failing that the way down ends here.
      *
-     * @param lowerFoot the lower foot hold; null when the kicker is not the answer
+     * @param lowerFoot the lower foot hold; null when the end of the board is not the answer
      */
     private Step noFoot(Maker.Spot lowerFoot, int hi, Maker.Spot upper) {
-        if (lowerFoot != null && lowerFoot.y <= bottom + 3.6f) return toKicker();
+        if (lowerFoot != null && lowerFoot.y <= bottom + 3.6f) return land();
         Maker.Spot s = handDown(hi, upper);
         if (s != null) return hand(hi, s, DOWN, false);
         Maker.Spot low = feet.get(0);
         for (Maker.Spot f : feet) if (f.y < low.y) low = f;
-        return low.y <= bottom + 3.6f ? toKicker() : null;
+        return low.y <= bottom + 3.6f ? land() : null;
     }
 
-    /** A hold for the higher hand a little further down, above the feet. */
-    private Maker.Spot handDown(final int hi, final Maker.Spot upper) {
+    /**
+     * A hold for the higher hand a little further down, above the feet and never under row 4:
+     * under the other hand, or, when that hand is far off to a side, one that brings this hand
+     * down and nearer to it.
+     */
+    private Maker.Spot handDown(int hi, Maker.Spot upper) {
+        Maker.Spot s = handDown(hi, upper, false);
+        return s != null ? s : handDown(hi, upper, true);
+    }
+
+    private Maker.Spot handDown(final int hi, final Maker.Spot upper, final boolean nearer) {
         final Maker.Spot stay = hands[1 - hi], from = hands[hi];
+        final float was = dist(from, stay);
         return choose((c, e, relax) -> {
             float span = dist(c, stay), drop = stay.y - c.y;
             if (span > cap(false, relax) || crosses(hi, c, stay)) return Float.NaN;
-            if (drop < 0.4f || c.y >= from.y || c.y < upper.y + 0.9f || Math.abs(c.x - stay.x) > 2.6f + relax) return Float.NaN;
-            return 1.3f * e + 0.6f * sq(span / small) + 0.6f * grip(c, stay) + 0.2f * Math.abs(drop - 1.8f) + 0.2f * off(c, 0, 0.8f);
+            if (c.y < HAND_FLOOR || c.y >= from.y || c.y < upper.y + 0.9f) return Float.NaN;
+            if (nearer ? c.y > from.y - 0.9f || span > was - 0.4f : drop < 0.4f || Math.abs(c.x - stay.x) > 2.6f + relax) return Float.NaN;
+            return 1.3f * e + 0.6f * sq(span / small) + 0.6f * grip(c, stay) + (nearer ? 0 : 0.2f * Math.abs(drop - 1.8f)) + 0.2f * off(c, 0, 0.8f);
+        }, 0.08f);
+    }
+
+    /** A hold on rows 4 to 6 for the hand that is still above them, beside the other hand or under it. */
+    private Maker.Spot handLow(final int hi, final Maker.Spot upper) {
+        final Maker.Spot stay = hands[1 - hi], from = hands[hi];
+        return choose((c, e, relax) -> {
+            float span = dist(c, stay);
+            if (span > cap(false, relax) || crosses(hi, c, stay)) return Float.NaN;
+            if (c.y < HAND_FLOOR || c.y > HAND_STOP || c.y >= from.y || c.y < upper.y + 0.9f || Math.abs(c.x - stay.x) > 2.6f + relax) return Float.NaN;
+            return 1.3f * e + 0.6f * sq(span / small) + 0.6f * grip(c, stay) + 0.2f * off(c, 0, 0.8f);
         }, 0.08f);
     }
 
