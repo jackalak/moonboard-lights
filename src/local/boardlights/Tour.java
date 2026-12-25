@@ -135,7 +135,7 @@ final class Tour extends FrameLayout {
     }
 
     /** Puts the bright spot on the step's target, the card clear of it and the pointer on it. */
-    private void place() {
+    void place() {
         if (over || at < 0 || getWidth() == 0) return;
         Step s = steps.get(at);
         View v = s.target == null ? null : s.target.get();
@@ -209,6 +209,11 @@ final class Tour extends FrameLayout {
         } else {
             go.run();
         }
+    }
+
+    /** For a test's picture: straight to a step, without what the steps before it do. */
+    void jump(int i) {
+        show(Math.max(0, Math.min(steps.size() - 1, i)));
     }
 
     /** Out of the tour, from anywhere. */

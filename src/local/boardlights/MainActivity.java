@@ -354,8 +354,8 @@ public class MainActivity extends Activity {
         col.setPadding(dp(8), dp(4), dp(8), dp(4));
         TextView note = new TextView(this);
         note.setText("Your coach stands on the screen where there is room, says something now and then, cheers when you log a send, "
-                + "and gets on the wall to climb the moves when you open a problem's Beta: the hands go where the beta says, "
-                + "the feet where that coach's legs reach.");
+                + "and gets on the wall to climb: the moves of a problem when you open its Beta, and an \u221E Climb hold by hold "
+                + "as the lights change. The hands go where the beta or the route says, the feet where that coach's legs reach.");
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         note.setPadding(dp(8), dp(2), dp(8), dp(6));
         col.addView(note);
@@ -670,8 +670,9 @@ public class MainActivity extends Activity {
     private void testShot(final Intent in) {
         testing = true;
         Music.stop();
-        if (!"home".equals(in.getStringExtra("do"))) closeWelcome();
-        else showWelcome();
+        // "home": the start screen; "hometour": the short Tutorial on it (--ei step K: at that step).
+        if ("home".equals(in.getStringExtra("do")) || "hometour".equals(in.getStringExtra("do"))) showWelcome();
+        else closeWelcome();
         if (in.getStringExtra("name") != null) prefs.edit().putString("userName", in.getStringExtra("name")).apply();
         testW = Math.min(2000, in.getIntExtra("w", 0));
         testH = Math.min(2000, in.getIntExtra("h", 0));
@@ -768,7 +769,10 @@ public class MainActivity extends Activity {
                 else if (act.equals("message")) playMessage("SEND IT", 3, 1000, true);
                 else if (act.equals("sync")) syncNow(true);
                 else if (act.equals("update")) checkForProblems(true);
-                else if (act.equals("tour")) startTour();
+                else if (act.equals("tour") || act.equals("hometour")) {
+                    startTour();
+                    if (tour != null && in.getIntExtra("step", -1) > 0) tour.jump(in.getIntExtra("step", -1));
+                }
                 else if (act.equals("setup")) showSetup();
                 else if (act.equals("queue")) showQueue();
                 else if (act.equals("lists")) showLists();
@@ -970,6 +974,20 @@ public class MainActivity extends Activity {
         root.draw(cv);
         if (coachLayer != null && testing) coachLayer.drawFor(cv, root, w, h);
         if (guide != null && guide.getParent() != null) drawGuide(cv, w, h);
+        if (tour != null && tour.getParent() != null) {
+            // The short Tutorial's card and bright spot.
+            try {
+                for (int pass = 0; pass < 2; pass++) {
+                    tour.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+                    tour.layout(0, 0, w, h);
+                    tour.place();
+                }
+                tour.draw(cv);
+                tour.requestLayout();
+            } catch (RuntimeException e) {
+                android.util.Log.w("BoardLights", "tutorial picture", e);
+            }
+        }
         if (name != null) {
             java.io.File f = new java.io.File(getExternalFilesDir(null), name.replaceAll("[^A-Za-z0-9_-]", "") + ".png");
             try (OutputStream out = new java.io.FileOutputStream(f)) {
@@ -2327,7 +2345,8 @@ public class MainActivity extends Activity {
                 + "Begin (the \u22EE menu then has Next track, Change album and Music off). A logged send gets a hooray; Set up has three kinds to pick by ear, or none.\n\n"
                 + "\u2022 Choose your climbing coach, on the start screen, puts a cartoon coach on the screen: it stands where there is "
                 + "room, says something now and then, cheers a send, and when you open Beta it gets on the wall and climbs the moves, "
-                + "hands where the beta (the app's or your own) says, feet where its own legs reach. Each is drawn to its height and "
+                + "hands where the beta (the app's or your own) says, feet where its own legs reach. It climbs an \u221E Climb too, "
+                + "moving to every new hold as it lights. Each is drawn to its height and "
                 + "build, so a short one cuts loose where a tall one keeps the feet on. \"No coach\" takes it away.\n\n"
                 + (piInUse() && !Board.gym ? "\u2022 The dots (A, B) are the LED boxes: green means connected. Tap one to connect.\n\n"
                         : "\u2022 The dot at the top is the LED box: green means connected. Tap it to connect.\n\n")
@@ -4727,6 +4746,82 @@ public class MainActivity extends Activity {
         if (endless.next() == null) return;     // a route of your own has come to its end
         endLit = endless.lit();
         endCount++;
+        if (endless instanceof Endless.Scripted && !endLit.isEmpty()) scriptedHand(endLit.get(endLit.size() - 1).token);
+        endlessCoach();
+    }
+
+    // The coach on the endless climb. A route of one's own names no hands: its two newest holds
+    // are the hands, turn about (the hand on the older hold makes the next move).
+    private final String[] endHand = new String[2];
+    private int endHandNext;
+
+    private void scriptedHand(String token) {
+        if (token == null) return;
+        if (endHand[0] == null) {
+            endHand[0] = token;
+            endHandNext = 1;
+        } else if (endHand[1] == null) {
+            endHand[1] = token;
+            endHandNext = 0;
+            // The first two holds: the left hand has the one further left.
+            if (board != null && board.wallX(endHand[0]) > board.wallX(token)) {
+                endHand[1] = endHand[0];
+                endHand[0] = token;
+                endHandNext = 1;
+            }
+        } else {
+            endHand[endHandNext] = token;
+            endHandNext = 1 - endHandNext;
+        }
+    }
+
+    /**
+     * Endless route with the feet shown: whether they are on the kicker, which has no lights. At
+     * the bottom of a way down, and whenever the hands are low with no hold lit for the feet (as
+     * at the start).
+     */
+    private boolean endGround() {
+        if (endless == null || !endless.feetShown()) return false;
+        if (endless.onKicker()) return true;
+        boolean foot = false, hand = false;
+        float low = 99;
+        for (Endless.Lit l : endLit) {
+            if (l.spot == null || l.role == Endless.TRAIL) continue;
+            if (l.role == Endless.LEFT || l.role == Endless.RIGHT) {
+                hand = true;
+                low = Math.min(low, l.spot.y);
+            } else {
+                foot = true;
+            }
+        }
+        return hand && !foot && low <= 6;
+    }
+
+    /**
+     * The coach climbs the endless route as its holds come: the hands on the holds lit for
+     * them; the feet on the holds lit for the feet, or with any feet wherever its legs reach.
+     */
+    private void endlessCoach() {
+        if (picking != 4 || board == null || endless == null) return;
+        Coach c = coach();
+        if (c == null) {
+            board.setLiveClimber(null);
+            return;
+        }
+        if (!board.liveClimber(c)) board.setLiveClimber(c);
+        boolean feetShown = endless.feetShown();
+        String left = endHand[0], right = endHand[1];
+        List<String> feet = feetShown ? new ArrayList<String>() : null;
+        if (!(endless instanceof Endless.Scripted)) {
+            left = right = null;
+            for (Endless.Lit l : endLit) {
+                if (l.spot == null) continue;
+                if (l.role == Endless.LEFT) left = endToken(l.spot);
+                else if (l.role == Endless.RIGHT) right = endToken(l.spot);
+                else if (feetShown && (l.role == Endless.FOOT || l.role == Endless.PAST)) feet.add(endToken(l.spot));
+            }
+        }
+        board.climbLive(left, right, feet, !feetShown || endGround());
     }
 
     /** Inside startPick: the route that was worked out begins, with its two start holds. */
@@ -4748,6 +4843,8 @@ public class MainActivity extends Activity {
             endGrade = (int) endSetNext[2];
             endAngle = (int) endSetNext[3];
         }
+        endHand[0] = endHand[1] = null;
+        endHandNext = 0;
         endlessNext();
         endlessNext();
         endStage = 0;
@@ -4778,24 +4875,9 @@ public class MainActivity extends Activity {
         }
         board.setProblem(pickShown, setup);
         board.setBeta(labels, null);
-        // The feet are on the kicker at the bottom of a way down, and whenever the hands are
-        // low with no hold lit for the feet (as at the start).
-        boolean ground = endless.onKicker();
-        if (feetShown && !ground) {
-            boolean foot = false, hand = false;
-            float low = 99;
-            for (Endless.Lit l : endLit) {
-                if (l.spot == null || l.role == Endless.TRAIL) continue;
-                if (l.role == Endless.LEFT || l.role == Endless.RIGHT) {
-                    hand = true;
-                    low = Math.min(low, l.spot.y);
-                } else {
-                    foot = true;
-                }
-            }
-            ground = hand && !foot && low <= 6;
-        }
-        board.setKicker(feetShown, feetShown && ground ? kickerFeet() : null);
+        // The feet on the kicker: with a coach on the wall its own feet show which holds, else the app's guess does.
+        board.setKicker(feetShown, feetShown && endGround() && coach() == null ? kickerFeet() : null);
+        endlessCoach();
         if (wall) endlessLights(true);
     }
 
@@ -11423,13 +11505,26 @@ public class MainActivity extends Activity {
         tell("What you do here is real: the lights light and what you save is saved. Where a step has you make something, a later step "
                 + "has you take it out again.");
         ask("Go to the start screen: tap *\u2302* (Home) in the top row.", () -> pillHome, () -> welcome != null).auto(this::showWelcome);
-        tell("The start screen plays music that the app makes itself: 24 techno tracks. *\uD83D\uDD0A* mutes it, and the app remembers "
-                + "that. The tracks come in a random order, new every time. A tap on the track's name goes on to another one. *Change "
-                + "album* has sixteen more albums, each in another kind of electronic music; the one you choose is what plays from then "
-                + "on. *Climb with music* keeps the music playing after Begin. Try them.", () -> onStart("mute"));
+        tell("The start screen plays music that the app makes itself. *\uD83D\uDD0A* mutes it, and the app remembers that. The "
+                + "tracks of an album come in a random order, new every time. A tap on the track's name, beside the speaker, goes on to "
+                + "another one.", () -> onStart("mute"));
+        ask("Tap *Change album*.", () -> onStart("album"), () -> Dlg.open("Change album"));
+        ask("Seventeen albums of 24 tracks, each in another kind of electronic music; the last four are dark and heavy. Tap one "
+                + "to hear it: the one you choose is what plays from then on. Then tap *Done*.", null, () -> !Dlg.open("Change album"))
+                .auto(() -> Dlg.press(ok));
+        ask("*Climb with music* keeps the music playing after Begin, while you climb. Tap it.", () -> onStart("stay"),
+                () -> prefs.getBoolean("musicStay", false) != (gInt == 1)).enter(() -> gInt = prefs.getBoolean("musicStay", false) ? 1 : 0);
+        ask("Tap it once more to put it back as it was. (Or *Skip* to keep it.)", () -> onStart("stay"),
+                () -> prefs.getBoolean("musicStay", false) != (gInt == 1)).enter(() -> gInt = prefs.getBoolean("musicStay", false) ? 1 : 0);
+        ask("Tap *Choose your climbing coach*.", () -> onStart("coach"), () -> Dlg.open("Choose your climbing coach"));
+        ask("Twelve cartoon coaches, each drawn to its own height and build, and *No coach*. Tap the one you want, then *Done*.",
+                null, () -> !Dlg.open("Choose your climbing coach")).auto(() -> Dlg.press(ok));
+        tell("Your coach stands where there is room on the screen, says something now and then, and cheers when you log a send. "
+                + "On the wall it climbs: the moves of a problem's *Beta*, and an *\u221E Climb* hold by hold as the lights change. "
+                + "A tall coach bends more; a short one cuts its feet loose where it cannot reach. *No coach* in that list takes "
+                + "it off the screen again.").when(() -> coach() != null);
         tell("*Set up* is where you say which boards you have, how your wall is built and which buttons you want. *? Tutorial* is the "
-                + "one-minute tour that taps for you. *Choose your climbing coach* puts a cartoon coach on the screen, who cheers you on "
-                + "and climbs a problem's beta on the wall. The small buttons open the climbing videos, the two projects on GitHub, and "
+                + "one-minute tour that taps for you. The small buttons open the climbing videos, the two projects on GitHub, and "
                 + "MoonBoard's own app, shop and community.", () -> onStart("setup"));
         ask("Now into the app: tap *Begin*.", () -> onStart("begin"), () -> welcome == null).auto(() -> {
             welcomed = true;
@@ -11521,7 +11616,8 @@ public class MainActivity extends Activity {
                 });
         needProblem();
         ask("Say you climbed it: tap *\u2713*.", () -> seenOf(sentButtons), () -> Dlg.open("Sent \""));
-        ask("Tap how many goes it took. That logs the send, with a hooray.", null, () -> isSent(gWas) && !Dlg.any())
+        ask("Tap how many goes it took. That logs the send, with a hooray, and a cheer from your coach if you chose one.", null,
+                () -> isSent(gWas) && !Dlg.any())
                 .enter(() -> gWas = current).auto(() -> Dlg.tap("Flash"));
         tell("The \u2713 is filled in now, here and in the list, and the send is in your logbook. *Hide problems I've sent* in "
                 + "Filters takes sent problems out of the list.", () -> seenOf(sentButtons));
@@ -11618,6 +11714,9 @@ public class MainActivity extends Activity {
                 .auto(() -> Dlg.press(ok));
         tell("You have 20 seconds to get on the wall. Then the first holds flash and it begins. The bar says which holds are for "
                 + "the hands and which for the feet, and counts the time.", () -> modeBox);
+        tell("Your coach climbs the route with you. On the picture it moves to every new hold as it lights: its hands on the "
+                + "holds for the hands, its feet on the holds for the feet, or with *any feet* wherever its legs reach.", () -> board)
+                .when(() -> picking == 4 && coach() != null);
         ask("Tap *Pause* in the bar.", () -> inBar("Pause"), () -> picking == 4 && endStage == 3);
         ask("And *Go* to carry on.", () -> inBar("Go"), () -> picking == 4 && endStage != 3).when(() -> picking == 4);
         ask("End it with *\u2715* (it asks first when you are well into it).", () -> inBar("\u2715"), () -> picking != 4 && !Dlg.any())
@@ -11636,7 +11735,10 @@ public class MainActivity extends Activity {
                 .when(() -> tool("rest") && resting());
         ask("Tap *\uD83D\uDD90 Beta*: the app works out which hand goes to which hold.", () -> inTools("\uD83D\uDD90 Beta"),
                 () -> betaMoves != null).when(() -> tool("beta"));
-        ask("*move \u25B6* (or *\u25B6*) lights the moves one at a time. *Edit* lets you put in your own beta, which is then the one "
+        tell("Your coach is on the wall and climbs the problem by this beta, over and over. The beta says where the hands go; the "
+                + "feet are the coach's own, where its legs reach, so another coach climbs it another way.", () -> board)
+                .when(() -> tool("beta") && betaMoves != null && coach() != null);
+        ask("*move \u25B6* (or *\u25B6*) lights the moves one at a time, and your coach makes each move. *Edit* lets you put in your own beta, which is then the one "
                 + "shown. Close the beta with *\u2715*.", () -> inBar("\u2715"), () -> betaMoves == null && betaEdit == null)
                 .when(() -> tool("beta") && betaMoves != null).auto(this::closeBeta);
         ask("Tap *\u25B6 Video*.", () -> inTools("\u25B6 Video"), () -> Dlg.open("Videos")).when(() -> tool("video"));
@@ -11731,7 +11833,8 @@ public class MainActivity extends Activity {
         ask("From the top: whether a problem lights as soon as you tap it; connecting the boards; letting other phones use the "
                 + "board too; which hold sets are on the wall; the logbook; a check for new problems; the backup; problems to and "
                 + "from a file; sharing with someone nearby; Set up; the short Tutorial, this Walkthrough, and Help. "
-                + "Close the menu: tap beside it.", null, () -> menuPopup == null).auto(() -> {
+                + "While the music plays in here (*Climb with music*), the menu also has *\u266A Next track*, *\u266A Change album\u2026* "
+                + "and *\u266A Music off*. Close the menu: tap beside it.", null, () -> menuPopup == null).auto(() -> {
                     if (menuPopup != null) menuPopup.dismiss();
                 });
         tell("*Help* in that menu has the whole app in writing, to read up on anything.");
@@ -11767,6 +11870,9 @@ public class MainActivity extends Activity {
         tell("*Save my problems to a file* and *Import problems from a file* move your problems by hand. *Share climbs with someone "
                 + "nearby\u2026* sends them to another phone on the same Wi-Fi, or as a file by Quick Share or Bluetooth.");
         tell("*Check for new problems* looks for a newer list of problems for the boards and adds what is new.");
+        tell("Board Lights also runs in a web browser, on an iPhone too, to look problems up and set your own, and as a program on "
+                + "a Linux or Windows computer that lights the wall over Bluetooth. Both have the problems and your own, not the "
+                + "AI, the games or the coaches. The *Board Lights* link on the start screen leads to the page that says how.");
         tell("That was the whole app. This walkthrough opens again at any part from the start screen or the \u22EE menu, and *Help* "
                 + "there has it all in writing. Have a good session!");
         gWhen = null;
@@ -11911,6 +12017,12 @@ public class MainActivity extends Activity {
                     + "Tap Next to go on, or Skip.", null, null));
             s.add(new Tour.Step("This is the start screen. \"Set up\" is where you choose the boards you have and which buttons "
                     + "you want to see. \"Tutorial\" shows this tour again.", () -> welcome == null ? null : welcome.findViewWithTag("setup"), null));
+            s.add(new Tour.Step("The start screen plays music the app makes itself. The speaker mutes it, \"Change album\" has "
+                    + "17 albums, each in another kind of electronic music, and \"Climb with music\" keeps it playing while you climb.",
+                    () -> welcome == null ? null : welcome.findViewWithTag("album"), null));
+            s.add(new Tour.Step("\"Choose your climbing coach\" puts a cartoon coach on the screen. It cheers you on, and on the "
+                    + "wall it climbs a problem's beta and the endless \u221E Climb, hold by hold.",
+                    () -> welcome == null ? null : welcome.findViewWithTag("coach"), null));
             s.add(new Tour.Step("Begin opens your wall.", () -> welcome == null ? null : welcome.findViewWithTag("begin"), this::enter));
         } else {
             s.add(new Tour.Step("A one-minute tour: the pointer shows each thing and taps it for you. Tap Next to go on, or Skip.",
@@ -11927,6 +12039,7 @@ public class MainActivity extends Activity {
         List<String> can = new ArrayList<>();
         can.add("set your own problem with \"+ New\"");
         if (tool("ai")) can.add("let the AI set one");
+        if (tool("ai")) can.add("climb an endless route with \"\u221E Climb\"");
         if (tool("lists")) can.add("keep lists and circuits");
         if (tool("queue")) can.add("share a queue with your friends");
         if (tool("games")) can.add("play a game");
@@ -11945,7 +12058,7 @@ public class MainActivity extends Activity {
                 + "and \u2661 keeps a favourite.", () -> sideCol.isShown() ? sideCol : navBar, null));
         List<String> with = new ArrayList<>();
         if (tool("rest")) with.add("a rest timer shown on the wall");
-        if (tool("beta")) with.add("the beta (which hand goes where)");
+        if (tool("beta")) with.add("the beta (which hand goes where, climbed by your coach if you chose one)");
         if (tool("video")) with.add("videos");
         if (tool("queue")) with.add("the queue");
         if (tool("lists")) with.add("your lists");
@@ -11953,7 +12066,8 @@ public class MainActivity extends Activity {
         if (!with.isEmpty()) {
             s.add(new Tour.Step("For the open problem: " + android.text.TextUtils.join(", ", with) + ".", () -> toolRow, null));
         }
-        s.add(new Tour.Step("\u2302 Home goes back to the start screen, for Set up and this tour. That's it. Have a good session!",
+        s.add(new Tour.Step("\u2302 Home goes back to the start screen, for Set up, the music and its albums, your climbing "
+                + "coach and this tour. That's it. Have a good session!",
                 () -> pillHome, null));
         tour = new Tour(this, s, () -> {
             touring = false;

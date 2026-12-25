@@ -36,7 +36,8 @@ and since version 4 it also works on any MoonBoard, for example at a gym. For pr
   while you climb; and a **hooray** when you log a send.
 - **A climbing coach:** twelve cartoon coaches to choose from, each drawn to its own height and
   build. Yours stands on the screen where there is room, says something now and then, cheers a
-  send, and climbs a problem's beta on the wall to show the moves.
+  send, and climbs on the wall: a problem's beta, to show the moves, and the endless **∞ Climb**,
+  hold by hold as the lights change.
 - **Also in a browser and on a desktop computer:** a smaller version that runs in any browser, an
   iPhone's included (added to its home screen), for finding, setting and logging problems; it
   lights the wall from Chrome or Edge, or through a small desktop program for Linux and Windows.
@@ -96,11 +97,16 @@ to it.
 **? Tutorial** walks through the app in about a minute: a pointer goes to each thing on the real
 screen and taps it. It starts by itself the first time and after each update, and has a Skip
 button. Nothing is lit or saved while it runs. In the app, **⌂ Home** comes back to this screen.
+Since 4.22 it also points out the music's buttons (the speaker, **Change album**, **Climb with
+music**) and **Choose your climbing coach**.
 
 **Walkthrough** (since 4.20) is the long one, and here you do the tapping. A card on the real
 screen says what to tap and an orange ring goes around it; when the app sees that you did it, the
 next step comes by itself. It never starts by itself: tap **Walkthrough** on the start screen, or
-**⋮ → Walkthrough: try it all yourself**. It has about 125 steps in 16 parts:
+**⋮ → Walkthrough: try it all yourself**. It has about 135 steps in 16 parts. Since 4.22 you tap
+**Change album**, **Climb with music** and **Choose your climbing coach** yourself in part 1, and
+the parts on sends, the beta, the endless route and the ⋮ menu say what the coach and the music
+do there; the last part mentions the browser and desktop versions. The parts:
 
 1. The start screen
 2. Your board and its lights
@@ -309,6 +315,19 @@ screen; **No coach** takes it away again (that is how the app starts).
   the tall ones climb with their knees and elbows bent more. The kicker is drawn under the
   board while a coach climbs, with "ft" on the footholds in use. The beta's numbers stay on top
   of the figure.
+- **On an endless climb** (since 4.22). Start an **∞ Climb** and the coach climbs it with you:
+  every time a new hold lights, it moves to it, one hand or foot at a time (a move takes a
+  little over a second, so it is there well before the next hold). With the feet shown, its
+  hands are on the holds marked L and R and its feet only on the holds lit for the feet, and on
+  the kicker at the bottom of the wall; while no hold is lit for the feet they stay where they
+  were, if they still reach. With **any feet** it stands on whatever holds of the wall its legs
+  reach best (of all the holds in reach it tries the ten that lie best, and the kicker). On a
+  climb of your own, which names no hands, the two newest holds are its hands, turn about. On
+  the test routes (twelve coaches, five walls, both angles, 172,800 stances) every hand and
+  foot was on a hold it may use: with the feet shown both feet were on for 80 stances in 100,
+  one for 17 and none for 3, with any feet both every time. Working a stance out takes 0.11 to
+  0.16 s on the 2017 tablet, on its own thread. The Endurance duel, with two routes at once,
+  has no coach on it.
 - They are **fan cartoons**, drawn by the app's own code from height, weight, hair and clothes
   (no pictures of anyone are in the app). The climbers have nothing to do with this app and have
   not approved it. What the cartoons say are jokes written for the app, not the climbers' words.
@@ -826,6 +845,9 @@ with the AI setter) is a route that goes on, for training on the board on screen
    until your hands are on rows 4 to 6, and sets off up again on other holds. A third of the ways up go
    straight up, a third on a diagonal, and a third some of each; one way down in three is
    straight down, the others go part of the way on a diagonal.
+
+With a coach chosen on the start screen, the coach climbs the route on the picture, moving to
+every new hold as it lights (since 4.22; see **Coaches** above).
 
 **The last six holds stay lit** (since 4.14; four before). The holds in use are lit, and behind
 them the ones you left last, six in all:
@@ -1356,7 +1378,10 @@ No music and no hooray play in these tests; `--es do music --ei album N --ei tra
 through a muted player, how fast the device makes a track (a 2017 tablet with a Snapdragon 425
 makes the first album's 19 to 39 times as fast as they play, the others' 12 to 21 times). The picture
 `--ei coach N` puts coach N on the screen for the picture, standing still, with `--es say WORDS`
-in its bubble; with `--es do tool:beta --ei step K` it is on the wall at move K. The picture
+in its bubble; with `--es do tool:beta --ei step K` it is on the wall at move K, and with
+`--es do endless:1:3:5 --ei wait 42000` on an endless route some holds in (the log says how
+long each stance took). `--es do hometour --ei step K` shows the short Tutorial on the start
+screen at step K. The picture
 goes to `Android/data/local.boardlights/files/` on the device. `.Test` only answers to `adb`: it
 asks for a permission that other apps can't have.
 
@@ -1406,6 +1431,7 @@ clears the board.
 | `release-1.24` | 4.19 (code 47) | **AI setter:** a hand hold is never below the start holds, on any board. The setters had learned from MoonBoard's own problems to list a low hold for the feet among the hand holds: 156 of 2,200 problems in 4.18 had one (42 of 120 on the Mini 2020, 12 in 100 on the mixed wall); now none has. **More like this** adds none either |
 | `release-1.25` | 4.20 (code 48) | **Walkthrough:** a long, optional tutorial in which you do every step yourself. A card on the real screen says what to tap, with a ring around it, and goes on when the app sees you did it; about 125 steps in 16 parts, from the start screen to the backup. Start it from the start screen or the ⋮ menu; it never starts by itself. **Music:** the start screen plays 24 techno tracks that the app's own synthesizer makes as they play (no sound files), with a mute button and a button for the next track. **Hooray** when you log a send (Set up turns it off). |
 | `release-1.26` | 4.21 (code 49) | **Hooray reworked:** the first one sounded distorted. Now three kinds to pick by ear in Set up (voices in harmony, a crowd, a chime, or none), softer and no louder than the music. **Music in random order,** drawn afresh every time it starts. **Climb with music** on the start screen keeps the music playing in the app; the ⋮ menu then has Next track, Change album and Music off. **Sixteen more albums** of 24 tracks, each in another kind of electronic music and named after another side of climbing (synthwave, chiptune, phonk, trap, industrial, glitch, trip hop, dub, downtempo, lo-fi, vaporwave, ambient, and four dark, bass-heavy ones: darksynth, synth metal, dark ambient, epic soundtrack): **Change album** on the start screen; the one you choose is what plays from then on. **Sixteen more albums** of 24 tracks, each in another kind of electronic music and named after another side of climbing (synthwave, chiptune, phonk, trap, industrial, glitch, trip hop, dub, downtempo, lo-fi, vaporwave, ambient, and four dark, bass-heavy ones: darksynth, synth metal, dark ambient, epic soundtrack): **Change album** on the start screen; the album you choose is what plays from then on. **Climbing coaches:** twelve cartoon coaches, each drawn to its own height and build; yours stands where the screen has room, speaks in speech bubbles, cheers a send, and climbs a problem's beta on the wall with feet it works out from its own reach. **Browser version** (`web/`): the problems of every MoonBoard, search and filters, a problem on its board, favourites, sends, your own problems, a backup file; it can be put on an iPhone's home screen and starts without a connection; lights from Chrome or Edge. **Desktop program** (`desktop/`) for Linux and Windows: runs the browser version in its own window and does the Bluetooth |
+| `release-1.27` | 4.22 (code 50) | **The coach climbs the endless climbs.** On an **∞ Climb** the coach is on the picture and moves to every new hold as it lights: hands on the hand holds, feet on the holds lit for the feet, or with any feet wherever its legs reach; on a climb of your own the two newest holds are its hands. **The Tutorial and the Walkthrough show what 4.21 added.** The Tutorial points out the music's buttons, the albums and the coach. In the Walkthrough you now tap Change album, Climb with music and Choose your climbing coach yourself, and its parts on sends, the beta, the endless route, the ⋮ menu and the end say what the coach and the music do there and mention the browser and desktop versions. |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

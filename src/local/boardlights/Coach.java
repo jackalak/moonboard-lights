@@ -609,15 +609,59 @@ final class Coach {
                     else s.lh = mid;
                 }
             }
-            feet(s, now, holds, kicker);
+            feet(s, now, holds, kicker, Integer.MAX_VALUE);
             out.add(s);
             now = s;
         }
         return out;
     }
 
-    /** Picks the footholds for these hands: the pair, the one or none that the body hangs best from. */
-    private void feet(Stance s, Stance before, float[][] holds, float[][] kicker) {
+    /** On a climb that goes on, the feet choose among this many holds at most (every pair of them is tried). */
+    private static final int LIVE_SPOTS = 10;
+
+    /**
+     * One more stance of a climb that comes hold by hold (an endless route): the hands are
+     * given, the feet are worked out as in climb() from what may be stood on.
+     *
+     * @param before the stance it comes from; null at the start
+     * @param lh     the hold under the left hand, {x, y}; null when that hand is on nothing
+     * @param holds  what the feet may stand on: the holds lit for them, or every hold of the wall
+     * @param keep   with no hold to stand on, the feet stay on the holds they have (a route that lights the feet's holds)
+     */
+    Stance step(Stance before, float[] lh, float[] rh, float[][] holds, float[][] kicker, boolean keep) {
+        Stance s = new Stance();
+        s.lh = lh;
+        s.rh = rh;
+        if (lh != null && rh != null && Math.abs(lh[0] - rh[0]) < 1 && Math.abs(lh[1] - rh[1]) < 1) {
+            // Two hands on one hold sit side by side.
+            s.lh = new float[]{lh[0] - 4, lh[1]};
+            s.rh = new float[]{rh[0] + 4, rh[1]};
+        }
+        float[][] from = holds;
+        if (keep && before != null && (holds == null || holds.length == 0)) {
+            // No hold is lit for the feet just now: they stay where they are, while they still reach.
+            List<float[]> stay = new ArrayList<>();
+            if (before.lf != null && before.lk < 0) stay.add(before.lf);
+            if (before.rf != null && before.rk < 0) stay.add(before.rf);
+            from = stay.toArray(new float[0][]);
+        }
+        feet(s, before == null ? new Stance() : before, from, kicker, LIVE_SPOTS);
+        return s;
+    }
+
+    /** How well a hold lies for a foot, before any is tried: less is better. The holds stood on now come first. */
+    private static float rank(float[] f, Stance was, float wantX, float wantY, float half) {
+        if (f == was.lf || f == was.rf) return -1;
+        float dx = Math.max(0, Math.abs(f[0] - wantX) - half), dy = f[1] - wantY;
+        return dx * dx + dy * dy;
+    }
+
+    /**
+     * Picks the footholds for these hands: the pair, the one or none that the body hangs best from.
+     *
+     * @param most of the holds in reach, how many are tried at most
+     */
+    private void feet(Stance s, Stance before, float[][] holds, float[][] kicker, int most) {
         float low = -Float.MAX_VALUE, top = Float.MAX_VALUE, handX = 0;
         int hands = 0;
         for (int k = 0; k < 2; k++) {
@@ -643,6 +687,25 @@ final class Coach {
                 spots.add(f);
                 kick.add(pass == 0 ? -1 : i);
             }
+        }
+        if (spots.size() > most) {
+            // Too many to try every pair (any feet on an endless climb: the whole wall). Kept are
+            // the holds it stands on now, and those nearest to where the feet hang best.
+            final float wantX = handX, wantY = top + 0.9f * arm + back + 0.6f * leg, half = 0.3f * leg;
+            final List<float[]> all = spots;
+            final Stance was = before;
+            List<Integer> order = new ArrayList<>();
+            for (int i = 0; i < all.size(); i++) order.add(i);
+            java.util.Collections.sort(order, (p, q) -> Float.compare(rank(all.get(p), was, wantX, wantY, half),
+                    rank(all.get(q), was, wantX, wantY, half)));
+            List<float[]> nearSpots = new ArrayList<>();
+            List<Integer> nearKick = new ArrayList<>();
+            for (int i = 0; i < most; i++) {
+                nearSpots.add(spots.get(order.get(i)));
+                nearKick.add(kick.get(order.get(i)));
+            }
+            spots = nearSpots;
+            kick = nearKick;
         }
         Stance best = null;
         float bestScore = Float.MAX_VALUE;

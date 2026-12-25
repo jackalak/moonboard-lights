@@ -200,6 +200,20 @@ public class BoardView extends View {
     private long climbHeadAt;
     /** For a test's picture: nothing moves, a step is shown as it ends. */
     static boolean climbStill;
+    // On an endless climb the route comes hold by hold, and so do the coach's stances (climbLive).
+    private boolean live;
+    private Coach.Stance liveA, liveB;
+    /** Stances that came while a move was still being made: made one after another. */
+    private final java.util.ArrayDeque<Coach.Stance> liveNext = new java.util.ArrayDeque<>();
+    private String liveKey = "";
+    /** The stance worked out last, for the next to come from: one box for each climb, touched by the worker only. */
+    private volatile Coach.Stance[] liveChain;
+    /** One array for each hold, so that a foot that stays where it is is known as the same hold. */
+    private final java.util.Map<String, float[]> livePlaces = new java.util.HashMap<>();
+    private float[][] liveAll, liveKicker;
+    private java.util.concurrent.ThreadPoolExecutor liveQueue;
+    /** For the tests: how long the last stance took to work out, in ms, and how many there were. */
+    static volatile int liveMs, liveCount;
 
     /**
      * Puts a coach on the wall to climb these moves, or takes it off (null).
@@ -213,6 +227,11 @@ public class BoardView extends View {
         boolean was = climber != null;
         climb = null;
         climber = null;
+        live = false;
+        liveA = liveB = null;
+        liveNext.clear();
+        liveChain = null;
+        liveKey = "";
         climbA = climbB = null;
         climbHeadKnown = false;
         climbAt = climbFrom = -1;
@@ -239,18 +258,7 @@ public class BoardView extends View {
         }
         final List<float[]> kick = new java.util.ArrayList<>();
         final List<String> names = new java.util.ArrayList<>();
-        float[][] k = Kicker.of(rows);
-        int upper = Kicker.upper(rows);
-        float high = rows == 12 ? 0.75f : 1.15f;
-        for (String set : mixed() ? Board.WALL_SETS : new String[]{setup}) {
-            if (mixed() && Board.isShifted(set)) continue;
-            char side = mixed() ? Board.side(set) : 'A';
-            for (int i = 0; i < k.length; i++) {
-                kick.add(new float[]{(boardLeft(set) + k[i][0] + 0.5f) * Coach.HOLE,
-                        (rows + 0.6f + high * (upper == k.length ? 0.5f : i < upper ? 0.3f : 0.72f)) * Coach.HOLE});
-                names.add(side + String.valueOf(i));
-            }
-        }
+        kickerPlaces(kick, names);
         climber = c;
         climbFirst = Math.max(0, Math.min(tokens.size() - 1, starts - 1));
         invalidate();
@@ -273,6 +281,153 @@ public class BoardView extends View {
         }, "coach-climb");
         t.setPriority(Thread.NORM_PRIORITY - 1);
         t.start();
+    }
+
+    /** The kicker's footholds, where the coach's feet find them ({x, y}), and their names: side + number. */
+    private void kickerPlaces(List<float[]> kick, List<String> names) {
+        final int rows = rows();
+        float[][] k = Kicker.of(rows);
+        int upper = Kicker.upper(rows);
+        float high = rows == 12 ? 0.75f : 1.15f;
+        for (String set : mixed() ? Board.WALL_SETS : new String[]{setup}) {
+            if (mixed() && Board.isShifted(set)) continue;
+            char side = mixed() ? Board.side(set) : 'A';
+            for (int i = 0; i < k.length; i++) {
+                kick.add(new float[]{(boardLeft(set) + k[i][0] + 0.5f) * Coach.HOLE,
+                        (rows + 0.6f + high * (upper == k.length ? 0.5f : i < upper ? 0.3f : 0.72f)) * Coach.HOLE});
+                names.add(side + String.valueOf(i));
+            }
+        }
+    }
+
+    /**
+     * Puts a coach on the wall that climbs as the holds come (an endless climb: climbLive says
+     * where the hands are after every new hold), or takes it off (null).
+     */
+    public void setLiveClimber(Coach c) {
+        setClimber(null, null, null, 0);
+        livePlaces.clear();
+        liveAll = null;
+        if (c == null) return;
+        List<float[]> kick = new java.util.ArrayList<>();
+        List<String> names = new java.util.ArrayList<>();
+        kickerPlaces(kick, names);
+        liveKicker = kick.toArray(new float[0][]);
+        climbKick = names.toArray(new String[0]);
+        liveChain = new Coach.Stance[1];
+        climber = c;
+        live = true;
+        invalidate();
+    }
+
+    /** Whether this coach is on the wall for a climb that comes hold by hold. */
+    public boolean liveClimber(Coach c) {
+        return live && climber == c;
+    }
+
+    /** How far right a hold is on the wall, in holds (to tell which of two is the left one). */
+    public float wallX(String token) {
+        return u(Board.setOf(token, setup), Board.col(Board.holdOf(token)));
+    }
+
+    private float[] livePlace(String token) {
+        float[] p = livePlaces.get(token);
+        if (p == null) {
+            String set = Board.setOf(token, setup), h = Board.holdOf(token);
+            if (Board.row(h) > rows()) return null;
+            p = new float[]{u(set, Board.col(h)) * Coach.HOLE, v(set, Board.row(h)) * Coach.HOLE};
+            livePlaces.put(token, p);
+        }
+        return p;
+    }
+
+    /** Every hold on the wall, our own jugs with them: what any feet may stand on. */
+    private float[][] liveAll() {
+        if (liveAll == null) {
+            List<float[]> all = new java.util.ArrayList<>();
+            for (String set : mixed() ? Board.WALL_SETS : new String[]{setup}) {
+                for (int c = 0; c < Board.COLS; c++) {
+                    for (int r = 1, rows = rows(); r <= rows; r++) {
+                        String h = Board.name(c, r);
+                        if (!Board.hasHold(set, h) && !Board.jugSpot(set, h)) continue;
+                        float[] p = livePlace(mixed() ? Board.canonicalToken(set + ":" + h) : h);
+                        if (p != null) all.add(p);
+                    }
+                }
+            }
+            liveAll = all.toArray(new float[0][]);
+        }
+        return liveAll;
+    }
+
+    /**
+     * The next move of the coach that climbs as the holds come: it goes to these holds.
+     *
+     * @param left   the hold under the left hand, as problems name it; null when that hand has none yet
+     * @param feet   the holds lit for the feet; null for any feet: every hold on the wall
+     * @param ground whether the feet may stand on the kicker
+     */
+    public void climbLive(String left, String right, final List<String> feet, boolean ground) {
+        if (!live || climber == null) return;
+        String key = left + "|" + right + "|" + feet + "|" + ground;
+        if (key.equals(liveKey)) return;        // the same holds as before: nothing moves
+        liveKey = key;
+        final float[] lh = left == null ? null : livePlace(left), rh = right == null ? null : livePlace(right);
+        if (lh == null && rh == null) return;
+        final float[][] holds;
+        if (feet == null) {
+            holds = liveAll();
+        } else {
+            List<float[]> l = new java.util.ArrayList<>();
+            for (String t : feet) {
+                float[] p = livePlace(t);
+                if (p != null) l.add(p);
+            }
+            holds = l.toArray(new float[0][]);
+        }
+        final float[][] kick = ground ? liveKicker : new float[0][];
+        final Coach c = climber;
+        final Coach.Stance[] chain = liveChain;
+        final int run = climbRun;
+        if (liveQueue == null) {
+            // One at a time and in order: every stance comes from the one before. The thread goes when there is nothing to do.
+            liveQueue = new java.util.concurrent.ThreadPoolExecutor(1, 1, 8, java.util.concurrent.TimeUnit.SECONDS,
+                    new java.util.concurrent.LinkedBlockingQueue<Runnable>(), r -> {
+                        Thread t = new Thread(r, "coach-live");
+                        t.setDaemon(true);
+                        t.setPriority(Thread.NORM_PRIORITY - 1);
+                        return t;
+                    });
+            liveQueue.allowCoreThreadTimeOut(true);
+        }
+        liveQueue.execute(() -> {
+            if (chain != liveChain) return;     // that climb is over
+            final Coach.Stance st;
+            long began = android.os.SystemClock.uptimeMillis();
+            try {
+                st = c.step(chain[0], lh, rh, holds, kick, feet != null);
+            } catch (RuntimeException e) {
+                android.util.Log.w("BoardLights", "coach live", e);
+                return;
+            }
+            chain[0] = st;
+            liveMs = (int) (android.os.SystemClock.uptimeMillis() - began);
+            liveCount++;
+            if (climbStill) android.util.Log.i("BoardLights", "coach live: stance " + liveCount + " worked out in " + liveMs + " ms, feet on " + st.feet());
+            post(() -> {
+                if (run != climbRun || !live) return;
+                if (liveB == null || climbStill) {
+                    liveA = liveB = st;
+                    liveNext.clear();
+                    climbSince = android.os.SystemClock.uptimeMillis();
+                } else {
+                    liveNext.add(st);
+                    // Held up for a while: it does not climb all it missed, it goes on from where the route is.
+                    while (liveNext.size() > 3) liveNext.poll();
+                }
+                invalidate();
+            });
+        });
     }
 
     /** The step of the beta the coach shows: it makes that move. -1: it climbs the whole problem, over and over. */
@@ -298,9 +453,25 @@ public class BoardView extends View {
     /** Which two stances the coach is between at this moment, and how far. */
     private void climbFrame() {
         climbA = climbB = null;
-        if (climber == null || climb == null || climb.isEmpty() || problem == null || dark || pixels != null) return;
-        int n = climb.size();
+        if (climber == null || problem == null || dark || pixels != null) return;
         long now = android.os.SystemClock.uptimeMillis();
+        if (live) {
+            // From where it was to where the newest hold took it.
+            if (liveB == null) return;
+            float t = climbStill ? 1 : Math.min(1f, (now - climbSince) / 1300f);
+            if (t >= 1 && !liveNext.isEmpty()) {
+                liveA = liveB;
+                liveB = liveNext.poll();
+                climbSince = now;
+                t = 0;
+            }
+            climbB = liveB;
+            climbA = liveA == null ? liveB : liveA;
+            climbT = t;
+            return;
+        }
+        if (climb == null || climb.isEmpty()) return;
+        int n = climb.size();
         if (climbAt >= 0) {
             climbB = climb.get(Math.min(climbAt, n - 1));
             climbA = climbFrom >= 0 ? climb.get(Math.min(climbFrom, n - 1)) : climbB;
@@ -354,7 +525,7 @@ public class BoardView extends View {
         climbHead[1] = panY + zoom * (oy + (p.y[Coach.HEAD] - climber.headRy * 1.4f) * s);
         climbHeadKnown = true;
         climbHeadAt = now;
-        if (!climbStill) postInvalidateDelayed(climbAt >= 0 && climbT >= 1 && climbB.feet() == 2 ? 250 : 33);
+        if (!climbStill) postInvalidateDelayed((live || climbAt >= 0) && climbT >= 1 && climbB.feet() == 2 ? 250 : 33);
     }
 
     /** Where the board is drawn inside this view (beside it the view is empty). False before the first draw. */
