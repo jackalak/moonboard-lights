@@ -208,8 +208,38 @@ final class Welcome {
         }
     }
 
-    /** Builds the screen. begin runs when Begin is pressed. */
-    static View build(final Activity a, String version, boolean homeWall, final Runnable begin, final Runnable setup, final Runnable tour) {
+    /** The start screen's music, as the screen needs it. */
+    interface Sound {
+        /** The button with the speaker: music on or off. */
+        void toggle();
+
+        /** The button with the track's name: on to the next one. */
+        void next();
+    }
+
+    private static java.lang.ref.WeakReference<TextView> muteButton, trackButton;
+
+    /** Shows whether the music is on and what is playing. */
+    static void music(View screen, boolean on, String playing) {
+        if (screen == null) return;
+        // Kept here: the two are put into the screen only once its size is known, so a search of the screen misses them.
+        View mute = muteButton == null ? null : muteButton.get(), track = trackButton == null ? null : trackButton.get();
+        if (mute instanceof TextView) {
+            ((TextView) mute).setText(on ? "\uD83D\uDD0A" : "\uD83D\uDD07");
+            mute.setContentDescription(on ? "Music is on: tap to mute it" : "Music is off: tap to turn it on");
+        }
+        if (track instanceof TextView) ((TextView) track).setText(playing);
+    }
+
+    /** The three small buttons share a row: their words shrink to fit rather than being cut off. */
+    private static void fit(Activity a, TextView t) {
+        t.setPadding(dp(a, 5), 0, dp(a, 5), 0);
+        t.setAutoSizeTextTypeUniformWithConfiguration(10, 15, 1, TypedValue.COMPLEX_UNIT_SP);
+    }
+
+    /** Builds the screen. begin runs when Begin is pressed, guide starts the long walkthrough. */
+    static View build(final Activity a, String version, boolean homeWall, final Runnable begin, final Runnable setup, final Runnable tour,
+                      final Runnable guide, final Sound sound) {
         final LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         final FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -261,6 +291,28 @@ final class Welcome {
         set.setTag("setup");
         final TextView learn = button(a, "? Tutorial", 15, 0x33FFFFFF, Color.WHITE, Color.WHITE);
         learn.setOnClickListener(v -> tour.run());
+        // The long one, where you do the tapping yourself.
+        final TextView walk = button(a, "Walkthrough", 15, 0x33FFFFFF, Color.WHITE, Color.WHITE);
+        walk.setOnClickListener(v -> guide.run());
+        walk.setTag("guide");
+        walk.setContentDescription("Walkthrough: try every part of the app yourself");
+        fit(a, set);
+        fit(a, learn);
+        fit(a, walk);
+        // The music: a button to mute it, and the track's name, which goes on to the next one.
+        final TextView mute = button(a, "\uD83D\uDD0A", 16, 0x33000000, 0x99FFFFFF, Color.WHITE);
+        mute.setTag("mute");
+        mute.setOnClickListener(v -> sound.toggle());
+        final TextView track = button(a, "", 12.5f, 0x33000000, 0x99FFFFFF, 0xFFE6E6E6);
+        track.setTag("track");
+        muteButton = new java.lang.ref.WeakReference<>(mute);
+        trackButton = new java.lang.ref.WeakReference<>(track);
+        track.setOnClickListener(v -> sound.next());
+        final LinearLayout tune = new LinearLayout(a);
+        tune.addView(mute, new LinearLayout.LayoutParams(dp(a, 54), ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        tl.leftMargin = dp(a, 8);
+        tune.addView(track, tl);
         final Videos videos = new Videos(a);
 
         FrameLayout all = new FrameLayout(a) {
@@ -275,7 +327,8 @@ final class Welcome {
                     col.setPadding(dp(a, 14), dp(a, 6), dp(a, 14), dp(a, 6));
                     col.addView(videos, under(a, -1, 0));
                     col.addView(row(a, 42, pi, app, play, apple, club, shop), under(a, -1, 6));
-                    col.addView(row(a, 48, row(a, 48, set, learn), tube, go), under(a, -1, 8));
+                    col.addView(tune, under(a, 32, 6));
+                    col.addView(row(a, 48, row(a, 48, set, learn, walk), tube, go), under(a, -1, 6));
                     col.addView(not, under(a, -1, 5));
                     return;
                 }
@@ -290,12 +343,9 @@ final class Welcome {
                 col.addView(from, under(a, -1, 8));
                 col.addView(row(a, 40, play, apple), under(a, -1, 5));
                 col.addView(row(a, 40, club, shop), under(a, -1, 6));
-                if (roomy) {
-                    col.addView(row(a, 54, row(a, 54, set, learn), go), under(a, -1, 10));
-                } else {
-                    col.addView(row(a, 44, set, learn), under(a, -1, 10));
-                    col.addView(row(a, 56, go), under(a, -1, 8));
-                }
+                col.addView(tune, under(a, 36, 8));
+                col.addView(row(a, roomy ? 48 : 44, set, learn, walk), under(a, -1, 8));
+                col.addView(row(a, 56, go), under(a, -1, 8));
                 col.addView(not, under(a, -1, 7));
             }
 

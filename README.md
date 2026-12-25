@@ -28,6 +28,10 @@ and since version 4 it also works on any MoonBoard, for example at a gym. For pr
   - **Moonboard B** (right, a Raspberry Pi; see the `moonboard-pi` repo): 2017, with 2019 half a
     hold down and to the right.
 - **Every screen:** phones upright and on their side, folding phones, small and large tablets.
+- **Two ways to learn it:** a one-minute **tutorial** that taps for you, and a long
+  **walkthrough** in which you do every step yourself.
+- **Its own music:** 24 techno tracks on the start screen, made by a small synthesizer inside the
+  app (no sound files), with a mute button; and a **hooray** when you log a send.
 
 Android 10 (API 29) or newer.
 
@@ -78,10 +82,61 @@ to it.
   videos, lights off) can be hidden, so the screen only has what you use.
 - **Holds on the wall**, **Missing or broken holds** and the **Light test** (see below).
 - **Sound when you press Begin:** pick any sound file on the device.
+- **Hooray when you log a send:** on or off.
 
 **? Tutorial** walks through the app in about a minute: a pointer goes to each thing on the real
 screen and taps it. It starts by itself the first time and after each update, and has a Skip
 button. Nothing is lit or saved while it runs. In the app, **⌂ Home** comes back to this screen.
+
+**Walkthrough** (since 4.20) is the long one, and here you do the tapping. A card on the real
+screen says what to tap and an orange ring goes around it; when the app sees that you did it, the
+next step comes by itself. It never starts by itself: tap **Walkthrough** on the start screen, or
+**⋮ → Walkthrough: try it all yourself**. It has about 125 steps in 16 parts:
+
+1. The start screen
+2. Your board and its lights
+3. The list: search, filters, sort
+4. Find by hold
+5. Open a problem and light it
+6. Sends, favourites, logbook
+7. Set a problem of your own
+8. The AI setter
+9. ∞ Climb: the endless route
+10. Rest timer, beta, videos
+11. Lists, circuits, sessions, queue
+12. Random pick and games
+13. A message on the board
+14. Lights off and the ⋮ menu
+15. Set up
+16. Backup, sharing and help
+
+You choose the part to start at, and the parts you went through get a ✓. On the card: **Skip**
+passes a step, **Stop** ends the walkthrough (it carries on from that part next time), **⇅** moves
+the card to the other end of the screen, and a tap on the part's name jumps to another part. While
+a dialog is open, the step is written at the top of the dialog. Steps for buttons you have
+switched off, or that your screen doesn't have, are left out.
+
+What you do in the walkthrough is real: the lights light, and what you save is saved. Where it has
+you make something (a problem, a list, a send), a later step has you take it out again, and you
+can skip that step to keep it. The problem it has you save is deleted together with its copy for
+the other wall angle.
+
+**Music.** While the start screen is in front the app plays its own music: 24 techno tracks,
+between 120 and 148 beats a minute, about 69 minutes in all. There are no sound files: a small
+synthesizer in the app (drums, bass, arpeggio, lead, chords, echo) makes each track as it plays,
+from a score of a few lines. **🔊** mutes the music and the app remembers that; the button beside
+it names the track and goes on to the next one. Each time the screen opens it starts with the
+track after the last one. It stops when you press Begin, and it does not start over music that is
+already playing on the device (tap the track button to hear ours instead).
+
+| | | | |
+|---|---|---|---|
+| 1 Chalk Up | 2 Send Train | 3 Dyno | 4 Crimp Machine |
+| 5 Heel Hook | 6 Top Out | 7 Campus Rung | 8 Flash Pump |
+| 9 Beta Break | 10 Sloper Groove | 11 Deadpoint | 12 Lock Off |
+| 13 Barn Door | 14 Solar Garage | 15 Project | 16 Last Go Best Go |
+| 17 Tape Up | 18 Skin Left | 19 Core Tension | 20 Toe Catch |
+| 21 Cut Loose | 22 Match the Finish | 23 Night Session | 24 Gaston |
 
 Board Lights is inspired by MoonBoard but is not affiliated with MoonBoard or Moon Climbing.
 
@@ -139,6 +194,9 @@ and sends show whatever the angle and the hold sets on the wall.
 
 ### Sends, favourites and the logbook
 - **✓** logs the problem as sent and asks how many goes it took. Tap it again to remove the send.
+  A logged send gets a **hooray** (a small crowd, clapping and a whistle, made by the app's own
+  synthesizer). It follows the media volume, and **Set up → Hooray when you log a send** turns it
+  off.
 - **♡** keeps a favourite.
 - Sent problems get a green ✓ in the list and favourites a red ♥.
 - **⋮ → My logbook** shows your sends on this board: how many, flashes, hardest grade, sends per
@@ -1005,6 +1063,10 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `src/local/boardlights/Route.java` | An endless climb set by hand, as it is kept |
 | `src/local/boardlights/Videos.java` | The start screen's row of the channel's latest videos |
 | `src/local/boardlights/Welcome.java`, `assets/home.jpg` | The start screen and its picture (the Real World Climbing channel's banner) |
+| `src/local/boardlights/Tour.java` | The one-minute tutorial: a veil, a card and a pointer that taps for you |
+| `src/local/boardlights/Guide.java`, `Dlg.java` | The walkthrough: the card and the ring over the real screen, and the dialogs' builder, which knows which dialogs are open and writes the step into them. The steps themselves are in `MainActivity` (`guideSteps`) |
+| `src/local/boardlights/Synth.java`, `Songs.java`, `Music.java` | The start screen's music: the synthesizer (plain Java, so a computer can render every track to a file and measure it), the 24 tracks as scores, and the player |
+| `src/local/boardlights/Cheer.java` | The hooray for a send: seven voices, clapping and a whistle, synthesized |
 | `tools/backup_server.py` | The backup server |
 | `data/holds_*.txt` | Hold positions per board |
 | `docs/` | Pictures |
@@ -1022,7 +1084,12 @@ adb shell am start -n local.boardlights/.Test --es shot phone --ei w 360 --ei h 
 
 `w` and `h` are the screen size in dp; `--es board home:2024` or `gym:mini2025` picks the board;
 `do` is `problem`, `edit`, `ai:<board or mix2>`, `message`, `sync` or `update`; `--ez save true`
-saves the problem in the editor first; `--ei show N` picks the Show filter. The picture
+saves the problem in the editor first; `--ei show N` picks the Show filter. `--es do guide` runs
+the walkthrough with a stand-in doing each step in the user's place (`--ei part N` starts at a
+part, `--ei stop N` stops at step N for the picture) and writes to the log what each step came to.
+No music and no hooray play in these tests; `--es do music --ei track N` measures, through a muted
+player, how fast the device makes a track (a 2017 tablet with a Snapdragon 425 makes them 19 to 39
+times as fast as they play). The picture
 goes to `Android/data/local.boardlights/files/` on the device. `.Test` only answers to `adb`: it
 asks for a permission that other apps can't have.
 
@@ -1070,6 +1137,7 @@ clears the board.
 | `release-1.22` | 4.17 (code 45) | **Guess has new networks.** A single board has one of its own, fitted on that board's problems alone, in which every hold has its own numbers and a window of three holds slides along the climb. The mixed wall has one for all four boards: no hold has numbers of its own in it, each goes in as what its own set's labels and problems say of it (how it is held from the side the hand comes from, its measured harder side, its room, how hard it is). On problems left out the app is now 0.68 grades off at 40° (it was 0.70) and 1.01 at 25° (1.07). How far the mixed-wall one can be trusted was tested four ways, since nobody ever logged a grade on two boards: see [The grade guess](#the-grade-guess). **Filters:** changing a filter while a problem has the screen goes back to the list |
 | `release-1.23` | 4.18 (code 46) | **∞ Climb:** across the top two low foot holds light first, about six rows under the top row, and a hand goes on two columns a move (91 to 100 in 100 of the moves on a full wall). On the way down the hands never go below row 4 and stop on rows 4 to 6; the feet go on to rows 1 to 3 and then to the kicker, and the foot holds go out one by one until only the two hand holds are lit. A lap with the feet shown is about 24 holds, down from 28. **AI setter on the mixed wall:** a problem starts anywhere along the wall, on a hold MoonBoard problems start on, rows 3 to 7; before, none started on the outer third of either board. A problem that starts on the outer half of a board may stay on that board; from the inner half it uses both. `assets/holds.tsv` has a column for how many problems start on each hold |
 | `release-1.24` | 4.19 (code 47) | **AI setter:** a hand hold is never below the start holds, on any board. The setters had learned from MoonBoard's own problems to list a low hold for the feet among the hand holds: 156 of 2,200 problems in 4.18 had one (42 of 120 on the Mini 2020, 12 in 100 on the mixed wall); now none has. **More like this** adds none either |
+| `release-1.25` | 4.20 (code 48) | **Walkthrough:** a long, optional tutorial in which you do every step yourself. A card on the real screen says what to tap, with a ring around it, and goes on when the app sees you did it; about 125 steps in 16 parts, from the start screen to the backup. Start it from the start screen or the ⋮ menu; it never starts by itself. **Music:** the start screen plays 24 techno tracks that the app's own synthesizer makes as they play (no sound files), with a mute button and a button for the next track. **Hooray** when you log a send (Set up turns it off). |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases
