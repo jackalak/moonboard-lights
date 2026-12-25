@@ -8,7 +8,7 @@ public class DumpMoves {
     static List<Moves.Hold> holds(String part, HoldInfo info, int angle) {
         List<Moves.Hold> l = new ArrayList<>();
         for (String h : part.split(",")) { if (h.isEmpty()) continue; int c = h.charAt(0) - 'A', r = Integer.parseInt(h.substring(1)); int pos = c * 18 + r - 1;
-            l.add(new Moves.Hold(c, r, info.arrow[pos], info.grade(pos, angle), h, info.room[pos], info.hard(pos, angle), false, info.fromLeft[pos], info.fromRight[pos])); }
+            l.add(new Moves.Hold(c, r, info.arrow[pos], info.grade(pos, angle), h, info.room[pos], info.hard(pos, angle), false, info.fromLeft[pos], info.fromRight[pos], info.sideLeft[pos], info.sideRight[pos])); }
         return l;
     }
     public static void main(String[] a) throws Exception {

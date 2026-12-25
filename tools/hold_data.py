@@ -7,7 +7,9 @@ The app reads it as HoldInfo.
 
 Columns: board, hold, arrow, how sure, usual grade x 10 at 40 degrees, at 25 degrees, room for two
 hands (0 to 100), hard to hold x 10 at 40 degrees, at 25 degrees, how the hold is held coming from
-the left, and coming from the right (0 down pull, 1 side pull, 2 gaston, 3 undercling, -1 not known).
+the left, and coming from the right (0 down pull, 1 side pull, 2 gaston, 3 undercling, -1 not known),
+and what coming to it from the left, and from the right, adds to the grade at 40 degrees, x 100
+(both empty where nothing is known about the hold's sides).
 
 It also keeps hold_labels.tsv (in the project's top folder): one row for every hold, in words, for
 people to read and to correct. This script fills in the rows that are missing from what it works
@@ -16,8 +18,16 @@ out, and never changes a row that is there. What the file says then wins over wh
   arrow            N NE E SE S SW W NW (the way the hold's arrow points on the wall), or ?
   from the left    down pull, side pull, gaston or undercling: how the hold is held when you come
   from the right   to it from that side. Left empty, they follow from the arrow (see RULE below).
+  harder from      "left 0.5": half a grade harder when you come to it from the left than from
+                   the right; "right 0.3"; "neither": the same from both sides. Filled in from
+                   the real problems (tools/hold_sides.tsv, made by tools/fit_window.py one board
+                   at a time) where they are clear. Left empty, the words of the two columns
+                   before it decide.
   two hands        yes, tight or no: can both hands be on it
   how good         easy (a jug), medium, or hard (small or slippery)
+
+The columns are found by their names in the first line, so a copy of the file from an older
+version (without "harder from") reads as well; the column is then added and filled in.
 
 A hold whose "two hands" or "how good" differs from what the numbers say gets the middle value of
 the word in the file (ROOM_AT, HARD_AT).
@@ -138,8 +148,12 @@ def room_for_two(board, probs, holds, sizes):
 # ---------------------------------------------------------------- the labels people can edit
 
 LABELS = os.path.join(HERE, '..', 'hold_labels.tsv')
-HEADER = ['board', 'hold', 'hold set', 'no. in set', 'arrow', 'from the left', 'from the right', 'two hands',
-          'how good', 'arrow from', 'note']
+HEADER = ['board', 'hold', 'hold set', 'no. in set', 'arrow', 'from the left', 'from the right', 'harder from',
+          'two hands', 'how good', 'arrow from', 'note']
+OLD_HEADER = [h for h in HEADER if h != 'harder from']          # the file as 4.15 wrote it
+SIDES = os.path.join(HERE, 'hold_sides.tsv')
+OTHER_SIDE = 'the problems say the other side is the harder one: worth a look at the hold'
+RANK = {0: 0, 1: 1, 3: 2, 2: 3}                                  # down pull < side pull < undercling < gaston
 DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
 GRIPS = ['down pull', 'side pull', 'gaston', 'undercling']
 # The arrow is moulded into the hold and points at its best edge, so the hold is pulled the other
@@ -164,22 +178,78 @@ def good_word(hard40):
 
 
 def read_labels():
-    """(board, hold) -> the row as a dict; and the rows in the file's order."""
+    """(board, hold) -> the row as a dict; and the rows in the file's order. Columns go by their names."""
     rows, by = [], {}
     if not os.path.exists(LABELS):
         return rows, by
-    with open(LABELS, encoding='utf-8') as f:
+    names = None
+    with open(LABELS, encoding='utf-8-sig') as f:
         for n, line in enumerate(f):
-            cells = [c.strip() for c in line.rstrip('\n').rstrip('\r').split('\t')]
-            if n == 0 and cells[:2] == HEADER[:2]:
+            cells = [c.strip().strip('"').strip() for c in line.rstrip('\n').rstrip('\r').split('\t')]
+            if n == 0 and [c.lower() for c in cells[:2]] == HEADER[:2]:
+                names = [c.lower() for c in cells]
                 continue
             if len(cells) < 2 or not cells[0]:
                 continue
-            cells += [''] * (len(HEADER) - len(cells))
-            row = dict(zip(HEADER, cells[:len(HEADER)]))
+            if names is None:
+                names = OLD_HEADER if len(cells) <= len(OLD_HEADER) else HEADER
+            row = {k: '' for k in HEADER}
+            for k, c in zip(names, cells):
+                if k in row:
+                    row[k] = c
+            row['_sides'] = 'harder from' in names              # the file has the column, filled in or not
             rows.append(row)
             by[(row['board'], row['hold'].upper())] = row
     return rows, by
+
+
+def read_sides():
+    """(board, hold) -> (uses from the left, from the right, harder from the right by, give or take, z), at 40 degrees."""
+    out = {}
+    if os.path.exists(SIDES):
+        for n, line in enumerate(open(SIDES)):
+            x = line.rstrip('\n').split('\t')
+            if n == 0 or len(x) < 8 or x[1] != '40':
+                continue
+            out[(x[0], x[2])] = (int(x[3]), int(x[4]), float(x[5]), float(x[6]), float(x[7]))
+    return out
+
+
+def side_word(m):
+    """What the real problems say about a hold's two sides, as the label file writes it; '' if they are not clear."""
+    if m is None:
+        return ''
+    nl, nr, d, pm, z = m
+    if min(nl, nr) >= 20 and abs(z) >= 2 and abs(d) >= 0.08:
+        return ('right ' if d > 0 else 'left ') + ('%.2f' % abs(d)).rstrip('0').rstrip('.')
+    if min(nl, nr) >= 60 and abs(d) < 0.08 and pm <= 0.12:
+        return 'neither'
+    return ''
+
+
+def side_numbers(cell, m):
+    """
+    (what coming from the left adds, what coming from the right adds), in grades at 40 degrees; None
+    for an empty cell. The two are set so that over the hold's real uses they come to nothing: a
+    hold that is nearly always taken from its good side adds nearly the whole difference from the
+    bad side and takes next to nothing off from the good one.
+    """
+    c = cell.lower().replace(',', '.').strip()
+    if not c:
+        return None
+    if c.startswith(('neither', 'same', 'both', 'none')):
+        return 0.0, 0.0
+    parts = c.split()
+    side = 'left' if parts[0].startswith('l') else 'right' if parts[0].startswith('r') else None
+    if side is None:
+        raise ValueError(cell)
+    d = abs(float(parts[1])) if len(parts) > 1 else 0.3
+    nl, nr = (m[0], m[1]) if m else (0, 0)
+    bad, good = (nl, nr) if side == 'left' else (nr, nl)
+    p_bad = bad / (bad + good) if bad + good >= 40 else 0.28    # 0.28: the usual share on the real problems
+    p_bad = min(0.6, max(0.02, p_bad))
+    hard, easy = d * (1 - p_bad), -d * p_bad
+    return (hard, easy) if side == 'left' else (easy, hard)
 
 
 def write_labels(rows):
@@ -225,6 +295,9 @@ def main():
             if len(x) >= 6:
                 names[(x[0], x[1])] = x[5]
     label_rows, labels = read_labels()
+    sides = read_sides()
+    filled = measured = same = 0
+    other_side = []
     added = changed = 0
     odd = []
     n = 0
@@ -261,10 +334,22 @@ def main():
                            'arrow': d, 'from the left': GRIPS[RULE[d][0]] if d in RULE else '?',
                            'from the right': GRIPS[RULE[d][1]] if d in RULE else '?',
                            'two hands': room_word(rm), 'how good': good_word(d40), 'arrow from': SOURCE.get(sure, 'unknown'),
-                           'note': note}
+                           'note': note, '_sides': False}
                     label_rows.append(row)
                     labels[(b, h)] = row
                     added += 1
+                m = sides.get((b, h))
+                if not row.get('_sides'):
+                    # A row from before the file had "harder from": what the real problems say, where they are clear.
+                    row['harder from'], row['_sides'] = side_word(m), True
+                    filled += 1
+                    fl, fr = word(row['from the left'], GRIPS), word(row['from the right'], GRIPS)
+                    if row['harder from'][:1] in ('l', 'r') and fl and fr and float(row['harder from'].split()[1]) >= 0.2:
+                        says = RANK[GRIPS.index(fr)] - RANK[GRIPS.index(fl)]
+                        if says * (1 if row['harder from'].startswith('r') else -1) < 0:
+                            other_side.append(f'{b} {h} (arrow {row["arrow"]}): harder from the {row["harder from"]}')
+                            if not row['note']:
+                                row['note'] = OTHER_SIDE
                 # What the file says wins.
                 d = row['arrow'].upper()
                 if d in DIRS:
@@ -294,13 +379,30 @@ def main():
                     odd.append(f'{b} {h}: how good "{row["how good"]}"')
                 if w is not None and w != good_word(d40):
                     d40, d25, changed = HARD_AT[w], 0.8 * HARD_AT[w], changed + 1
+                try:
+                    sd = side_numbers(row['harder from'], m)
+                except (ValueError, IndexError):
+                    odd.append(f'{b} {h}: harder from "{row["harder from"]}"')
+                    sd = None
+                if row['harder from'] != side_word(m):
+                    changed += 1
+                if sd is not None:
+                    measured += 1
+                    same += sd == (0.0, 0.0)
                 f.write(f'{b}\t{h}\t{a}\t{sure}\t{round(g40 * 10)}\t{round(g25 * 10)}\t{round(rm * 100)}'
-                        f'\t{round(d40 * 10)}\t{round(d25 * 10)}\t{grip[0]}\t{grip[1]}\n')
+                        f'\t{round(d40 * 10)}\t{round(d25 * 10)}\t{grip[0]}\t{grip[1]}'
+                        + ('' if sd is None else f'\t{round(sd[0] * 100)}\t{round(sd[1] * 100)}') + '\n')
                 n += 1
-    if added:
+    if added or filled:
         write_labels(label_rows)
     print(n, 'holds,', sum(1 for v in arrows.values() if v[0] >= 0), 'with an arrow on file;',
           added, 'rows added to hold_labels.tsv;', changed, 'cells of it differ from what was worked out')
+    print(measured, 'holds have a "harder from":', measured - same, 'with a harder side,', same, 'the same from both sides;',
+          n - measured, 'go by their words')
+    if filled:
+        print('"harder from" filled in for', filled, 'rows;', len(other_side), 'of them against the words beside them:')
+        for o in other_side:
+            print('  ', o)
     for o in odd:
         print('  not understood, left as worked out:', o)
 

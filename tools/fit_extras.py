@@ -16,12 +16,12 @@ for a move is a guess (the same reason a bare gaston was set by hand in 4.5).
 import sys, re, os, numpy as np
 rows = [l.rstrip('\n').split('\t') for l in open(sys.argv[1])]
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'local', 'boardlights', 'Moves.java')).read()
-names = ['hard crosses', 'two gastons at once', 'gastons', 'holes to a gaston', 'match squeeze', 'holes to a side pull', 'holes to a down pull']
+names = ['hard crosses', 'two gastons at once', 'gastons', 'holes to a gaston', 'match squeeze', 'holes to a side pull', 'holes to a down pull', 'measured sides (grades)']
 for ang in ('40', '25'):
     w = np.array([0.5 if 'BARE_GRADE' in v else float(v.strip().rstrip('f')) for v in re.search(r'W%s = \{([^}]*)\}' % ang, src, re.S).group(1).split(',')])
     R = [r for r in rows if r[1] == ang and int(r[2]) <= 9]
     F = np.array([[float(v) for v in r[5:25]] for r in R]); F[:, 12:14] = 0
-    E = np.array([[float(v) for v in r[25:32]] for r in R])
+    E = np.array([[float(v) for v in r[25:25 + len(names)]] for r in R])
     y = np.array([float(r[2]) for r in R])
     res = y - F @ w
     A = np.hstack([np.ones((len(R), 1)), E])

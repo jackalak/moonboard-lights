@@ -54,6 +54,11 @@ public final class Moves {
         public final boolean any;
         /** How it is held coming from the left, and from the right: DOWN, SIDE, GASTON, UNDER; -1 = not known. */
         public final int gl, gr;
+        /**
+         * What coming to it from the left, and from the right, adds to the grade (grades at 40
+         * degrees), as the real problems on its board show it; NaN where they don't tell.
+         */
+        public final float sl, sr;
 
         public Hold(float x, float y, float arrow, float grade, String label) {
             this(x, y, arrow, grade, label, 0.5f, 0);
@@ -68,6 +73,13 @@ public final class Moves {
         }
 
         public Hold(float x, float y, float arrow, float grade, String label, float room, float hard, boolean any, int gl, int gr) {
+            this(x, y, arrow, grade, label, room, hard, any, gl, gr, Float.NaN, Float.NaN);
+        }
+
+        public Hold(float x, float y, float arrow, float grade, String label, float room, float hard, boolean any, int gl, int gr,
+                    float sl, float sr) {
+            this.sl = sl;
+            this.sr = sr;
             this.gl = gl;
             this.gr = gr;
             this.any = any;
@@ -125,6 +137,30 @@ public final class Moves {
         public boolean hardCross() {
             return cross && crossBy >= HARD_CROSS;
         }
+
+        /**
+         * What the side this hold is come to from adds to the grade (grades at 40 degrees): its
+         * measured left or right side when the other hand, and so the body, is a column or more to
+         * that side; 0 from below. NaN where the hold has no measured sides (its words decide).
+         */
+        public float side() {
+            if (start || match || other == null || to == null) return 0;
+            if (Float.isNaN(to.sl) || Float.isNaN(to.sr)) return Float.NaN;
+            float dx = other.x - to.x;
+            return dx >= SIDE_AT ? to.sr : dx <= -SIDE_AT ? to.sl : 0;
+        }
+
+        /**
+         * Come to from its hard side: a hold the real problems show to be a third of a grade or
+         * more harder from here; or, where they don't tell, a gaston by its label with the hands
+         * two and a half holes or more apart sideways.
+         */
+        public boolean hardSide() {
+            if (start || match || other == null || to == null) return false;
+            float sd = side();
+            if (!Float.isNaN(sd)) return sd >= HARD_SIDE;
+            return grip == GASTON && Math.abs(other.x - to.x) >= 2.5f;
+        }
     }
 
     public static final class Beta {
@@ -165,6 +201,7 @@ public final class Moves {
                 if (s.grip != UNKNOWN) b.append(' ').append(GRIP[s.grip]);
                 if (s.bare) b.append(" (no foot under it)");
                 if (s.twoGastons) b.append(" (both hands on gastons)");
+                if (s.hardSide()) b.append(" (its hard side)");
                 if (s.cross) b.append(" (crossing)");
             }
             return b.toString();
@@ -579,26 +616,42 @@ public final class Moves {
     // so that the grades of ordinary problems stay where they were.
     static float CROSS_FEEL = 0.4f, TWO_GASTONS_FEEL = 0.5f, GASTON_FEEL = 0.2f, FAR_GASTON_FEEL = 0.15f,
             MID_SQUEEZE_FEEL = 0.6f, FAR_SIDE_FEEL = -0.05f;
+    // ---- the side a hold is come to from, measured (4.16)
+    //
+    // Fitted one board at a time (tools/fit_window.py), the real problems do tell which side of a
+    // hold is the hard one, for about a third of the holds that are used from both sides: half to
+    // three quarters of a grade on the clearest (2016 F14, F10, C13, F7). Pooled over all holds
+    // and boards, as the line above is, it averages out to nothing, which is why 4.15 had to set
+    // the gaston by feel. Where a hold has measured sides they are used as they are (Hold.sl, sr;
+    // Step.side()), and GASTON_FEEL is only for the holds without. At 25 degrees a side counts
+    // for less: the same holds measured at both angles give 0.5 to 0.7 of the 40 degree figure,
+    // and the 40 degree sides, tried on the 25 degree problems, fit best at 0.75 (fit_extras.py).
+    static final float SIDE_AT = 0.75f, HARD_SIDE = 0.3f, SIDE25 = 0.7f;
     // Measured on 1,120 problems the 4.14 setter made for our wall (each board alone and the mixed
     // wall, every grade): those with no awkward move came out 0.31 of a grade higher at 40 degrees
-    // and 0.22 at 25 with the new hold labels and the weights above.
-    static float CENTRE40 = 0.31f, CENTRE25 = 0.22f;
+    // and 0.22 at 25 with the hold labels and the weights above (4.15); with the measured sides
+    // in place of the gaston by label on the holds that have them, 0.15 and 0.14 (4.16).
+    static float CENTRE40 = 0.15f, CENTRE25 = 0.14f;
 
     /**
      * The awkward moves, counted: {hard crosses, gastons taken with the other hand on a gaston, gastons,
      * holes over three on moves to a gaston, squeeze of matches in the middle of the problem (not the finish), holes
-     * over three on moves to a side pull, the same on moves to a hold pulled straight down}.
+     * over three on moves to a side pull, the same on moves to a hold pulled straight down, and what the
+     * measured sides of the holds add (Step.side(), grades at 40 degrees)}. A hold with measured sides
+     * is a "gaston" here when it is come to from its hard side, whatever its label; one without, by its label.
      */
     public static float[] extras(Beta b) {
-        float cross = 0, two = 0, gaston = 0, farGaston = 0, squeeze = 0, farSide = 0, farDown = 0;
+        float cross = 0, two = 0, gaston = 0, farGaston = 0, squeeze = 0, farSide = 0, farDown = 0, side = 0;
         for (Step s : b.steps) {
             if (s.start) continue;
             if (s.hardCross()) cross++;
             if (s.twoGastons) two++;
             if (s.match && !s.finish) squeeze += s.squeeze;
-            float far = Math.max(0, s.span - 3);
-            if (s.grip == GASTON) {
-                gaston++;
+            float far = Math.max(0, s.span - 3), sd = s.side();
+            boolean known = !Float.isNaN(sd);
+            if (known) side += sd;
+            if (known ? sd >= HARD_SIDE / 2 : s.grip == GASTON) {
+                if (!known) gaston++;
                 farGaston += far;
             } else if (s.grip == SIDE) {
                 farSide += far;
@@ -606,19 +659,20 @@ public final class Moves {
                 farDown += far;
             }
         }
-        return new float[]{cross, two, gaston, farGaston, squeeze, farSide, farDown};
+        return new float[]{cross, two, gaston, farGaston, squeeze, farSide, farDown, side};
     }
 
     /** What the awkward moves add to the grade (see above), before CENTRE comes off. */
-    static float feel(Beta b) {
+    static float feel(Beta b, int angle) {
         float[] e = extras(b);
         return CROSS_FEEL * e[0] + TWO_GASTONS_FEEL * e[1] + GASTON_FEEL * e[2] + FAR_GASTON_FEEL * Math.min(6, e[3])
-                + MID_SQUEEZE_FEEL * e[4] + Math.max(-0.3f, FAR_SIDE_FEEL * e[5]);
+                + MID_SQUEEZE_FEEL * e[4] + Math.max(-0.3f, FAR_SIDE_FEEL * e[5]) + (angle == 25 ? SIDE25 : 1) * e[7];
     }
 
     /**
      * How many moves an easy problem should not hinge on: hard crosses, gastons with the other hand on
-     * a gaston, and matches in the middle of the problem on a hold that is tight for two hands.
+     * a gaston, matches in the middle of the problem on a hold that is tight for two hands, and holds
+     * come to from their hard side (Step.hardSide()).
      */
     public static int awkward(Beta b) {
         int n = 0;
@@ -627,6 +681,7 @@ public final class Moves {
             if (s.hardCross()) n++;
             if (s.twoGastons) n++;
             if (s.tightMatch()) n++;
+            if (s.hardSide()) n++;
         }
         return n;
     }
@@ -636,7 +691,7 @@ public final class Moves {
         float[] f = features(b, all), w = angle == 25 ? W25 : W40;
         float g = 0;
         for (int i = 0; i < f.length; i++) g += f[i] * w[i];
-        g += feel(b) - (angle == 25 ? CENTRE25 : CENTRE40);
+        g += feel(b, angle) - (angle == 25 ? CENTRE25 : CENTRE40);
         return Math.max(0, Math.min(18, g));
     }
 }

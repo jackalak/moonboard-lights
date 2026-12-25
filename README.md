@@ -312,12 +312,55 @@ How it works (all inside the app, no internet):
     side pull takes a little off (it is easier than the same move to a hold pulled straight
     down). The grades of problems with none of these stay where they were (checked on 1,120
     problems 4.14 had set: on average 0.00 of a grade different at 40° and 0.02 at 25°).
-  - These weights are set by feel from the wall, like the bare gaston's. The real problems do
-    not show them: fitted to 75,000 logged problems, a cross or two gastons at once come out
-    at next to nothing (`tools/fit_extras.py` prints it). Real setters put such moves on good
-    holds, and where the body is for a move is a guess.
+  - The weights for a cross, two gastons at once and a tight match are set by feel from the
+    wall, like the bare gaston's. Pooled over every board and hold, the logged problems give
+    them next to nothing (`tools/fit_extras.py` prints it): real setters put such moves on
+    good holds. What the problems do show, one board at a time, is the side a hold is taken
+    from: see the next point.
   - The beta says so where a move is one of these ("crossing", "both hands on gastons", "tight
-    for both hands").
+    for both hands", "its hard side").
+- **The side a hold is taken from (since 4.16).** Fitted **one hold set at a time** (the holds
+  of each set face their own way), with a number for each hold and a second number for the
+  side it is come to from, the real problems do tell which side of a hold is the hard one
+  (`tools/fit_window.py`; "from the right" = the other hand, and so the body, is a column or
+  more to its right):
+  - At 40°, 459 holds are used often enough from both sides to tell. For 158 of them one side
+    is clearly harder; for 45 by a third of a grade or more, up to nine tenths (2016 C8, J9,
+    F7; 2019 C16). 101 measure the same from both sides.
+  - The arrow rule of the hold labels has the harder side right for 70 of the 100 clear holds
+    it gives a side to (32 of 38 where the difference is a third of a grade or more). It is
+    wrong for a few, 50 holds it calls the same from both sides are not, and 44 it calls
+    one-sided measure the same. So where a hold has a measurement, the measurement is used and
+    not the rule; `hold_labels.tsv` shows it in the column **harder from**.
+  - On problems left out of the fit it helps a little at 40° on every board, and at 25° on
+    2017, the one board with enough problems there:
+
+    | grades off on average | the board's own line | + a number for each hold | + its side |
+    |---|---|---|---|
+    | 2016 at 40° | 0.73 | 0.71 | 0.70 |
+    | 2017 at 40° | 0.88 | 0.85 | 0.84 |
+    | 2019 at 40° | 0.89 | 0.86 | 0.85 |
+    | 2024 at 40° | 0.75 | 0.75 | 0.74 |
+    | 2017 at 25° | 1.08 | 1.07 | 1.06 |
+
+  - In the grade a measured side counts as it is (at 25° for 0.7 of it: the same holds
+    measured at both angles give half to three quarters of the 40° figure, and the 40° sides
+    tried on the 25° problems fit best at 0.75). It is set so that
+    over a hold's real uses it comes to nothing: a hold nearly always taken from its good
+    side adds nearly the whole difference from the bad side and takes next to nothing off
+    from the good one. The flat 0.2 for "any gaston" is now only for holds without a
+    measurement. A hold come to from a side that is a third of a grade harder is an awkward
+    move like the three above (without a measurement: a gaston by its label with the hands
+    two and a half holes or more apart).
+- **The mixed wall (since 4.16).** This is where the awkward moves were. A problem across both
+  boards is about ten holes wide where one on a single board is four or five, with three
+  sideways moves of three holes or more where a single board has about one. Of the problems 4.14
+  set up to 6B, 6 in 100 on one board had an awkward move; on the mixed wall 88 in 100 (two
+  in three had a cross of the hands). So on the mixed wall such a move counts against a try at
+  every grade (3.0 up to 6B as everywhere, 1.5 up to 6C, 0.75 above). In 224 mixed-wall
+  problems made as a check: 4 in 100 up to 6B and 6 in 100 from 6B+ to 7A have one (4.15: 22
+  and 52 by the same count). The problems are as wide as before; the holds are taken from
+  their good side.
 - **Hard to hold.** Not the hold's size: for every board and angle, what each hold adds to the
   grades of the real problems it is in, worked out for all the holds together, so a good hold
   is not blamed for the bad holds it usually sits among. The holds the hands use count toward
@@ -360,6 +403,22 @@ which it has not seen. On problems left out of both fits:
 The network was fitted again for 4.15, on the same problems climbed with the new hold labels:
 it does the same as before on problems left out of the fit (0.69 at 40°, 1.06 at 25°).
 
+**A window sliding along the climb (tried for 4.16, not in the app).** `tools/fit_window.py
+--net` fits a small convolutional network for each board and angle by itself: a window of
+three holds slides along the climb in the order the hands take them. On the same problems left
+out:
+
+| grades off on average | Guess | each hold by itself | a window of 3 holds | + where the hands are | + the 20 numbers |
+|---|---|---|---|---|---|
+| all boards at 40° | 0.69 | 0.78 | 0.76 | 0.70 | 0.67 |
+| all boards at 25° | 1.06 | 1.26 | 1.24 | 1.14 | 1.04 |
+
+The neighbours of a hold do tell something (0.76 against 0.78 from the holds alone), and with
+everything it is a little better than Guess (0.67 against 0.69; better on 2017, 2019 and the
+Minis, level on 2016, a little worse on 2024). It only works on one hold set at a
+time, so not on the mixed wall. What came out of it for the app is the side each hold is taken
+from, which adds up hold by hold on any wall.
+
 The idea of learning the grade from the climbed sequence is from Duh and Chang's *Recurrent
 Neural Network for MoonBoard Climbing Route Classification and Generation* (arXiv 2102.01788).
 A network that only sees which holds are lit, as in the *moon-board-climbing* project on
@@ -378,6 +437,7 @@ in words, **there to be corrected by someone who knows the holds**:
 | arrow | the way the hold's arrow points on the wall: N, NE, E, SE, S, SW, W, NW (? = not known) |
 | from the left | how the hold is held when you come to it from the left: **down pull**, **side pull**, **gaston** or **undercling** |
 | from the right | the same coming from the right |
+| harder from | what the real problems say about its two sides: **left 0.5** = half a grade harder when you come to it from the left, **right 0.3**, **neither** = the same from both sides, empty = they don't tell (the two columns before it decide) |
 | two hands | **yes**, **tight** or **no**: can both hands be on it |
 | how good | **easy** (a jug), **medium**, or **hard** (small or slippery) |
 | arrow from | setup list, picture (matched by eye where MoonBoard has no list) or unknown |
@@ -394,6 +454,15 @@ points at the hold's best edge, and the hold is pulled the other way:
 | S | undercling | undercling |
 | SE | undercling | gaston |
 | SW | gaston | undercling |
+
+"Harder from" is measured, one board at a time, on the problems climbers logged (see **The
+side a hold is taken from** under the AI setter): 158 holds have a harder side, 101 are the
+same from both sides, the rest are not used often enough from both sides to tell. For 14 holds
+the problems say the opposite of the arrow by a fifth of a grade or more (the note in their
+row says so, and `python3 tools/hold_data.py` lists them when it fills the column in): worth a
+look at the hold on the wall. Change the cell to what you find; like every cell, what the file
+says wins. The app uses "harder from" for the grade and the two "from" columns for the words
+of the beta.
 
 "Two hands" starts from the hold's length and how real problems start on it; "how good" from
 what the hold adds to the grades of the real problems it is in (a third of the holds each way;
@@ -816,6 +885,7 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `tools/train_setter.py` | Trains the AI setter's networks (PyTorch) on the benchmarks and the problems climbed by more than 100 people, 5+ to 7A |
 | `tools/hold_arrows.tsv`, `tools/hold_data.py` | The holds' arrows and where each came from; makes `assets/holds.tsv`, adds missing rows to `hold_labels.tsv` and lets what that file says win |
 | `tools/fit_extras.py` | Asks the real problems what a cross, two gastons at once and a tight match are worth (very little: those weights are set by feel) |
+| `tools/DumpSeq.java`, `tools/fit_window.py`, `tools/hold_sides.tsv` | Every real problem as the sequence of holds the hands take; the fits over it, one hold set at a time (each hold and the side it is come to from, and the sliding-window networks); and what came out: every hold's uses from each side and how much harder it is from the right than from the left |
 | `tools/hold_sizes.py`, `tools/hold_sizes.tsv` | Every hold's size, measured in the hold pictures (for "room for two hands") |
 | `tools/DumpMoves.java`, `tools/fit_grade.py` | Fit the grade estimate in `Moves` to the real problems |
 | `tools/fit_grade_net.py`, `assets/gradenet.txt` | The small network behind **Guess**: fitted on the same problems, and compared with the straight-line fit on problems left out of both |
@@ -888,6 +958,7 @@ clears the board.
 | `release-1.18` | 4.13 (code 41) | **Ten more games.** On your own: **Lights out** (the problem shows, then the wall and screen go dark), **On the minute** (a new problem every minute or two, from the list or the AI), **Mystery grade** (climb, then guess), **Handicap dice** (a rule thrown for the problem, among them one hold out and the mirror image), and **Twins and mirrors**: the open problem mirrored, on each other hold set of the wall, and flipped about the whole wall, every version to look at, light or save, with the grade it looks like. Together: **Duel with handicap** (each at their own grade, 3-2-1 points, a score table), **H-O-R-S-E**, **Endurance duel** (two endless climbs side by side, one per board, faster and faster), **Pointer** (tap holds and the lights lead the climber) and **Simon** (add-on from memory). The Games menu is in groups |
 | `release-1.19` | 4.14 (code 42) | **AI setter: the foot-hold box is two boxes.** *Add foot holds where the hands have no feet below* adds holds to stand on that light like any other hold; a problem with them can still use both holds of one light. *Make them feet-only holds (red)* is the separate choice to light them red with an **F**, no hands. In 4.12 and 4.13 the one box did both. An AI problem opens in the editor with the red pill the way it was asked for. **∞ Climb: the last six holds stay lit** (four before; with any feet six hand holds, three before): a way up keeps all its holds until there are six, across the top and down the oldest goes out as a new one lights, and at the very bottom it still comes down to the two hand holds |
 | `release-1.20` | 4.15 (code 43) | **Hold labels:** `hold_labels.tsv` lists all 1,022 holds with their arrow, how each is held coming from the left and from the right (down pull, side pull, gaston, undercling), whether two hands fit, and easy / medium / hard; it is there to be corrected, and the app is built from it. **AI setter:** up to 6B no more problems that hinge on a cross of the hands, two gastons at once, or a match on a hold too small for two hands; where a problem has one it is graded harder; fewer holds count as fine for a match. **Beta for AI problems:** the 🖐 Beta button is in the editor, so a problem the AI has just set shows its hand sequence before it is saved, and a beta you write there is kept and shown from then on. **‹ List** in the editor (was Cancel) goes straight back to the problems; modes started from the list go back to it. **Filters:** the angle is 40° or 25°, never both; your own problems show the copy for that angle. **Rest timer:** one column of lights at the edge of the wall (was a whole side with the Pi). |
+| `release-1.21` | 4.16 (code 44) | **AI setter on the mixed wall:** problems across both boards are ten holds wide and that is where the awkward moves were (88 in 100 of the easy ones 4.14 set there, 6 in 100 on one board). A cross of the hands, two gastons at once, a match on a hold too small for two hands and a hold taken from its hard side now count against a mixed-wall problem at every grade: 4 to 6 in 100 still have one. **Each hold's harder side, measured:** fitted one hold set at a time on the logged problems, 158 holds have a clearly harder side (up to three quarters of a grade) and 101 are the same from both sides; the AI's grade uses the measurement where there is one, and `hold_labels.tsv` has it in a new column, **harder from**, to check and correct (14 holds measure the opposite of their arrow). The beta says "its hard side" on such a move. |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

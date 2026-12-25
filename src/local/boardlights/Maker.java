@@ -170,6 +170,11 @@ public final class Maker {
         public float aim;
         /** The grade that was asked for (0 = 5+), where the caller says; else it is worked back from the aim. */
         public int asked = Integer.MIN_VALUE;
+        /**
+         * The mixed wall, twice as wide as one board: its problems go sideways much more, and that
+         * is where the awkward moves come from (see rank()). They count against a try at every grade.
+         */
+        public boolean wide;
         /** The same for the length of the moves (moveAim()). */
         public float moveAim;
         public int angle = 40, length = 3, reach = 6;
@@ -246,7 +251,7 @@ public final class Maker {
             this.token = token;
             this.jug = false;
             this.hold = new Moves.Hold(x, y, info.arrow[pos], info.grade(pos, angle), label, info.room[pos], info.hard(pos, angle),
-                    false, info.fromLeft[pos], info.fromRight[pos]);
+                    false, info.fromLeft[pos], info.fromRight[pos], info.sideLeft[pos], info.sideRight[pos]);
         }
 
         public String name() {
@@ -694,10 +699,14 @@ public final class Maker {
      * no hand needs; and on the easier grades, 0.25 for each gaston and undercling.
      *
      * And for every awkward move (Moves.awkward: a cross of the hands, a gaston taken with the
-     * other hand on a gaston, a match in the middle on a hold that is tight for two hands): 3.0 up
-     * to 6B, which all but rules it out there, and 0.6 up to 6C. Above that such a move is part of
-     * the climbing and only counts through the grade it adds (Moves.feel). On the wall these were
-     * what made easy problems feel harder than their grade.
+     * other hand on a gaston, a match in the middle on a hold that is tight for two hands, a hold
+     * come to from its hard side): 3.0 up to 6B, which all but rules it out there, and 0.6 up to 6C.
+     * Above that such a move is part of the climbing and only counts through the grade it adds
+     * (Moves.feel). On the wall these were what made easy problems feel harder than their grade.
+     *
+     * On the mixed wall (Ask.wide) it is 3.0 up to 6B, 1.5 up to 6C and 0.75 above: a problem there
+     * is ten holes wide where one on a single board is four, and of the problems 4.14 set there
+     * four in five had such a move (one in twenty on one board, up to 6B).
      */
     public static double rank(Made m, Ask q) {
         final float aim = q.aim;
@@ -708,7 +717,7 @@ public final class Maker {
             r -= 0.3 * m.beta.skipped.size();
             if (aim <= 3) r -= 0.25 * (m.beta.count(Moves.GASTON) + m.beta.count(Moves.UNDER));
             float asked = q.asked != Integer.MIN_VALUE ? q.asked : felt(aim, 0, false, q.angle, null);
-            r -= (asked <= 3.5f ? 3.0 : asked <= 5.5f ? 0.6 : 0) * Moves.awkward(m.beta);
+            r -= (asked <= 3.5f ? 3.0 : asked <= 5.5f ? (q.wide ? 1.5 : 0.6) : q.wide ? 0.75 : 0) * Moves.awkward(m.beta);
         }
         // Asked for easier than the MoonBoard holds give: the tries with the most jugs.
         if (q.jugBias > 0) r += 2.5 * Math.min(0.7f, m.jugShare());

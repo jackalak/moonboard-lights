@@ -1846,8 +1846,9 @@ public class MainActivity extends Activity {
                 + "\u2022 AI problem: the app sets one for you at the grade and reach you ask for. Change it "
                 + "if you like. Save keeps it under Filters, Show, My AI climbs; Another makes a new one; Beta shows how the "
                 + "hands go as the setter sees it (Edit writes your own, which is then the one shown); \u2039 List goes back "
-                + "to the problems. Up to 6B it sets no problem that hinges on a cross of the hands, two gastons at once, or "
-                + "a match on a hold too small for two hands.\n\n"
+                + "to the problems. Up to 6B it sets no problem that hinges on a cross of the hands, two gastons at once, "
+                + "a match on a hold too small for two hands, or a hold taken from its hard side; on the mixed wall, where a problem "
+                + "goes far sideways, it keeps clear of them at every grade.\n\n"
                 + "\u2022 Filters: the wall's angle is 40\u00B0 or 25\u00B0, never both. A problem of yours is kept for both, "
                 + "and the list shows the one for the angle chosen.\n\n"
                 + "\u2022 With a problem open: Rest puts a timer on the wall in lights (one column at the edge), Beta shows which hand goes where (Edit there writes your own, kept on this device), "
@@ -4736,6 +4737,7 @@ public class MainActivity extends Activity {
         final Maker.Ask q = new Maker.Ask();
         q.aim = Maker.aim(a.grade, a.feel, a.feet, a.angle, a.target);
         q.asked = a.grade;
+        q.wide = mix;
         q.moveAim = Maker.moveAim(a.grade, a.feel);
         // Asked for easier than the MoonBoard holds give, with our jugs in play: mostly jugs then.
         final int floor = Endless.base(a.angle), need = a.jugs ? Math.max(0, floor - a.grade) : 0;
@@ -5670,6 +5672,7 @@ public class MainActivity extends Activity {
                                     + (s.grip == Moves.UNKNOWN || s.grip == Moves.DOWN ? "" : " \u00B7 " + Moves.GRIP[s.grip])
                                     + (s.bare ? " \u00B7 no foot under it" : "") + (s.cross ? " \u00B7 crossing" : "")
                                     + (s.twoGastons ? " \u00B7 both hands on gastons" : "")
+                                    + (s.hardSide() ? " \u00B7 its hard side" : "")
                                     + (s.tightMatch() ? " \u00B7 tight for both hands" : "");
                         }
                         String had = labels.get(b.token);
