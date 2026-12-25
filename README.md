@@ -30,8 +30,16 @@ and since version 4 it also works on any MoonBoard, for example at a gym. For pr
 - **Every screen:** phones upright and on their side, folding phones, small and large tablets.
 - **Two ways to learn it:** a one-minute **tutorial** that taps for you, and a long
   **walkthrough** in which you do every step yourself.
-- **Its own music:** 24 techno tracks on the start screen, made by a small synthesizer inside the
-  app (no sound files), with a mute button; and a **hooray** when you log a send.
+- **Its own music:** 17 albums of 24 tracks, each in another kind of electronic music (techno
+  first; four dark, bass-heavy ones last), in a random order, made by a small synthesizer inside
+  the app (no sound files), with a mute button, **Change album**, and the choice to keep it playing
+  while you climb; and a **hooray** when you log a send.
+- **A climbing coach:** twelve cartoon coaches to choose from, each drawn to its own height and
+  build. Yours stands on the screen where there is room, says something now and then, cheers a
+  send, and climbs a problem's beta on the wall to show the moves.
+- **Also in a browser and on a desktop computer:** a smaller version that runs in any browser, an
+  iPhone's included (added to its home screen), for finding, setting and logging problems; it
+  lights the wall from Chrome or Edge, or through a small desktop program for Linux and Windows.
 
 Android 10 (API 29) or newer.
 
@@ -82,7 +90,8 @@ to it.
   videos, lights off) can be hidden, so the screen only has what you use.
 - **Holds on the wall**, **Missing or broken holds** and the **Light test** (see below).
 - **Sound when you press Begin:** pick any sound file on the device.
-- **Hooray when you log a send:** on or off.
+- **Hooray when you log a send:** voices in harmony, a crowd, a chime, or none. Each plays as you
+  tap it, so you pick it by ear.
 
 **? Tutorial** walks through the app in about a minute: a pointer goes to each thing on the real
 screen and taps it. It starts by itself the first time and after each update, and has a Skip
@@ -121,13 +130,26 @@ you make something (a problem, a list, a send), a later step has you take it out
 can skip that step to keep it. The problem it has you save is deleted together with its copy for
 the other wall angle.
 
-**Music.** While the start screen is in front the app plays its own music: 24 techno tracks,
-between 120 and 148 beats a minute, about 69 minutes in all. There are no sound files: a small
-synthesizer in the app (drums, bass, arpeggio, lead, chords, echo) makes each track as it plays,
-from a score of a few lines. **🔊** mutes the music and the app remembers that; the button beside
-it names the track and goes on to the next one. Each time the screen opens it starts with the
-track after the last one. It stops when you press Begin, and it does not start over music that is
-already playing on the device (tap the track button to hear ours instead).
+**Music.** While the start screen is in front the app plays its own music. It starts with the
+album **Board Lights · Techno**: 24 tracks between 120 and 148 beats a minute, about 69 minutes.
+There are no sound files: a small synthesizer in the app (drums, bass, arpeggio, lead, chords,
+echo, a room) makes each track as it plays, from a score of a few lines. **🔊** mutes the music and the app remembers that; the button beside
+it names the track and goes on to another one.
+
+- **Random order.** The tracks come in an order drawn by chance, and it is drawn afresh every time
+  the music starts: when the app starts, and each time you come back to the start screen. Every
+  track comes once before any comes again, none comes twice in a row, and the music never starts
+  with the track it played last.
+- **Climb with music.** Normally the music stops when you press Begin. Tap **Climb with music** on the
+  start screen and it keeps playing in the app; the **⋮** menu then has **♪ Next track** and
+  **♪ Music off**. It plays while the app is on the screen, and steps back for a moment under the
+  hooray.
+- **Change album.** Sixteen more albums of 24 tracks each, every one in another kind of electronic
+  music and named after another side of climbing (table below). The album you choose plays at
+  once and is what plays from then on, on the start screen and while you climb; the **⋮** menu has
+  **♪ Change album…** too while the music stays on. The order inside an album is random as well.
+- It does not start over music that is already playing on the device (tap the track button to hear
+  ours instead), and it gives way to a call or to another app's sound.
 
 | | | | |
 |---|---|---|---|
@@ -137,6 +159,160 @@ already playing on the device (tap the track button to hear ours instead).
 | 13 Barn Door | 14 Solar Garage | 15 Project | 16 Last Go Best Go |
 | 17 Tape Up | 18 Skin Left | 19 Core Tension | 20 Toe Catch |
 | 21 Cut Loose | 22 Match the Finish | 23 Night Session | 24 Gaston |
+
+**The albums** (408 tracks, about 20 hours):
+
+| | Album · kind of music | Named after | Beats a minute | Minutes |
+|---|---|---|---|---|
+| 1 | **Board Lights · Techno** | A board session, from warm-up to the last go | 120 to 148 | 69 |
+| 2 | **Legends · Synthwave** — neon, big drums, tunes to hum | Famous climbers | 84 to 118 | 74 |
+| 3 | **Home Wall · Chiptune** — old game-console sounds, fast and bright | Building a wall | 120 to 168 | 66 |
+| 4 | **Training Board · Phonk** — cowbell riffs over a hard, low bass | Training | 118 to 150 | 66 |
+| 5 | **Redpoint · Trap** — half-time drums, rolling hats, a long low bass | Sport climbing | 130 to 160 | 65 |
+| 6 | **Dry Tooling · Industrial** — machines, iron and a driven bass | Mixed climbing, ice and rock | 100 to 134 | 75 |
+| 7 | **Blue Ice · Glitch** — brittle beats that stutter, glassy bells | Ice climbing | 96 to 150 | 66 |
+| 8 | **On Gear · Trip hop** — slow, heavy drums, a deep bass, smoke | Trad climbing | 72 to 96 | 79 |
+| 9 | **Sticky Rubber · Dub** — off-beat chords, long echoes, a round bass | Climbing shoes | 62 to 78 | 79 |
+| 10 | **Skin Care · Downtempo** — an easy groove, warm and unhurried | Looking after your skin | 86 to 108 | 78 |
+| 11 | **Van Life · Lo-fi** — dusty keys, lazy drums, a crackling record | Road trips and camping | 68 to 90 | 69 |
+| 12 | **Gear Shop · Vaporwave** — slowed-down shop music from an old tape | Shopping for gear | 60 to 88 | 78 |
+| 13 | **Alpine Start · Ambient** — no drums to speak of: long chords, bells, thin air | Alpine climbing | 54 to 72 | 74 |
+| 14 | **Testpieces · Darksynth** — heavy metal on synthesizers: a sawing low riff, two kick drums | Famous hard boulders | 100 to 132 | 74 |
+| 15 | **Big Wall · Synth metal** — epic metal on synthesizers: a galloping low riff, soaring tunes, big drums | Big walls | 130 to 170 | 70 |
+| 16 | **Death Zone · Dark ambient** — foreboding: deep drones, slow war drums, bells far off | Above 8000 metres | 50 to 66 | 75 |
+| 17 | **The Great Ranges · Epic soundtrack** — a fantasy film score: low strings, horns, drums of war | The great mountains | 84 to 132 | 69 |
+
+How the sixteen were written: each track is put down as its name, tempo, key, scale and chords
+(`Albums.java`). Its drums, bass line, broken chords and two tunes are then worked out from those
+and from its name by the rules of its kind of music, the same every time. So every track has its
+own tempo, key, chords and tunes, and the tracks of an album share its sounds and feel. A check on
+a computer renders all of them and measures them: all different, none clipping, about as loud as
+each other, between 2½ and 3¾ minutes long. Nobody has listened to all 20 hours.
+
+The last four are the dark ones: low and heavy, with most of their energy under 150 Hz. They need
+headphones or a speaker with bass; a phone speaker plays only their upper part.
+
+The names of climbers, mountains, routes, boulders, makers and products in the track names
+belong to their owners. None of them has anything to do with this app.
+
+<details><summary>2 Legends · Synthwave</summary>
+
+Lynn Hill · Honnold · Caldwell · Sharma · Ondra · Garnbret · Güllich · Messner · Bonatti · Bachar · Croft · Harding · Robbins · Destivelle · Edlinger · Ben Moon · Moffatt · Dawes · Ashima · Puccio · Megos · Narasaki · Margo Hayes · Tenzing
+
+</details>
+<details><summary>3 Home Wall · Chiptune</summary>
+
+T-Nut · Plywood · Two by Six · Kicker · Impact Driver · Forty Degrees · Stud Finder · Wood Screws · Setter Bolt · Allen Key · Spinner · Volume · Grid Lines · Sawdust · Hinge Wall · Garage Door · Crash Mats · Hold Wash · LED Strip · Spirit Level · Joist · Texture Paint · Stripped Bolt · First Session
+
+</details>
+<details><summary>4 Training Board · Phonk</summary>
+
+Hangboard · Max Hangs · Ladder Up · Repeaters · Dead Hang · One Arm · Offset Pulls · 4x4s · Limit Boulder · Power Endurance · Front Lever · Antagonists · Deload Week · Half Crimp · Three Finger Drag · Pinch Block · No Hangs · Weighted Pull · Core Day · ARC · Board Session · Pyramids · Recruitment · Rest Between Sets
+
+</details>
+<details><summary>5 Redpoint · Trap</summary>
+
+Quickdraw · Onsight · Redpoint · Whipper · Take · Crux · Kneebar · Stick Clip · Chains · Pinkpoint · Beta Burn · Project Draws · Soft Catch · Z-Clip · Back Clip · Hang Dog · Lower Off · Belay Glasses · Pumped · Shake Out · Clipping Stance · Extended Draw · Run It Out · Clean Send
+
+</details>
+<details><summary>6 Dry Tooling · Industrial</summary>
+
+Dry Tool · Torque · Stein Pull · Figure Four · Figure Nine · M-Grade · Hook · Turf · Rime · Choss · Spurs · Can Opener · Thin Seam · Cold Steel · Scottish Winter · Snow Mushroom · Scratching · Tool Swap · Heel Spur · Roof Tools · Iced Crack · Mixed Line · Fruit Boots · Leashless
+
+</details>
+<details><summary>7 Blue Ice · Glitch</summary>
+
+First Swing · Ice Screw · Front Point · Dinner Plate · Screaming Barfies · V-Thread · Pillar · Curtain · Chandelier · Hero Ice · Brittle · WI6 · Abalakov · Pick · Adze · Crampon · Monopoint · Daggers · Ice Mushroom · Fat Ice · Thin Ice · Spray Ice · Frozen Fall · Thaw
+
+</details>
+<details><summary>8 On Gear · Trip hop</summary>
+
+Rack Up · Nut Tool · Hand Jam · Offwidth · Splitter · Hexes · Tricam · Stopper · Finger Lock · Ring Lock · Chimney · Stemming Corner · Runout · Gear Anchor · Zipper · Sandbag · Flared Crack · Leader Must Not Fall · Second Pitch · Rope Drag · Clean Lead · Bomber · Chicken Wing · Walk Off
+
+</details>
+<details><summary>9 Sticky Rubber · Dub</summary>
+
+La Sportiva · Scarpa · Evolv · Five Ten · Tenaya · Unparallel · Butora · Mad Rock · Red Chili · Ocún · Boreal · So iLL · Solution · Instinct · Drago · Miura · Katana · Skwama · Shaman · Anasazi · TC Pro · Mythos · Resole · Downturn
+
+</details>
+<details><summary>10 Skin Care · Downtempo</summary>
+
+Split Tip · Flapper · Salve · Sandpaper · Liquid Chalk · Pink Tips · Finger Tape · Callus · Rhino Skin · Antihydral · Nail Clippers · Sweaty Palms · Glassy · Dry Fire · Gobies · Brush the Holds · Chalk Bucket · Rest the Skin · Thin Skin · Good Conditions · Humidity · Super Glue · Hand Wash · New Skin
+
+</details>
+<details><summary>11 Van Life · Lo-fi</summary>
+
+Dirt Road · Camp Coffee · Tailgate · Rest Day · Bishop · Red Rocks · Hueco · Font · Indian Creek · Camp 4 · Crash Pad Bed · Gas Station Burrito · Guidebook · Dirtbag · Sunset Session · Headlamp Dinner · Rain Day · Free Camping · Trailhead · Washboard · Border Crossing · Tick List · Campfire · Long Drive Home
+
+</details>
+<details><summary>12 Gear Shop · Vaporwave</summary>
+
+REI Garage Sale · Black Diamond · Petzl · Metolius · Mammut · Edelrid · Wild Country · DMM · Trango · Organic · Friction Labs · Sterling Rope · Add to Cart · Pro Deal · Member Dividend · Free Shipping · Used Gear Bin · Rope Spool · Sizing Chart · Gift Card · Checkout Line · Window Shopping · Chalk Aisle · New Rack Smell
+
+</details>
+<details><summary>13 Alpine Start · Ambient</summary>
+
+Alpine Start · Headlamp · Moraine · Bergschrund · Couloir · Névé · Spindrift · Serac · Cornice · Col · Arête · Thin Air · Alpenglow · False Summit · Summit Ridge · Whiteout · Weather Window · Bivouac · Verglas · Glacier · Crevasse · Cairn · Scree · Descent
+
+</details>
+<details><summary>14 Testpieces · Darksynth</summary>
+
+Burden of Dreams · Return of the Sleepw · Sleepwalker · Alphane · Soudain Seul · Shaolin · Hypnotized Minds · The Process · Gioia · Lucid Dreaming · Box Therapy · Terranova · Dreamtime · The Story of Two Wor · Midnight Lightning · The Mandala · Esperanza · Black Lung · The Swarm · Warpath · Evilution · Spectre · Nagual · The Nest
+
+</details>
+<details><summary>15 Big Wall · Synth metal</summary>
+
+The Nose · Dawn Wall · Salathé Wall · Freerider · Zodiac · Half Dome · The Captain · Portaledge · Haul Bag · Jumar · Pendulum · King Swing · Great Roof · Changing Corners · Monster Offwidth · Hollow Flake · Texas Flake · Boot Flake · Stovelegs · Sickle Ledge · Camp Six · Pitons · Aid Ladder · Summit Tree
+
+</details>
+<details><summary>16 Death Zone · Dark ambient</summary>
+
+Death Zone · Hypoxia · Icefall · Khumbu Cough · Fixed Lines · Summit Fever · Turnaround Time · Frostbite · Windslab · Avalanche · Storm Front · Lenticular · Last Light · Long Night · Oxygen Debt · Jet Stream · Rockfall · Black Ice · The Bottleneck · Hillary Step · South Col · Brocken Spectre · Snow Blind · Wind Chill
+
+</details>
+<details><summary>17 The Great Ranges · Epic soundtrack</summary>
+
+Everest · K2 · Kangchenjunga · Lhotse · Makalu · Cho Oyu · Dhaulagiri · Manaslu · Nanga Parbat · Annapurna · Gasherbrum · Broad Peak · Cerro Torre · Fitz Roy · Eiger · Matterhorn · Grandes Jorasses · Mont Blanc · Denali · Meru · Trango Tower · Ama Dablam · Aconcagua · The Ogre
+
+</details>
+
+**Coaches.** **Choose your climbing coach** on the start screen puts a cartoon coach on the
+screen; **No coach** takes it away again (that is how the app starts).
+
+| Coach | Drawn as | Coach | Drawn as |
+|---|---|---|---|
+| Chris Sharma | 183 cm, 75 kg, muscular, bare chest | Alex Megos | 173 cm, 57 kg, lean |
+| Magnus Midtbø | 173 cm, 70 kg, very muscular | Brooke Raboutou | 158 cm, 50 kg, long braid |
+| Janja Garnbret | 164 cm, 50 kg, long ponytail | Daniel Woods | 170 cm, 61 kg, beard, tattoos |
+| Adam Ondra | 186 cm, 70 kg, thin, long neck, glasses | Ben Moon | 175 cm, 64 kg, bright tights |
+| Jakob Schubert | 176 cm, 63 kg, wiry | Hoseok Lee | 165 cm, 54 kg (estimated) |
+| Paul Robinson | 178 cm, 59 kg, very thin, beanie | Ravioli Biceps | 178 cm, 72 kg, hood and mask |
+
+- **Where it stands.** Every second or two the app measures what is on the screen (buttons, texts,
+  list rows, the board) and the coach takes a place that none of them covers, the nearest to the
+  lower right corner first. Where the full size has no room it is drawn smaller (down to about
+  two thirds). Where there is no room at all, as on a phone's full screens, it stands faint in
+  the lower right corner. Now and then it walks to another free place. It takes no touches:
+  whatever is under it works as before.
+- **What it says.** A speech bubble comes 10 seconds to 3 minutes after the one before, 45 seconds
+  apart on average, and stays 5 seconds; a long line comes in two or three bubbles, 3 seconds
+  apart. Every coach has the lines all of them share ("You got this!", "Next go, best go!",
+  "Light weight!" …) and a few of its own. A shouted line throws both arms up, and so does a send
+  you log.
+- **On the wall.** Open a problem's **🖐 Beta** and the coach gets on the board and climbs it, over
+  and over; ◀ ▶ make it do one move at a time. The hands go where the beta says, the app's or
+  the one you wrote. The beta has no feet in it, so the coach works its own out: for every move
+  it tries the problem's holds and the kicker's footholds within reach of its legs and takes
+  the pair it hangs best from, one foot where only one is in reach, none where nothing is (it
+  campuses). That depends on its size: on the same 400 test climbs the shortest coach has both
+  feet on for 79 moves in 100 and none for 4.5, the tallest both for 94 and none for 0.4, and
+  the tall ones climb with their knees and elbows bent more. The kicker is drawn under the
+  board while a coach climbs, with "ft" on the footholds in use. The beta's numbers stay on top
+  of the figure.
+- They are **fan cartoons**, drawn by the app's own code from height, weight, hair and clothes
+  (no pictures of anyone are in the app). The climbers have nothing to do with this app and have
+  not approved it. What the cartoons say are jokes written for the app, not the climbers' words.
+  Heights and weights are from public sources, some estimated.
 
 Board Lights is inspired by MoonBoard but is not affiliated with MoonBoard or Moon Climbing.
 
@@ -194,9 +370,10 @@ and sends show whatever the angle and the hold sets on the wall.
 
 ### Sends, favourites and the logbook
 - **✓** logs the problem as sent and asks how many goes it took. Tap it again to remove the send.
-  A logged send gets a **hooray** (a small crowd, clapping and a whistle, made by the app's own
-  synthesizer). It follows the media volume, and **Set up → Hooray when you log a send** turns it
-  off.
+  A logged send gets a **hooray**, made by the app's own synthesizer, in one of three kinds:
+  voices shouting it in harmony, a bigger and breathier crowd, or a chime, each with clapping under
+  it. **Set up → Hooray when you log a send** plays each as you tap it, so you can pick it by ear on
+  your own speaker, or choose none. It follows the media volume and is no louder than the music.
 - **♡** keeps a favourite.
 - Sent problems get a green ✓ in the list and favourites a red ♥.
 - **⋮ → My logbook** shows your sends on this board: how many, flashes, hardest grade, sends per
@@ -758,6 +935,7 @@ Under the problem's name is a row of small buttons (hide any of them under Set u
   shows again once the timer has passed). Up to 4.14 a timer took a whole side with the Pi.
 - **🖐 Beta:** writes the hand sequence on the holds (the number is the order, L or R the hand).
   ◀ ▶ step through it, and each step lights just the holds your hands are on.
+  With a coach chosen on the start screen, the coach climbs the sequence on the board.
   The same button is in the editor (since 4.15), so **a problem the AI has just set shows its
   beta before it is saved**: the sequence the setter had in mind. A beta you write there stays
   with the problem when you save it, and from then on yours is the one shown, never the app's.
@@ -955,15 +1133,94 @@ problem lights and reconnects for the next one. Turn that off with **⋮ → Sha
 other phones** (at home) or **Let other phones use the board too** (elsewhere) to stay connected.
 Moonboard B (the Pi) takes several phones at once.
 
-## iPhone
+## In a browser: iPhone, any phone, any computer
 
-There is no iPhone version. What we found out:
-- A web page can't do it in Safari: Safari on iPhone has no Web Bluetooth, and Chrome, Firefox and
-  Edge on iPhone are Safari underneath, so they don't have it either.
-- A web page **can** talk to a MoonBoard in the free **Bluefy** browser, which adds Web Bluetooth.
-  A web version of this app would have to be used in Bluefy.
-- Boardsesh has a free iPhone app that lights MoonBoards.
-- A real iPhone app needs a Mac and Apple signing: free for 7 days at a time, or $99 a year.
+`web/` is a version of Board Lights that runs in a browser. It is for trying the app, for an
+iPhone, and for a computer. It is a smaller app than the Android one.
+
+<img src="docs/web-phone.jpg" width="230" alt="The browser version on a phone: a problem on its board"> <img src="docs/web-desktop.jpg" width="560" alt="The browser version on a wide screen: the list beside the board">
+
+**What it has**
+
+- The problems of every MoonBoard: 2016, Masters 2017 and 2019, 2024, the two Minis and 2010.
+  They are the Android app's own lists (`assets/`), read by the page as they are.
+- Search by name or setter; filters for grade, benchmarks, favourites, your own, sends, repeats and
+  the hold sets on the wall; six ways to sort; 40° or 25° where a board has both.
+- The problem on a picture of its board. On a phone the list is one screen and the problem the
+  next (swipe sideways for the next problem); on a wide screen the list is beside the board (the
+  arrow keys step through it, `L` lights, `F` marks a favourite).
+- Favourites and a log of your sends.
+- Problems of your own: tap the holds, name it, grade it.
+- A backup file (Menu) to carry favourites, sends and your problems to another device.
+- It keeps itself and every board you have opened on the device, so it starts without a
+  connection.
+- The lights, where the browser has Bluetooth or the desktop program runs (below): green start,
+  blue hold, red finish, as in MoonBoard's own app.
+
+**What only the Android app has:** the home wall of two boards with holds beside the lights and
+its colours, the AI setter, the endless climb, the games and rest timers, beta and videos,
+sharing with climbers nearby, the music and the coaches. Favourites, sends and problems made in
+the browser version are its own: they are not shared with the Android app.
+
+**Getting it on a phone.** The page has to come from a web server (over `https`, or from the
+same computer). It is plain files, so any server does. GitHub Pages is the easy one: with Pages
+on for a copy of this repository (Settings → Pages → Deploy from a branch → `main`, `/ (root)`)
+the app is at `https://<GitHub name>.github.io/<repository>/web/`.
+
+- **iPhone or iPad:** open the address in Safari, tap the Share button, then **Add to Home
+  Screen**. It then opens full screen like an app. It takes iOS 16.4 or newer (the page unpacks
+  the problem lists itself). There are **no lights on an iPhone**: Safari has no Bluetooth for web
+  pages, and Chrome, Firefox and Edge on an iPhone are Safari underneath. (The free Bluefy
+  browser adds Bluetooth for web pages; we have not tried this app in it.)
+- **Android:** open it in Chrome and choose **Install as an app** on the start screen (or Add to
+  Home screen in Chrome's menu). Chrome has Bluetooth: the lights work.
+- A real iPhone app would need a Mac and Apple signing (free for 7 days at a time, or $99 a
+  year). Boardsesh has a free iPhone app that lights MoonBoards.
+
+**The lights from a browser.** *Connect* under the board (or Menu → Bluetooth and lights) opens
+the browser's list of Bluetooth devices; pick the LED box. With *Light each problem as I open it*
+on, every problem you open goes to the wall.
+
+| Browser | Bluetooth for the page |
+|---|---|
+| Chrome, Edge on Windows, macOS, Android, ChromeOS | yes |
+| Chrome on Linux | only with a switch: `chrome://flags` → *Experimental Web Platform features*, then restart it. Checked with Chrome 158: without the switch the page finds no Bluetooth, with it it does. The desktop program below needs no switch |
+| Safari, Firefox, every browser on an iPhone | no |
+
+What was checked: the page's message for the lights was compared with the Android app's own
+code for all 294,141 problems of the seven boards, and is the same for every one. The app was
+run in a browser at phone and desktop sizes, and without a connection. It has **not** been on a
+real iPhone yet, and the browser's own Bluetooth has not lit a wall yet.
+
+## On a desktop computer, with Bluetooth (Linux, Windows)
+
+`desktop/board_lights_desktop.py` runs the browser version on a computer: it serves `web/` and
+`assets/` to that computer only, opens the app in a window of its own, and does the Bluetooth.
+It needs Python 3 and nothing else.
+
+```bash
+python3 desktop/board_lights_desktop.py
+```
+
+On Linux `desktop/board-lights.sh` does the same; on Windows double-click
+`desktop\board-lights.bat` (Python 3 from python.org or the Microsoft Store).
+
+| System | Who does the Bluetooth | Tried |
+|---|---|---|
+| Linux | the program, through BlueZ (the system's Bluetooth service). It uses `python3-gi`, which Ubuntu, Debian and Fedora desktops come with | started, found the adapter, refused to look while the adapter was off; **not yet lit a wall** |
+| Windows | Edge or Chrome, in the window the program opens (they have Bluetooth for a page from the same computer) | **not run on Windows by us** |
+| Anywhere with the `bleak` package (`pip install bleak`) | the program, through bleak | **written, not run** |
+
+- In the app, *Connect* → **Look for LED boxes** lists the boxes that answer (about 6 seconds);
+  pick one. If this computer's Bluetooth is off it says so.
+- `--bluetooth browser` leaves the Bluetooth to the browser; `--open tab` opens a browser tab
+  instead of a window, `--open none` opens nothing; `--port` picks another port. The browser keeps
+  favourites, sends and your problems for the address **with its port**: keep to one port.
+- It listens on `127.0.0.1` only, so nothing else on the network reaches it. It hands out the
+  files of `web/` and `assets/` and nothing else. A Bluetooth command is taken only from the page
+  it served itself (a web page elsewhere cannot send one through your browser), and only plain
+  text of the kind the LED boxes read.
+- `Ctrl+C` stops it and lets go of the LED box.
 
 ## Backup server
 
@@ -1065,8 +1322,16 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `src/local/boardlights/Welcome.java`, `assets/home.jpg` | The start screen and its picture (the Real World Climbing channel's banner) |
 | `src/local/boardlights/Tour.java` | The one-minute tutorial: a veil, a card and a pointer that taps for you |
 | `src/local/boardlights/Guide.java`, `Dlg.java` | The walkthrough: the card and the ring over the real screen, and the dialogs' builder, which knows which dialogs are open and writes the step into them. The steps themselves are in `MainActivity` (`guideSteps`) |
-| `src/local/boardlights/Synth.java`, `Songs.java`, `Music.java` | The start screen's music: the synthesizer (plain Java, so a computer can render every track to a file and measure it), the 24 tracks as scores, and the player |
-| `src/local/boardlights/Cheer.java` | The hooray for a send: seven voices, clapping and a whistle, synthesized |
+| `src/local/boardlights/Synth.java`, `Songs.java`, `Music.java` | The music: the synthesizer (plain Java, so a computer can render every track to a file and measure it), the first 24 tracks as scores, and the player |
+| `src/local/boardlights/Albums.java` | The sixteen other albums: each track as a line (name, tempo, key, scale, chords), and the rules of each kind of music that turn a line into drums, bass, broken chords and tunes |
+| `src/local/boardlights/Coach.java` | The twelve coaches: sizes and looks, what they say and when, the figure standing and on the wall (two-bone arms and legs, the body placed where it hangs best from its hands and feet), and how a beta's hand moves become stances with feet. Plain Java, so a computer can draw every coach and check climbs |
+| `src/local/boardlights/CoachLayer.java` | The coach over the screen: finds a free place, walks, draws the speech bubble; and the pen that draws a coach on a canvas |
+| `web/index.html`, `app.css`, `app.js` | The browser version: the start screen, the list (only the rows in view exist), a problem on its board, setting your own, the dialogs |
+| `web/core.js` | The browser version's boards, problem files, filters and the message for the lights. No page code, so it also runs under Node for a check against the Android app |
+| `web/ble.js` | The browser version's link to an LED box: the browser's own Bluetooth, or the desktop program |
+| `web/sw.js`, `web/manifest.webmanifest`, icons | Keep the browser version on the device (it starts without a connection) and let it be put on a home screen |
+| `desktop/board_lights_desktop.py` | The desktop program: serves the browser version to this computer only and does the Bluetooth for it (BlueZ on Linux, or the bleak package); `board-lights.sh` and `board-lights.bat` start it |
+| `src/local/boardlights/Cheer.java` | The hooray for a send, synthesized, in three kinds: voices on the notes of one chord, a crowd, a chime; clapping under each |
 | `tools/backup_server.py` | The backup server |
 | `data/holds_*.txt` | Hold positions per board |
 | `docs/` | Pictures |
@@ -1087,9 +1352,11 @@ adb shell am start -n local.boardlights/.Test --es shot phone --ei w 360 --ei h 
 saves the problem in the editor first; `--ei show N` picks the Show filter. `--es do guide` runs
 the walkthrough with a stand-in doing each step in the user's place (`--ei part N` starts at a
 part, `--ei stop N` stops at step N for the picture) and writes to the log what each step came to.
-No music and no hooray play in these tests; `--es do music --ei track N` measures, through a muted
-player, how fast the device makes a track (a 2017 tablet with a Snapdragon 425 makes them 19 to 39
-times as fast as they play). The picture
+No music and no hooray play in these tests; `--es do music --ei album N --ei track N` measures,
+through a muted player, how fast the device makes a track (a 2017 tablet with a Snapdragon 425
+makes the first album's 19 to 39 times as fast as they play, the others' 12 to 21 times). The picture
+`--ei coach N` puts coach N on the screen for the picture, standing still, with `--es say WORDS`
+in its bubble; with `--es do tool:beta --ei step K` it is on the wall at move K. The picture
 goes to `Android/data/local.boardlights/files/` on the device. `.Test` only answers to `adb`: it
 asks for a permission that other apps can't have.
 
@@ -1138,6 +1405,7 @@ clears the board.
 | `release-1.23` | 4.18 (code 46) | **∞ Climb:** across the top two low foot holds light first, about six rows under the top row, and a hand goes on two columns a move (91 to 100 in 100 of the moves on a full wall). On the way down the hands never go below row 4 and stop on rows 4 to 6; the feet go on to rows 1 to 3 and then to the kicker, and the foot holds go out one by one until only the two hand holds are lit. A lap with the feet shown is about 24 holds, down from 28. **AI setter on the mixed wall:** a problem starts anywhere along the wall, on a hold MoonBoard problems start on, rows 3 to 7; before, none started on the outer third of either board. A problem that starts on the outer half of a board may stay on that board; from the inner half it uses both. `assets/holds.tsv` has a column for how many problems start on each hold |
 | `release-1.24` | 4.19 (code 47) | **AI setter:** a hand hold is never below the start holds, on any board. The setters had learned from MoonBoard's own problems to list a low hold for the feet among the hand holds: 156 of 2,200 problems in 4.18 had one (42 of 120 on the Mini 2020, 12 in 100 on the mixed wall); now none has. **More like this** adds none either |
 | `release-1.25` | 4.20 (code 48) | **Walkthrough:** a long, optional tutorial in which you do every step yourself. A card on the real screen says what to tap, with a ring around it, and goes on when the app sees you did it; about 125 steps in 16 parts, from the start screen to the backup. Start it from the start screen or the ⋮ menu; it never starts by itself. **Music:** the start screen plays 24 techno tracks that the app's own synthesizer makes as they play (no sound files), with a mute button and a button for the next track. **Hooray** when you log a send (Set up turns it off). |
+| `release-1.26` | 4.21 (code 49) | **Hooray reworked:** the first one sounded distorted. Now three kinds to pick by ear in Set up (voices in harmony, a crowd, a chime, or none), softer and no louder than the music. **Music in random order,** drawn afresh every time it starts. **Climb with music** on the start screen keeps the music playing in the app; the ⋮ menu then has Next track, Change album and Music off. **Sixteen more albums** of 24 tracks, each in another kind of electronic music and named after another side of climbing (synthwave, chiptune, phonk, trap, industrial, glitch, trip hop, dub, downtempo, lo-fi, vaporwave, ambient, and four dark, bass-heavy ones: darksynth, synth metal, dark ambient, epic soundtrack): **Change album** on the start screen; the one you choose is what plays from then on. **Sixteen more albums** of 24 tracks, each in another kind of electronic music and named after another side of climbing (synthwave, chiptune, phonk, trap, industrial, glitch, trip hop, dub, downtempo, lo-fi, vaporwave, ambient, and four dark, bass-heavy ones: darksynth, synth metal, dark ambient, epic soundtrack): **Change album** on the start screen; the album you choose is what plays from then on. **Climbing coaches:** twelve cartoon coaches, each drawn to its own height and build; yours stands where the screen has room, speaks in speech bubbles, cheers a send, and climbs a problem's beta on the wall with feet it works out from its own reach. **Browser version** (`web/`): the problems of every MoonBoard, search and filters, a problem on its board, favourites, sends, your own problems, a backup file; it can be put on an iPhone's home screen and starts without a connection; lights from Chrome or Edge. **Desktop program** (`desktop/`) for Linux and Windows: runs the browser version in its own window and does the Bluetooth |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

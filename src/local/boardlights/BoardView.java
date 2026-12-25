@@ -180,7 +180,195 @@ public class BoardView extends View {
     public void setBeta(java.util.Map<String, String> labels, java.util.Set<String> focus) {
         beta = labels;
         this.focus = focus;
+        if (labels == null) setClimber(null, null, null, 0);       // no beta, nobody on the wall
         invalidate();
+    }
+
+    // ---- the coach on the wall. The beta says where the hands go; the coach (Coach.climb)
+    // works out its own feet from the problem's holds and the kicker, by what its legs reach.
+    private Coach climber;
+    private List<Coach.Stance> climb;
+    private String[] climbKick = new String[0];     // the kicker's holds as the coach got them: side + number
+    private int climbAt = -1, climbFrom = -1, climbFirst, climbRun;
+    private long climbSince;
+    private final long climbBorn = android.os.SystemClock.uptimeMillis();
+    private final CoachLayer.CanvasPen climbPen = new CoachLayer.CanvasPen();
+    private Coach.Stance climbA, climbB;
+    private float climbT;
+    private final float[] climbHead = new float[2];
+    private boolean climbHeadKnown;
+    private long climbHeadAt;
+    /** For a test's picture: nothing moves, a step is shown as it ends. */
+    static boolean climbStill;
+
+    /**
+     * Puts a coach on the wall to climb these moves, or takes it off (null).
+     *
+     * @param tokens the hold of every step of the beta, in order
+     * @param hands  the hand of every step: 0 left, 1 right, 2 both
+     * @param starts how many of the first steps only put the hands on the starting holds
+     */
+    public void setClimber(final Coach c, List<String> tokens, int[] hands, int starts) {
+        final int run = ++climbRun;
+        boolean was = climber != null;
+        climb = null;
+        climber = null;
+        climbA = climbB = null;
+        climbHeadKnown = false;
+        climbAt = climbFrom = -1;
+        if (c == null || tokens == null || tokens.isEmpty() || problem == null) {
+            if (was) invalidate();
+            return;
+        }
+        final int rows = rows();
+        final List<Coach.Grip> beta = new java.util.ArrayList<>();
+        for (int i = 0; i < tokens.size(); i++) {
+            String token = tokens.get(i), set = Board.setOf(token, setup), h = Board.holdOf(token);
+            if (!uses(token) || Board.row(h) > rows) {
+                if (was) invalidate();
+                return;         // a step on a hold this board doesn't show: no climbing
+            }
+            beta.add(new Coach.Grip(hands[i], u(set, Board.col(h)) * Coach.HOLE, v(set, Board.row(h)) * Coach.HOLE, i < starts));
+        }
+        final List<float[]> holds = new java.util.ArrayList<>();
+        for (int k = 0; k < 4; k++) {
+            for (String token : k == 0 ? problem.start : k == 1 ? problem.moves : k == 2 ? problem.end : problem.feet) {
+                String set = Board.setOf(token, setup), h = Board.holdOf(token);
+                if (uses(token) && Board.row(h) <= rows) holds.add(new float[]{u(set, Board.col(h)) * Coach.HOLE, v(set, Board.row(h)) * Coach.HOLE});
+            }
+        }
+        final List<float[]> kick = new java.util.ArrayList<>();
+        final List<String> names = new java.util.ArrayList<>();
+        float[][] k = Kicker.of(rows);
+        int upper = Kicker.upper(rows);
+        float high = rows == 12 ? 0.75f : 1.15f;
+        for (String set : mixed() ? Board.WALL_SETS : new String[]{setup}) {
+            if (mixed() && Board.isShifted(set)) continue;
+            char side = mixed() ? Board.side(set) : 'A';
+            for (int i = 0; i < k.length; i++) {
+                kick.add(new float[]{(boardLeft(set) + k[i][0] + 0.5f) * Coach.HOLE,
+                        (rows + 0.6f + high * (upper == k.length ? 0.5f : i < upper ? 0.3f : 0.72f)) * Coach.HOLE});
+                names.add(side + String.valueOf(i));
+            }
+        }
+        climber = c;
+        climbFirst = Math.max(0, Math.min(tokens.size() - 1, starts - 1));
+        invalidate();
+        // The stances take a moment to work out on an old tablet: not on the screen's own thread.
+        Thread t = new Thread(() -> {
+            final List<Coach.Stance> st;
+            try {
+                st = c.climb(beta, holds.toArray(new float[0][]), kick.toArray(new float[0][]));
+            } catch (RuntimeException e) {
+                android.util.Log.w("BoardLights", "coach climb", e);
+                return;
+            }
+            post(() -> {
+                if (run != climbRun) return;
+                climb = st;
+                climbKick = names.toArray(new String[0]);
+                climbSince = android.os.SystemClock.uptimeMillis();
+                invalidate();
+            });
+        }, "coach-climb");
+        t.setPriority(Thread.NORM_PRIORITY - 1);
+        t.start();
+    }
+
+    /** The step of the beta the coach shows: it makes that move. -1: it climbs the whole problem, over and over. */
+    public void climbStep(int at) {
+        if (climber == null || at == climbAt) return;
+        climbFrom = climbAt;
+        climbAt = at;
+        climbSince = android.os.SystemClock.uptimeMillis();
+        invalidate();
+    }
+
+    /** Where the climbing coach's head is, in the window (for its speech bubble); false when nobody climbs. */
+    public boolean climberHead(float[] xy) {
+        // Only while the climber is being drawn: a board that is behind another screen draws nothing.
+        if (climber == null || !climbHeadKnown || android.os.SystemClock.uptimeMillis() - climbHeadAt > 1200) return false;
+        int[] at = new int[2];
+        getLocationInWindow(at);
+        xy[0] = at[0] + climbHead[0];
+        xy[1] = at[1] + climbHead[1];
+        return true;
+    }
+
+    /** Which two stances the coach is between at this moment, and how far. */
+    private void climbFrame() {
+        climbA = climbB = null;
+        if (climber == null || climb == null || climb.isEmpty() || problem == null || dark || pixels != null) return;
+        int n = climb.size();
+        long now = android.os.SystemClock.uptimeMillis();
+        if (climbAt >= 0) {
+            climbB = climb.get(Math.min(climbAt, n - 1));
+            climbA = climbFrom >= 0 ? climb.get(Math.min(climbFrom, n - 1)) : climbB;
+            climbT = climbStill ? 1 : Math.min(1f, (now - climbSince) / 1300f);
+            return;
+        }
+        int first = Math.min(climbFirst, n - 1), moves = n - 1 - first;
+        if (moves <= 0) {
+            climbA = climbB = climb.get(n - 1);
+            climbT = 1;
+            return;
+        }
+        // The whole problem: a moment on the start, every move, a while on the last hold, and again.
+        final float begin = 1.2f, move = 1.5f, hold = 0.55f, end = 2.4f;
+        float tt = climbStill ? begin + (moves / 2) * (move + hold) + move * 0.5f : ((now - climbSince) / 1000f) % (begin + moves * (move + hold) + end);
+        if (tt < begin) {
+            climbA = climbB = climb.get(first);
+            climbT = 1;
+            return;
+        }
+        tt -= begin;
+        int at = (int) (tt / (move + hold));
+        if (at >= moves) {
+            climbA = climbB = climb.get(n - 1);
+            climbT = 1;
+            return;
+        }
+        climbA = climb.get(first + at);
+        climbB = climb.get(first + at + 1);
+        climbT = Math.min(1f, (tt - at * (move + hold)) / move);
+    }
+
+    private void drawClimber(Canvas canvas) {
+        if (climbB == null) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        Coach.Pose p = climber.pose(climbA, climbB, climbT, climbStill ? 0.4f : (now - climbBorn) / 1000f);
+        float s = cell / Coach.HOLE, l = Float.MAX_VALUE, t = Float.MAX_VALUE, r = -Float.MAX_VALUE, b = -Float.MAX_VALUE;
+        for (int i = 0; i < Coach.JOINTS; i++) {
+            l = Math.min(l, p.x[i]);
+            r = Math.max(r, p.x[i]);
+            t = Math.min(t, p.y[i]);
+            b = Math.max(b, p.y[i]);
+        }
+        float pad = 45 * s;
+        // A little of the board shows through, so the holds under the coach can still be found.
+        int layer = canvas.saveLayerAlpha(ox + l * s - pad, oy + t * s - pad, ox + r * s + pad, oy + b * s + pad, 228);
+        climbPen.canvas = canvas;
+        climber.draw(climbPen, p, ox, oy, s);
+        canvas.restoreToCount(layer);
+        climbHead[0] = panX + zoom * (ox + p.x[Coach.HEAD] * s);
+        climbHead[1] = panY + zoom * (oy + (p.y[Coach.HEAD] - climber.headRy * 1.4f) * s);
+        climbHeadKnown = true;
+        climbHeadAt = now;
+        if (!climbStill) postInvalidateDelayed(climbAt >= 0 && climbT >= 1 && climbB.feet() == 2 ? 250 : 33);
+    }
+
+    /** Where the board is drawn inside this view (beside it the view is empty). False before the first draw. */
+    public boolean drawn(RectF out) {
+        if (cell <= 0) return false;
+        out.set(panX + zoom * ox - cell, panY + zoom * (oy - cell * topSpace()), panX + zoom * (ox + cell * (unitsWide() - 0.2f)),
+                panY + zoom * (oy + cell * (unitsHigh() - topSpace())));
+        return true;
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE && climber != null) invalidate();
     }
 
     private final RectF tmp = new RectF();
@@ -367,7 +555,15 @@ public class BoardView extends View {
     }
 
     private float kickerHigh() {
-        return !kickerShown ? 0f : rows() == 12 ? 0.75f : 1.15f;
+        // A climbing coach needs the kicker to stand on.
+        return !kickerShown && climber == null ? 0f : rows() == 12 ? 0.75f : 1.15f;
+    }
+
+    /** Whether the climbing coach has a foot on this hold of the kicker. */
+    private boolean climbOn(String name) {
+        if (climbB == null) return false;
+        return (climbB.lk >= 0 && climbB.lk < climbKick.length && climbKick[climbB.lk].equals(name))
+                || (climbB.rk >= 0 && climbB.rk < climbKick.length && climbKick[climbB.rk].equals(name));
     }
 
     private void drawKicker(Canvas canvas, String[] sets, int rows) {
@@ -386,7 +582,7 @@ public class BoardView extends View {
             for (int i = 0; i < k.length; i++) {
                 float x = ox + cell * (boardLeft(set) + k[i][0] + 0.5f);
                 float y = top + high * (upper == k.length ? 0.5f : i < upper ? 0.3f : 0.72f);
-                boolean on = kickerOn.contains(side + String.valueOf(i));
+                boolean on = kickerOn.contains(side + String.valueOf(i)) || climbOn(side + String.valueOf(i));
                 fillPaint.setColor(on ? Board.FOOT_RED : Color.rgb(96, 84, 50));
                 canvas.drawCircle(x, y, cell * (on ? 0.3f : 0.12f), fillPaint);
                 if (!on) continue;
@@ -534,13 +730,15 @@ public class BoardView extends View {
             drawPixels(canvas, sets, rows);
             return;
         }
-        if (kickerShown) drawKicker(canvas, sets, rows);
+        climbFrame();
+        if (kickerShown || climber != null) drawKicker(canvas, sets, rows);
         drawSpots(canvas, sets, rows);
         if (problem != null && !dark) {
             drawHolds(canvas, problem.start, 0);
             drawHolds(canvas, problem.moves, 1);
             drawHolds(canvas, problem.end, 2);
             drawHolds(canvas, problem.feet, 3);
+            if (climbB != null) drawClimber(canvas);
             if (beta != null) drawBeta(canvas);
         }
     }

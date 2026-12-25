@@ -1,0 +1,1220 @@
+package local.boardlights;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * The climbing coaches: twelve cartoon figures that stand on the screen, cheer in speech
+ * bubbles, and climb a problem's beta on the board, hands and feet on the holds.
+ *
+ * They are fan cartoons of well-known climbers, drawn here from a few numbers (height, weight,
+ * build, hair, clothes): no picture files. The climbers have nothing to do with this app, and
+ * the lines in the bubbles are jokes written for it, not things they said for it.
+ *
+ * Plain Java, no Android: the figure is drawn through Pen, so a computer can draw every coach
+ * and every stance into a picture file and check them (as the music is checked through Synth).
+ *
+ * Lengths are centimetres, y grows downwards. On the board one hole is 20 cm, so a coach is as
+ * tall against the holds as the climber would be: that is what makes a tall one fold up between
+ * holds that are close, and a short one cut the feet loose where the next foothold is out of
+ * reach.
+ */
+final class Coach {
+    // Hair
+    static final int SHORT = 0, SHAGGY = 1, CURLY = 2, SHAVED = 3, DREADS = 4, PONYTAIL = 5, BRAID = 6, HOOD = 7;
+    // Tops
+    static final int BARE = 0, TEE = 1, TANK = 2, HOODIE = 3;
+    // Bottoms
+    static final int SHORTS = 0, TROUSERS = 1, TIGHTS = 2;
+    // Extras
+    static final int STUBBLE = 1, BEARD = 2, BEANIE = 4, GLASSES = 8, TATTOOS = 16, MASK = 32, STRIPE = 64, SHADES = 128;
+
+    /** One hole of the board, in centimetres. */
+    static final float HOLE = 20f;
+
+    final String name;
+    final boolean woman;
+    /** Height, weight, how muscular (1 thin to 5 very), and arm span over height (cm). */
+    final int cm, kg, muscle, ape;
+    String about = "";
+    int skin, hairStyle, hair, extras;
+    int topStyle, top, bottomStyle, bottom, shoe, accent;
+    String[][] own = new String[0][];
+
+    // The body, in cm.
+    final float shin, thigh, leg, back, headRx, headRy, shoulder, hip, upperArm, foreArm, arm, ankle;
+    float neck;
+    final float wArm, wFore, wThigh, wCalf, chest, waist, hips;
+
+    private Coach(String name, boolean woman, int cm, int kg, int muscle, int ape) {
+        this.name = name;
+        this.woman = woman;
+        this.cm = cm;
+        this.kg = kg;
+        this.muscle = muscle;
+        this.ape = ape;
+        float h = cm;
+        ankle = 0.03f * h;
+        shin = 0.245f * h;
+        thigh = 0.245f * h;
+        leg = shin + thigh;
+        back = 0.288f * h;
+        neck = 0.03f * h;
+        // A little bigger than life, as in a cartoon: the face and the hair are what tell them apart.
+        headRy = 0.086f * h;
+        headRx = 0.071f * h;
+        shoulder = (woman ? 0.2f : 0.215f) * h;
+        hip = (woman ? 0.115f : 0.1f) * h;
+        // From the shoulder to where the fingers close on a hold.
+        arm = (h + ape - shoulder) / 2f - 0.03f * h;
+        upperArm = arm * 0.48f;
+        foreArm = arm * 0.52f;
+        float bmi = kg / (h / 100f) / (h / 100f);
+        // More than life here too: thin is drawn thinner and strong is drawn stronger.
+        float b = (float) Math.pow(bmi / 21f, 0.85), m = 1 + 0.2f * (muscle - 3);
+        wArm = 0.05f * h * b * m;
+        wFore = 0.043f * h * b * m;
+        wThigh = 0.092f * h * b * (1 + 0.04f * (muscle - 3));
+        wCalf = 0.062f * h * b;
+        chest = (woman ? 0.168f : 0.185f) * h * b * (1 + 0.08f * (muscle - 3));
+        waist = (woman ? 0.132f : 0.15f) * h * b;
+        hips = (woman ? 0.172f : 0.158f) * h * b;
+    }
+
+    private Coach looks(int skin, int hairStyle, int hair, int extras) {
+        this.skin = skin;
+        this.hairStyle = hairStyle;
+        this.hair = hair;
+        this.extras = extras;
+        return this;
+    }
+
+    private Coach wears(int topStyle, int top, int bottomStyle, int bottom, int shoe, int accent) {
+        this.topStyle = topStyle;
+        this.top = top;
+        this.bottomStyle = bottomStyle;
+        this.bottom = bottom;
+        this.shoe = shoe;
+        this.accent = accent;
+        return this;
+    }
+
+    /** A neck this much longer than most. */
+    private Coach neck(float times) {
+        neck *= times;
+        return this;
+    }
+
+    private Coach says(String about, String[]... lines) {
+        this.about = about;
+        this.own = lines;
+        return this;
+    }
+
+    private static String[] l(String... parts) {
+        return parts;
+    }
+
+    private boolean has(int extra) {
+        return (extras & extra) != 0;
+    }
+
+    private static final int FAIR = 0xFFF2CFB4, TAN = 0xFFDDAA80, LIGHT = 0xFFEFC7A4;
+
+    /** The twelve, in the order they are offered. */
+    static final Coach[] ALL = {
+            new Coach("Chris Sharma", false, 183, 75, 4, 5)
+                    .looks(TAN, SHAGGY, 0xFF5A3A22, STUBBLE)
+                    .wears(BARE, 0, TROUSERS, 0xFF7B6B45, 0xFF2B2B2B, 0xFFC0392B)
+                    .says("Tall, broad shoulders, long arms",
+                            l("Pssaaat!"), l("Deep water soloing later?"), l("\u00A1Venga!"), l("\u00A1A muerte!")),
+            new Coach("Magnus Midtb\u00F8", false, 173, 70, 5, 3)
+                    .looks(FAIR, SHORT, 0xFFD6AE62, 0)
+                    .wears(TEE, 0xFF1F1F23, SHORTS, 0xFF3B4048, 0xFFE8E8E8, 0xFF2D6CDF)
+                    .says("Compact and very muscular",
+                            l("Kom igjen!"), l("One more set of pull-ups?")),
+            new Coach("Janja Garnbret", true, 164, 50, 3, 2)
+                    .looks(FAIR, PONYTAIL, 0xFFD9B36E, 0)
+                    .wears(TANK, 0xFF17A398, SHORTS, 0xFF1D1D22, 0xFFF2C12E, 0xFFE94F8A)
+                    .says("Medium height, lean",
+                            l("Being light does not mean\u2026", "\u2026being strong."), l("Gremo!")),
+            new Coach("Adam Ondra", false, 186, 70, 2, 1)
+                    .looks(FAIR, CURLY, 0xFF8B6337, GLASSES).neck(1.7f)
+                    .wears(TEE, 0xFF2F7FD0, SHORTS, 0xFF1E2A44, 0xFFE9D21F, 0xFFF39C12)
+                    .says("Tall and thin, long neck",
+                            l("Use your neck!"), l("Stretch more!"), l("Raaarrr!"), l("AAAAAAHHHHHH!"), l("Poj\u010F!")),
+            new Coach("Jakob Schubert", false, 176, 63, 3, 2)
+                    .looks(FAIR, SHORT, 0xFF4B3424, STUBBLE | STRIPE)
+                    .wears(TANK, 0xFFC8102E, SHORTS, 0xFF26262B, 0xFFF4F4F4, 0xFFC8102E)
+                    .says("Medium height, wiry",
+                            l("Just enjoy what you are doing."), l("Auf geht's!")),
+            new Coach("Paul Robinson", false, 178, 59, 2, 4)
+                    .looks(FAIR, SHORT, 0xFF5A4030, STUBBLE | BEANIE)
+                    .wears(TEE, 0xFF2F6B3C, TROUSERS, 0xFFB08D57, 0xFF3A2C22, 0xFF4B6584)
+                    .says("Tall and very thin, long limbs",
+                            l("Boulders after this?"), l("Find the line.")),
+            new Coach("Alex Megos", false, 173, 57, 3, 2)
+                    .looks(FAIR, SHORT, 0xFFC39A5B, STUBBLE)
+                    .wears(TEE, 0xFFE67E22, SHORTS, 0xFF2D4F8B, 0xFF222226, 0xFF27AE60)
+                    .says("Lean, strong forearms",
+                            l("Allez!"), l("Komm schon!")),
+            new Coach("Brooke Raboutou", true, 158, 50, 3, 0)
+                    .looks(LIGHT, BRAID, 0xFF4F3221, 0)
+                    .wears(TANK, 0xFFAE4A93, SHORTS, 0xFF23304F, 0xFFEFEFEF, 0xFFF2C12E)
+                    .says("Short, compact, athletic",
+                            l("Let's go!")),
+            new Coach("Daniel Woods", false, 170, 61, 4, 4)
+                    .looks(LIGHT, SHAVED, 0xFF2A211C, BEARD | BEANIE | TATTOOS)
+                    .wears(BARE, 0, TROUSERS, 0xFF2C2C30, 0xFF8E1B1B, 0xFF232326)
+                    .says("Short and powerful",
+                            l("Try harder!"), l("Stay psyched!")),
+            new Coach("Ben Moon", false, 175, 64, 3, 2)
+                    .looks(FAIR, SHORT, 0xFF8E6B3C, STUBBLE)
+                    .wears(TANK, 0xFFF3F3F0, TIGHTS, 0xFFE2388F, 0xFF2ECBD6, 0xFFF2D31F)
+                    .says("Lean and wiry, bright tights",
+                            l("You are weak."), l("This is not soft."), l("Like my holds?"), l("Train hard, climb harder.")),
+            // No height or weight of his is published: shorter than Daniel Woods and lighter than Alex Megos, by one who has seen them.
+            new Coach("Hoseok Lee", false, 165, 54, 4, 3)
+                    .looks(LIGHT, SHORT, 0xFF19191C, 0)
+                    .wears(TEE, 0xFF7FD6B9, TROUSERS, 0xFF45484F, 0xFFF0F0F0, 0xFFE94F37)
+                    .says("Short, light and strong, likes to campus",
+                            l("Just campus!"), l("\uD654\uC774\uD305!"), l("\uAC00\uC790!"), l("\uB098\uC774\uC2A4!"),
+                            l("\uBC84\uD168!"), l("\uD560 \uC218 \uC788\uC5B4!"), l("\uD55C \uBC88 \uB354!")),
+            new Coach("Ravioli Biceps", false, 178, 72, 4, 5)
+                    .looks(LIGHT, HOOD, 0xFF2A2A2E, MASK | SHADES)
+                    .wears(HOODIE, 0xFFB5332A, SHORTS, 0xFF30343B, 0xFFF2DFA8, 0xFFF2DFA8)
+                    .says("Nobody knows the face",
+                            l("Try as hard as you can."), l("Benchmarks. All of them."),
+                            l("Ravioli, ravioli\u2026", "\u2026give me the send-ioli!")),
+    };
+
+    // ------------------------------------------------------------------ what they say
+
+    private static final String[][] EVERYONE = {
+            l("You got this!"), l("Send it!"), l("Next go, best go!"), l("Use your feet!"), l("Try harder!"), l("Hard is easy!"),
+            l("Light weight!", "Light weight, baaaby!", "AAAHHHH!!"),
+    };
+    private static final String[][] WOMEN = {
+            l("You are the best!"), l("You are amazing!"), l("When you look good, you climb well\u2026", "\u2026am I right?"),
+    };
+
+    /** Every line this coach has: everyone's, the women's for a woman, and the coach's own. */
+    List<String[]> lines() {
+        List<String[]> all = new ArrayList<>();
+        for (String[] s : EVERYONE) all.add(s);
+        if (woman) for (String[] s : WOMEN) all.add(s);
+        for (String[] s : own) all.add(s);
+        return all;
+    }
+
+    /**
+     * When a coach speaks and what. A line comes 10 seconds to 3 minutes after the one before,
+     * 45 seconds on average, drawn by chance. A bubble stays 5 seconds; a line in several parts
+     * shows the next part 3 seconds after the one before.
+     */
+    static final class Talk {
+        static final long FIRST = 10_000, LAST = 180_000, PART = 3_000, STAY = 5_000;
+        // The mean of 10 s plus a wait that dies away at this rate and is cut off at 3 minutes: 45 s.
+        private static final double RATE = 36_600;
+        private final Random chance;
+        private Coach who;
+        private String[] line;
+        private long lineAt, next = -1;
+        private int last = -1;
+
+        Talk(long seed) {
+            chance = new Random(seed);
+        }
+
+        /** The wait before the next line, in milliseconds. */
+        long gap() {
+            double span = LAST - FIRST, u = chance.nextDouble();
+            return FIRST + (long) (-RATE * Math.log(1 - u * (1 - Math.exp(-span / RATE))));
+        }
+
+        /** Another coach (or none): the waiting starts again. */
+        void coach(Coach c, long now) {
+            who = c;
+            line = null;
+            last = -1;
+            next = c == null ? -1 : now + gap();
+        }
+
+        /** Says a line now (the coach has just been chosen, or a problem was sent). */
+        void say(long now) {
+            if (who == null) return;
+            List<String[]> all = who.lines();
+            int own = who.own.length, n = all.size(), pick;
+            do {
+                // The coach's own lines come up as often as all the others together.
+                pick = own > 0 && chance.nextBoolean() ? n - own + chance.nextInt(own) : chance.nextInt(n);
+            } while (pick == last && n > 1);
+            last = pick;
+            line = all.get(pick);
+            lineAt = now;
+            next = now + (line.length - 1) * PART + STAY + gap();
+        }
+
+        /** The words in the bubble at this moment, or null. */
+        String now(long now) {
+            if (who == null) return null;
+            if (next >= 0 && now >= next) say(now);
+            if (line == null) return null;
+            long t = now - lineAt;
+            if (t < 0) return null;
+            int part = (int) Math.min(line.length - 1, t / PART);
+            if (t >= (line.length - 1) * PART + STAY) {
+                line = null;
+                return null;
+            }
+            return line[part];
+        }
+
+        /** Whether what is said now is shouted (the arms go up). */
+        static boolean shout(String words) {
+            if (words == null) return false;
+            int caps = 0, letters = 0;
+            for (int i = 0; i < words.length(); i++) {
+                char ch = words.charAt(i);
+                if (Character.isLetter(ch)) {
+                    letters++;
+                    if (Character.isUpperCase(ch)) caps++;
+                }
+            }
+            return words.endsWith("!!") || (letters >= 4 && caps * 2 > letters) || words.startsWith("Raa") || words.startsWith("Pss");
+        }
+    }
+
+    // ------------------------------------------------------------------ the figure
+
+    static final int HEAD = 0, SL = 1, SR = 2, EL = 3, ER = 4, HL = 5, HR = 6, PL = 7, PR = 8, KL = 9, KR = 10, FL = 11, FR = 12, JOINTS = 13;
+
+    /** Where the joints are (cm). Left and right are the picture's. */
+    static final class Pose {
+        final float[] x = new float[JOINTS], y = new float[JOINTS];
+        /** Seen from behind: on the wall. */
+        boolean back;
+        /** 0 a smile, 1 speaking (open as far as "open", 0 to 1), 2 a shout. */
+        int mouth;
+        float open;
+        /** How far the hair swings to the side (cm). */
+        float swing;
+        /** Feet on a hold: the shoe follows the shin. */
+        boolean toes;
+    }
+
+    /** What a figure is drawn with. Colours are ARGB. */
+    interface Pen {
+        /** A line with round ends. */
+        void line(float x1, float y1, float x2, float y2, float width, int color);
+
+        void dot(float x, float y, float r, int color);
+
+        /** A filled shape through the first n points of xy (x0, y0, x1, y1, ...). */
+        void shape(float[] xy, int n, int color);
+    }
+
+    private static int shade(int color, float f) {
+        int r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255;
+        if (f <= 1) {
+            r = (int) (r * f);
+            g = (int) (g * f);
+            b = (int) (b * f);
+        } else {
+            float k = f - 1;
+            r = (int) (r + (255 - r) * k);
+            g = (int) (g + (255 - g) * k);
+            b = (int) (b + (255 - b) * k);
+        }
+        return (color & 0xFF000000) | (r << 16) | (g << 8) | b;
+    }
+
+    private static int alpha(int color, int a) {
+        return (color & 0x00FFFFFF) | (a << 24);
+    }
+
+    /**
+     * The joint between the two bones of a limb that starts at (ax, ay) and ends at (tx, ty), or
+     * as near to it as the limb is long. It bends towards (sx, sy). out = {joint x, y, end x, y}.
+     */
+    static void bend(float ax, float ay, float tx, float ty, float l1, float l2, float sx, float sy, float[] out) {
+        float dx = tx - ax, dy = ty - ay, d = (float) Math.sqrt(dx * dx + dy * dy);
+        if (d < 0.001f) {
+            dx = 0;
+            dy = 1;
+            d = 0.001f;
+        }
+        float ux = dx / d, uy = dy / d, far = l1 + l2 - 0.01f, near = Math.abs(l1 - l2) + 0.01f;
+        float r = Math.max(near, Math.min(far, d));
+        float a = (l1 * l1 - l2 * l2 + r * r) / (2 * r), h = (float) Math.sqrt(Math.max(0, l1 * l1 - a * a));
+        float bx = ax + ux * a, by = ay + uy * a, nx = -uy, ny = ux;
+        if (nx * sx + ny * sy < 0) {
+            nx = -nx;
+            ny = -ny;
+        }
+        out[0] = bx + nx * h;
+        out[1] = by + ny * h;
+        out[2] = ax + ux * r;
+        out[3] = ay + uy * r;
+    }
+
+    private final float[] ik = new float[4];
+
+    private void limb(Pose p, int from, int mid, int end, float tx, float ty, float l1, float l2, float sx, float sy) {
+        bend(p.x[from], p.y[from], tx, ty, l1, l2, sx, sy, ik);
+        p.x[mid] = ik[0];
+        p.y[mid] = ik[1];
+        p.x[end] = ik[2];
+        p.y[end] = ik[3];
+    }
+
+    /**
+     * Standing on the floor at (0, 0), facing us.
+     *
+     * @param t    seconds, for the small movements
+     * @param mood 0 at ease, 1 speaking, 2 cheering (both arms up)
+     * @param walk 0 standing still; else it walks, to the right if positive
+     */
+    Pose stand(float t, int mood, float walk) {
+        Pose p = new Pose();
+        float step = walk == 0 ? 0 : (float) Math.sin(t * 9), bob = walk == 0 ? 0.35f * (float) Math.sin(t * 1.7f) : 1.2f * Math.abs(step);
+        float lean = walk == 0 ? 0.015f * (float) Math.sin(t * 0.9f) : 0.07f * Math.signum(walk);
+        if (mood == 2) bob += 1.5f * Math.abs((float) Math.sin(t * 7));
+        float stance = hip / 2 + 0.018f * cm, off = stance - hip / 2;
+        float hy = -(ankle + (float) Math.sqrt(leg * leg - off * off) * 0.999f) - bob, hx = lean * 30;
+        float sx = hx + (float) Math.sin(lean) * back, sy = hy - (float) Math.cos(lean) * back;
+        p.x[PL] = hx - hip / 2;
+        p.x[PR] = hx + hip / 2;
+        p.y[PL] = p.y[PR] = hy;
+        p.x[SL] = sx - shoulder / 2;
+        p.x[SR] = sx + shoulder / 2;
+        p.y[SL] = p.y[SR] = sy;
+        float liftL = walk == 0 ? 0 : Math.max(0, step) * 0.05f * cm, liftR = walk == 0 ? 0 : Math.max(0, -step) * 0.05f * cm;
+        limb(p, PL, KL, FL, hx - stance, -ankle - liftL, thigh, shin, -1, -0.2f);
+        limb(p, PR, KR, FR, hx + stance, -ankle - liftR, thigh, shin, 1, -0.2f);
+        float out = wArm * 0.55f + 0.03f * cm, hang = arm * 0.988f;
+        float lx = p.x[SL] - out - 1.2f * (float) Math.sin(t * 1.3f), ly = sy + hang;
+        float rx = p.x[SR] + out + 1.2f * (float) Math.sin(t * 1.3f + 1), ry = sy + hang;
+        if (walk != 0) {
+            lx += step * 5;
+            rx += step * 5;
+        }
+        if (mood == 1) {
+            // One hand comes up and makes the point.
+            rx = p.x[SR] + arm * 0.42f;
+            ry = sy + arm * 0.12f - 3.5f * (float) Math.sin(t * 6.5f);
+        } else if (mood == 2) {
+            float pump = 3f * (float) Math.sin(t * 9);
+            lx = p.x[SL] - arm * 0.42f;
+            ly = sy - arm * 0.84f + pump;
+            rx = p.x[SR] + arm * 0.42f;
+            ry = sy - arm * 0.84f - pump;
+        }
+        limb(p, SL, EL, HL, lx, ly, upperArm, foreArm, -1, mood == 2 ? 0.6f : 0.25f);
+        limb(p, SR, ER, HR, rx, ry, upperArm, foreArm, 1, mood == 2 ? 0.6f : mood == 1 ? 0.9f : 0.25f);
+        p.x[HEAD] = sx + (float) Math.sin(lean) * -(neck + headRy);
+        p.y[HEAD] = sy - (neck + headRy) + (mood == 0 ? 0 : 0.3f * (float) Math.sin(t * 5));
+        p.mouth = mood;
+        p.open = 0.5f + 0.5f * (float) Math.sin(t * 13);
+        p.swing = walk != 0 ? -2.5f * Math.signum(walk) : 0.8f * (float) Math.sin(t * 1.1f);
+        return p;
+    }
+
+    // ------------------------------------------------------------------ on the wall
+
+    /** Where the hands and feet are, and where that puts the body. */
+    static final class Stance {
+        /** {x, y} of the hold a hand or foot is on; null when it is on nothing. */
+        float[] lh, rh, lf, rf;
+        /** The kicker's foothold a foot is on (its number), or -1. */
+        int lk = -1, rk = -1;
+        /** The middle of the shoulders, and how the back leans (radians; hips to the right if positive). */
+        float sx, sy, lean;
+        float cost;
+
+        Stance copy() {
+            Stance s = new Stance();
+            s.lh = lh;
+            s.rh = rh;
+            s.lf = lf;
+            s.rf = rf;
+            s.lk = lk;
+            s.rk = rk;
+            s.sx = sx;
+            s.sy = sy;
+            s.lean = lean;
+            s.cost = cost;
+            return s;
+        }
+
+        int feet() {
+            return (lf == null ? 0 : 1) + (rf == null ? 0 : 1);
+        }
+    }
+
+    private static float dist(float[] a, float x, float y) {
+        float dx = a[0] - x, dy = a[1] - y;
+        return (float) Math.sqrt(dx * dx + dy * dy);
+    }
+
+    /** How far a hand or foot can be from its shoulder or hip and still be on its hold. */
+    private static final float REACH = 0.985f;
+
+    /** How good a place for the body this is with the hands and feet where they are: less is better. */
+    private float cost(Stance s, float sx, float sy, float lean) {
+        float dx = (float) Math.sin(lean), dy = (float) Math.cos(lean), px = dy, py = -dx;
+        float hx = sx + dx * back, hy = sy + dy * back;
+        float c = 0, top = Float.MAX_VALUE, handX = 0, footX = 0;
+        int hands = 0, feet = 0;
+        for (int k = 0; k < 2; k++) {
+            float[] h = k == 0 ? s.lh : s.rh;
+            if (h == null) continue;
+            float side = k == 0 ? -0.5f : 0.5f;
+            float d = dist(h, sx + px * shoulder * side, sy + py * shoulder * side), over = d - arm * REACH;
+            if (over > 0) c += 400 * over * over;
+            // Arms held bent cost strength: the body hangs as low as they let it.
+            float bent = arm * 0.92f - d;
+            if (bent > 0) c += 0.03f * bent * bent;
+            top = Math.min(top, h[1]);
+            handX += h[0];
+            hands++;
+        }
+        if (hands == 0) return Float.MAX_VALUE;
+        handX /= hands;
+        for (int k = 0; k < 2; k++) {
+            float[] f = k == 0 ? s.lf : s.rf;
+            if (f == null) continue;
+            float side = k == 0 ? -0.5f : 0.5f;
+            float d = dist(f, hx + px * hip * side, hy + py * hip * side), over = d - leg * REACH;
+            if (over > 0) c += 400 * over * over;
+            float cramped = leg * 0.5f - d;
+            if (cramped > 0) c += 0.12f * cramped * cramped;
+            // The hips stay above the feet.
+            float low = hy - (f[1] - leg * 0.2f);
+            if (low > 0) c += 0.5f * low * low;
+            footX += f[0];
+            feet++;
+        }
+        // It hangs: lower is easier.
+        c -= 1.2f * hy;
+        float under = feet > 0 ? 0.55f * footX / feet + 0.45f * handX : handX;
+        c += 0.012f * (hx - under) * (hx - under);
+        float deg = (float) Math.toDegrees(lean);
+        c += 0.02f * deg * deg;
+        float high = top + 6 - sy;
+        if (high > 0) c += 0.8f * high * high;
+        return c;
+    }
+
+    /** Puts the body where it hangs best from these hands and feet. */
+    void settle(Stance s) {
+        float lo = Float.MAX_VALUE, hi = -Float.MAX_VALUE, top = Float.MAX_VALUE;
+        for (int k = 0; k < 2; k++) {
+            float[] h = k == 0 ? s.lh : s.rh;
+            if (h == null) continue;
+            lo = Math.min(lo, h[0]);
+            hi = Math.max(hi, h[0]);
+            top = Math.min(top, h[1]);
+        }
+        if (top == Float.MAX_VALUE) return;
+        float best = Float.MAX_VALUE, bx = lo, by = top + arm, bl = 0;
+        for (float x = lo - arm; x <= hi + arm; x += 6) {
+            for (float y = top - 6; y <= top + arm + 12; y += 6) {
+                for (float l = -0.5f; l <= 0.501f; l += 0.125f) {
+                    float c = cost(s, x, y, l);
+                    if (c < best) {
+                        best = c;
+                        bx = x;
+                        by = y;
+                        bl = l;
+                    }
+                }
+            }
+        }
+        float step = 3, turn = 0.06f;
+        for (int round = 0; round < 4; round++) {
+            float cx = bx, cy = by, cl = bl;
+            for (int i = -2; i <= 2; i++) {
+                for (int j = -2; j <= 2; j++) {
+                    for (int k = -1; k <= 1; k++) {
+                        float x = cx + i * step, y = cy + j * step, l = cl + k * turn;
+                        float c = cost(s, x, y, l);
+                        if (c < best) {
+                            best = c;
+                            bx = x;
+                            by = y;
+                            bl = l;
+                        }
+                    }
+                }
+            }
+            step /= 2;
+            turn /= 2;
+        }
+        s.sx = bx;
+        s.sy = by;
+        s.lean = bl;
+        s.cost = best;
+    }
+
+    /** A move of the beta: the hand (0 left, 1 right, 2 both) and its hold. */
+    static final class Grip {
+        final int hand;
+        final float x, y;
+        final boolean start;
+
+        Grip(int hand, float x, float y, boolean start) {
+            this.hand = hand;
+            this.x = x;
+            this.y = y;
+            this.start = start;
+        }
+    }
+
+    private static final float NO_FEET = 900, ONE_FOOT = 330, KEPT = 110;
+
+    /**
+     * The stances of a climb: one after every move of the beta. The beta says where the hands
+     * go; the feet are worked out here, from the problem's own holds and the kicker, by what
+     * this coach's legs reach. Where nothing is in reach a foot hangs, or both.
+     *
+     * @param holds  every hold of the problem, {x, y}
+     * @param kicker the kicker's footholds, {x, y}
+     */
+    List<Stance> climb(List<Grip> beta, float[][] holds, float[][] kicker) {
+        List<Stance> out = new ArrayList<>();
+        Stance now = new Stance();
+        for (Grip g : beta) {
+            Stance s = new Stance();
+            s.lh = now.lh;
+            s.rh = now.rh;
+            if (g.hand == 2) {
+                s.lh = new float[]{g.x - 4, g.y};
+                s.rh = new float[]{g.x + 4, g.y};
+            } else {
+                float[] other = g.hand == 0 ? s.rh : s.lh;
+                // Two hands on one hold sit side by side.
+                boolean match = other != null && Math.abs(other[0] - g.x) < 9 && Math.abs(other[1] - g.y) < 1;
+                float[] at = {g.x + (match ? (g.hand == 0 ? -4 : 4) : 0), g.y};
+                if (match) other[0] = g.x + (g.hand == 0 ? 4 : -4);
+                else if (other != null && Math.abs(other[1] - g.y) < 1 && Math.abs(Math.abs(other[0] - g.x) - 4) < 0.01f) other[0] = g.x;
+                if (g.hand == 0) s.lh = at;
+                else s.rh = at;
+                // The hand that left a matched hold leaves the other in the middle of it.
+                float[] left = g.hand == 0 ? now.lh : now.rh;
+                if (other != null && left != null && !match && Math.abs(left[1] - other[1]) < 1 && Math.abs(Math.abs(left[0] - other[0]) - 8) < 0.01f) {
+                    float[] mid = {(left[0] + other[0]) / 2, other[1]};
+                    if (g.hand == 0) s.rh = mid;
+                    else s.lh = mid;
+                }
+            }
+            feet(s, now, holds, kicker);
+            out.add(s);
+            now = s;
+        }
+        return out;
+    }
+
+    /** Picks the footholds for these hands: the pair, the one or none that the body hangs best from. */
+    private void feet(Stance s, Stance before, float[][] holds, float[][] kicker) {
+        float low = -Float.MAX_VALUE, top = Float.MAX_VALUE, handX = 0;
+        int hands = 0;
+        for (int k = 0; k < 2; k++) {
+            float[] h = k == 0 ? s.lh : s.rh;
+            if (h == null) continue;
+            low = Math.max(low, h[1]);
+            top = Math.min(top, h[1]);
+            handX += h[0];
+            hands++;
+        }
+        if (hands == 0) return;
+        handX /= hands;
+        // What a foot could stand on: under the lower hand, and not out of all reach.
+        List<float[]> spots = new ArrayList<>();
+        List<Integer> kick = new ArrayList<>();
+        float deepest = top + (arm + back + leg) * 1.02f, wide = arm + leg;
+        for (int pass = 0; pass < 2; pass++) {
+            float[][] from = pass == 0 ? holds : kicker;
+            if (from == null) continue;
+            for (int i = 0; i < from.length; i++) {
+                float[] f = from[i];
+                if (f[1] < low + 28 || f[1] > deepest || Math.abs(f[0] - handX) > wide) continue;
+                spots.add(f);
+                kick.add(pass == 0 ? -1 : i);
+            }
+        }
+        Stance best = null;
+        float bestScore = Float.MAX_VALUE;
+        Stance t = new Stance();
+        t.lh = s.lh;
+        t.rh = s.rh;
+        int n = spots.size();
+        for (int i = -1; i < n; i++) {
+            for (int j = i; j < n; j++) {
+                if (i >= 0 && j == i) continue;
+                float[] a = i < 0 ? null : spots.get(i), b = j < 0 ? null : spots.get(j);
+                int ka = i < 0 ? -1 : kick.get(i), kb = j < 0 ? -1 : kick.get(j);
+                if (a != null && b != null && a[0] > b[0]) {
+                    float[] sw = a;
+                    a = b;
+                    b = sw;
+                    int ks = ka;
+                    ka = kb;
+                    kb = ks;
+                } else if (a == null && b != null && b[0] < handX) {
+                    a = b;
+                    b = null;
+                    ka = kb;
+                    kb = -1;
+                }
+                t.lf = a;
+                t.rf = b;
+                t.lk = ka;
+                t.rk = kb;
+                settle(t);
+                float score = t.cost + (a == null && b == null ? NO_FEET : a == null || b == null ? ONE_FOOT : 0);
+                if (a != null && a == before.lf) score -= KEPT;
+                if (b != null && b == before.rf) score -= KEPT;
+                float hy = t.sy + (float) Math.cos(t.lean) * back;
+                for (int k = 0; k < 2; k++) {
+                    float[] f = k == 0 ? a : b;
+                    // A foot above the hips is a high step: possible, not liked.
+                    if (f != null && f[1] < hy) score += 0.25f * (hy - f[1]) * (hy - f[1]);
+                }
+                if (a != null && b != null) {
+                    float apart = b[0] - a[0], split = leg * 1.25f;
+                    if (apart > split) score += 0.06f * (apart - split) * (apart - split);
+                }
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = t.copy();
+                }
+            }
+        }
+        if (best == null) {
+            settle(s);
+            return;
+        }
+        s.lf = best.lf;
+        s.rf = best.rf;
+        s.lk = best.lk;
+        s.rk = best.rk;
+        s.sx = best.sx;
+        s.sy = best.sy;
+        s.lean = best.lean;
+        s.cost = best.cost;
+    }
+
+    private static float ease(float t) {
+        t = Math.max(0, Math.min(1, t));
+        return t * t * (3 - 2 * t);
+    }
+
+    private static float part(float t, float from, float len) {
+        return Math.max(0, Math.min(1, (t - from) / len));
+    }
+
+    /** Where a foot hangs when it is on nothing. */
+    private void loose(Stance s, int side, float time, float[] out) {
+        float dx = (float) Math.sin(s.lean), dy = (float) Math.cos(s.lean);
+        float hx = s.sx + dx * back + side * hip * 0.5f, hy = s.sy + dy * back;
+        out[0] = hx + side * 3 + 4.5f * (float) Math.sin(time * 2.3f + side);
+        out[1] = hy + leg * 0.955f;
+    }
+
+    /** Where a hand hangs when it is on nothing. */
+    private void idle(Stance s, int side, float[] out) {
+        out[0] = s.sx + side * (shoulder * 0.5f + wArm * 0.6f + 3);
+        out[1] = s.sy + arm * 0.95f;
+    }
+
+    /**
+     * The figure on the wall, on the way from one stance to the next.
+     *
+     * @param t    0 in the first stance, 1 in the second. The feet go first, then the hand.
+     * @param time seconds, for the swing of a foot that hangs
+     */
+    Pose pose(Stance a, Stance b, float t, float time) {
+        Pose p = new Pose();
+        p.back = true;
+        p.toes = true;
+        float e = ease(t);
+        float sx = a.sx + (b.sx - a.sx) * e, sy = a.sy + (b.sy - a.sy) * e, lean = a.lean + (b.lean - a.lean) * e;
+        float[][] limbs = new float[4][2];      // left hand, right hand, left foot, right foot
+        boolean[] planted = new boolean[4];
+        float[] from = new float[2], to = new float[2];
+        for (int k = 0; k < 4; k++) {
+            float[] ha = k == 0 ? a.lh : k == 1 ? a.rh : k == 2 ? a.lf : a.rf, hb = k == 0 ? b.lh : k == 1 ? b.rh : k == 2 ? b.lf : b.rf;
+            int side = k % 2 == 0 ? -1 : 1;
+            boolean hand = k < 2;
+            if (ha != null) {
+                from[0] = ha[0];
+                from[1] = ha[1];
+            } else if (hand) idle(a, side, from);
+            else loose(a, side, time, from);
+            if (hb != null) {
+                to[0] = hb[0];
+                to[1] = hb[1];
+            } else if (hand) idle(b, side, to);
+            else loose(b, side, time, to);
+            boolean same = ha != null && hb != null && ha[0] == hb[0] && ha[1] == hb[1];
+            float m = same ? 1 : hand ? part(t, 0.42f, 0.5f) : part(t, k == 2 ? 0f : 0.14f, 0.36f);
+            float me = ease(m);
+            limbs[k][0] = from[0] + (to[0] - from[0]) * me;
+            limbs[k][1] = from[1] + (to[1] - from[1]) * me - (same || ha == null && hb == null ? 0 : (hand ? 9 : 6) * (float) Math.sin(Math.PI * m));
+            planted[k] = same || (m >= 1 && hb != null) || (m <= 0 && ha != null);
+        }
+        // Between two stances the body may be where a hand or foot that is on its hold can't follow: it gives way.
+        for (int round = 0; round < 6; round++) {
+            float dx = (float) Math.sin(lean), dy = (float) Math.cos(lean), px = dy, py = -dx;
+            for (int k = 3; k >= 0; k--) {
+                if (!planted[k]) continue;
+                boolean hand = k < 2;
+                float side = k % 2 == 0 ? -0.5f : 0.5f, w = hand ? shoulder : hip, len = (hand ? arm : leg) * 0.995f;
+                float jx = sx + (hand ? 0 : dx * back) + px * w * side, jy = sy + (hand ? 0 : dy * back) + py * w * side;
+                float lx = limbs[k][0] - jx, ly = limbs[k][1] - jy, d = (float) Math.sqrt(lx * lx + ly * ly);
+                if (d > len) {
+                    float pull = (d - len) / d * (hand ? 1f : 0.6f);
+                    sx += lx * pull;
+                    sy += ly * pull;
+                }
+            }
+        }
+        float dx = (float) Math.sin(lean), dy = (float) Math.cos(lean), px = dy, py = -dx;
+        float hx = sx + dx * back, hy = sy + dy * back;
+        p.x[SL] = sx - px * shoulder / 2;
+        p.y[SL] = sy - py * shoulder / 2;
+        p.x[SR] = sx + px * shoulder / 2;
+        p.y[SR] = sy + py * shoulder / 2;
+        p.x[PL] = hx - px * hip / 2;
+        p.y[PL] = hy - py * hip / 2;
+        p.x[PR] = hx + px * hip / 2;
+        p.y[PR] = hy + py * hip / 2;
+        limb(p, SL, EL, HL, limbs[0][0], limbs[0][1], upperArm, foreArm, -0.8f, 0.6f);
+        limb(p, SR, ER, HR, limbs[1][0], limbs[1][1], upperArm, foreArm, 0.8f, 0.6f);
+        limb(p, PL, KL, FL, limbs[2][0], limbs[2][1], thigh, shin, -1f, -0.3f);
+        limb(p, PR, KR, FR, limbs[3][0], limbs[3][1], thigh, shin, 1f, -0.3f);
+        p.x[HEAD] = sx - dx * (neck + headRy) * 0.9f;
+        p.y[HEAD] = sy - dy * (neck + headRy) * 0.9f;
+        p.swing = -dx * 14 + 1.5f * (float) Math.sin(time * 2.1f);
+        return p;
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    private static void quad(Pen p, float x1, float y1, float x2, float y2, float w1, float w2, int color, float[] q) {
+        quad(p, x1, y1, x2, y2, w1, w2, color, q, true);
+    }
+
+    /** A limb's piece from one point to another, as wide as w1 there and w2 here; round at its ends, or cut straight at the far one. */
+    private static void quad(Pen p, float x1, float y1, float x2, float y2, float w1, float w2, int color, float[] q, boolean round) {
+        float dx = x2 - x1, dy = y2 - y1, d = (float) Math.sqrt(dx * dx + dy * dy);
+        if (d < 0.001f) {
+            p.dot(x1, y1, Math.max(w1, w2) / 2, color);
+            return;
+        }
+        float nx = -dy / d, ny = dx / d;
+        q[0] = x1 + nx * w1 / 2;
+        q[1] = y1 + ny * w1 / 2;
+        q[2] = x2 + nx * w2 / 2;
+        q[3] = y2 + ny * w2 / 2;
+        q[4] = x2 - nx * w2 / 2;
+        q[5] = y2 - ny * w2 / 2;
+        q[6] = x1 - nx * w1 / 2;
+        q[7] = y1 - ny * w1 / 2;
+        p.shape(q, 4, color);
+        p.dot(x1, y1, w1 / 2, color);
+        if (round) p.dot(x2, y2, w2 / 2, color);
+    }
+
+    /** Points on an oval: from angle a0 to a1 (degrees; 0 right, 90 down, 270 up), into xy from index at. Returns the next index. */
+    private static int arc(float[] xy, int at, float cx, float cy, float rx, float ry, float a0, float a1, int n) {
+        for (int i = 0; i <= n; i++) {
+            double a = Math.toRadians(a0 + (a1 - a0) * i / n);
+            xy[at++] = cx + rx * (float) Math.cos(a);
+            xy[at++] = cy + ry * (float) Math.sin(a);
+        }
+        return at;
+    }
+
+    private static void oval(Pen p, float cx, float cy, float rx, float ry, int color, float[] xy) {
+        int n = arc(xy, 0, cx, cy, rx, ry, 0, 345, 23);
+        p.shape(xy, n / 2, color);
+    }
+
+    private static void ring(Pen p, float cx, float cy, float r, float w, int color) {
+        float lx = cx + r, ly = cy;
+        for (int i = 1; i <= 14; i++) {
+            double a = Math.PI * 2 * i / 14;
+            float x = cx + r * (float) Math.cos(a), y = cy + r * (float) Math.sin(a);
+            p.line(lx, ly, x, y, w, color);
+            lx = x;
+            ly = y;
+        }
+    }
+
+    /** Half the body's width at a place down the back (0 the shoulders, 1 the hips). */
+    private float half(float f) {
+        float s = shoulder / 2 + wArm * 0.3f, c = chest / 2, w = waist / 2, h = hips / 2;
+        if (f <= 0) return s;
+        if (f < 0.3f) return s + (c - s) * f / 0.3f;
+        if (f < 0.72f) return c + (w - c) * (f - 0.3f) / 0.42f;
+        if (f < 1) return w + (h - w) * (f - 0.72f) / 0.28f;
+        return h * (1 - 0.5f * (f - 1));
+    }
+
+    private final float[] xy = new float[160], q = new float[8];
+
+    /** A band of the body between two places down the back, as wide as the body there (times wide), narrowed to "narrow" of it at the top. */
+    private void band(Pen p, float scx, float scy, float bx, float by, float len, float f0, float f1, float narrow, float wide, int color, float s) {
+        float ax = by, ay = -bx;
+        int n = 0;
+        int steps = Math.max(2, (int) Math.ceil((f1 - f0) / 0.1f));
+        for (int i = 0; i <= steps; i++) {
+            float f = f0 + (f1 - f0) * i / steps, w = half(f) * wide * s * (i == 0 ? narrow : 1);
+            xy[n++] = scx + bx * len * f + ax * w;
+            xy[n++] = scy + by * len * f + ay * w;
+        }
+        for (int i = steps; i >= 0; i--) {
+            float f = f0 + (f1 - f0) * i / steps, w = half(f) * wide * s * (i == 0 ? narrow : 1);
+            xy[n++] = scx + bx * len * f - ax * w;
+            xy[n++] = scy + by * len * f - ay * w;
+        }
+        p.shape(xy, n / 2, color);
+    }
+
+    /**
+     * Draws the figure.
+     *
+     * @param ox, oy where the pose's (0, 0) is
+     * @param s      pixels to a centimetre
+     */
+    void draw(Pen p, Pose q0, float ox, float oy, float s) {
+        float[] X = new float[JOINTS], Y = new float[JOINTS];
+        for (int i = 0; i < JOINTS; i++) {
+            X[i] = ox + q0.x[i] * s;
+            Y[i] = oy + q0.y[i] * s;
+        }
+        final boolean back = q0.back;
+        float scx = (X[SL] + X[SR]) / 2, scy = (Y[SL] + Y[SR]) / 2, hcx = (X[PL] + X[PR]) / 2, hcy = (Y[PL] + Y[PR]) / 2;
+        float bx = hcx - scx, by = hcy - scy, len = (float) Math.sqrt(bx * bx + by * by);
+        if (len < 0.001f) len = 0.001f;
+        bx /= len;
+        by /= len;
+        float hx = X[HEAD], hy = Y[HEAD], rx = headRx * s, ry = headRy * s;
+        int cloth = bottom, dark = 0xFF1B1B1F, skinDark = shade(skin, 0.82f);
+        int sleeve = topStyle == TEE || topStyle == HOODIE ? top : skin;
+        boolean beanie = has(BEANIE), hood = hairStyle == HOOD;
+
+        // Long hair that hangs behind the shoulders, seen from the front.
+        if (!back) {
+            if (hood) oval(p, hx, hy - ry * 0.05f, rx * 1.34f, ry * 1.3f, shade(top, 0.8f), xy);
+            if (hairStyle == DREADS) {
+                for (int i = 0; i < 7; i++) {
+                    float fx = hx + rx * (-1.1f + 0.37f * i);
+                    rope(p, fx, hy - ry * 0.2f, fx + (i - 3) * rx * 0.14f + q0.swing * s * 0.6f, hy + ry * (1.75f + 0.22f * (i % 3)), rx * 0.17f, shade(hair, i % 2 == 0 ? 0.78f : 0.9f));
+                }
+            }
+        }
+
+        // Legs.
+        for (int k = 0; k < 2; k++) {
+            int hipJ = k == 0 ? PL : PR, knee = k == 0 ? KL : KR, foot = k == 0 ? FL : FR;
+            boolean bare = bottomStyle == SHORTS;
+            float wt = wThigh * s, wc = wCalf * s, loose = bottomStyle == TROUSERS ? 1.16f : 1f;
+            quad(p, X[hipJ], Y[hipJ], X[knee], Y[knee], wt * loose, wt * 0.74f * loose, bare ? skin : cloth, q);
+            quad(p, X[knee], Y[knee], X[foot], Y[foot], wc * loose, wc * 0.6f * loose, bare ? skin : cloth, q);
+            if (bare) {
+                float mx = X[hipJ] + (X[knee] - X[hipJ]) * 0.58f, my = Y[hipJ] + (Y[knee] - Y[hipJ]) * 0.58f;
+                quad(p, X[hipJ], Y[hipJ], mx, my, wt * 1.16f, wt * 1.06f, cloth, q, false);
+            }
+            // The shoe.
+            float fx = X[foot], fy = Y[foot];
+            if (q0.toes) {
+                float dx = X[foot] - X[knee], dy = Y[foot] - Y[knee], d = (float) Math.sqrt(dx * dx + dy * dy) + 0.001f;
+                dx /= d;
+                dy /= d;
+                quad(p, fx - dx * 0.035f * cm * s, fy - dy * 0.035f * cm * s, fx + dx * 0.012f * cm * s, fy + dy * 0.012f * cm * s, 0.05f * cm * s, 0.038f * cm * s, shoe, q);
+                p.line(fx - dx * 0.012f * cm * s, fy - dy * 0.012f * cm * s, fx - dx * 0.012f * cm * s, fy - dy * 0.012f * cm * s, 0.02f * cm * s, accent);
+            } else {
+                float outX = (k == 0 ? -1 : 1) * 0.028f * cm * s;
+                quad(p, fx - outX * 0.3f, fy + ankle * s * 0.45f, fx + outX, fy + ankle * s * 0.62f, 0.046f * cm * s, 0.04f * cm * s, shoe, q);
+            }
+        }
+
+        // The body.
+        int body = topStyle == BARE || topStyle == TANK ? skin : top;
+        band(p, scx, scy, bx, by, len, -0.045f, 1.0f, 0.86f, 1, body, s);
+        if (topStyle == TANK) band(p, scx, scy, bx, by, len, -0.03f, 1.0f, 0.5f, 0.97f, top, s);
+        if (topStyle == TANK) {
+            // The arm holes: skin at the shoulders.
+            p.dot(X[SL], Y[SL], wArm * 0.62f * s, skin);
+            p.dot(X[SR], Y[SR], wArm * 0.62f * s, skin);
+        }
+        if (has(STRIPE)) band(p, scx, scy, bx, by, len, 0.3f, 0.44f, 1, 0.97f, 0xFFF4F4F4, s);
+        float ax = by, ay = -bx;
+        if (topStyle == BARE) {
+            if (back) {
+                p.line(scx + bx * len * 0.06f, scy + by * len * 0.06f, scx + bx * len * 0.78f, scy + by * len * 0.78f, 0.006f * cm * s, alpha(skinDark, 150));
+                for (int k = -1; k <= 1; k += 2) {
+                    float mx = scx + bx * len * 0.2f + ax * chest * 0.26f * s * k, my = scy + by * len * 0.2f + ay * chest * 0.26f * s * k;
+                    p.line(mx, my, mx + bx * len * 0.16f - ax * chest * 0.05f * s * k, my + by * len * 0.16f - ay * chest * 0.05f * s * k, 0.006f * cm * s, alpha(skinDark, 120));
+                }
+            } else {
+                for (int k = -1; k <= 1; k += 2) {
+                    float mx = scx + bx * len * 0.3f, my = scy + by * len * 0.3f;
+                    p.line(mx + ax * chest * 0.06f * s * k, my + ay * chest * 0.06f * s * k, mx + ax * chest * 0.36f * s * k - bx * len * 0.03f, my + ay * chest * 0.36f * s * k - by * len * 0.03f,
+                            0.007f * cm * s, alpha(skinDark, 170));
+                }
+                if (muscle >= 4) {
+                    p.line(scx + bx * len * 0.36f, scy + by * len * 0.36f, scx + bx * len * 0.74f, scy + by * len * 0.74f, 0.005f * cm * s, alpha(skinDark, 130));
+                    for (int i = 0; i < 3; i++) {
+                        float f = 0.46f + 0.1f * i, mx = scx + bx * len * f, my = scy + by * len * f;
+                        p.line(mx - ax * waist * 0.2f * s, my - ay * waist * 0.2f * s, mx + ax * waist * 0.2f * s, my + ay * waist * 0.2f * s, 0.004f * cm * s, alpha(skinDark, 110));
+                    }
+                }
+            }
+        }
+        // The trousers' top.
+        band(p, scx, scy, bx, by, len, 0.8f, 1.1f, 1, 1.03f, cloth, s);
+        if (hood && !back) {
+            // A ravioli on the hoodie.
+            float mx = scx + bx * len * 0.36f, my = scy + by * len * 0.36f, side = 0.045f * cm * s;
+            for (int k = 0; k < 2; k++) {
+                float r = side * (k == 0 ? 1 : 0.62f);
+                xy[0] = mx - ax * r - bx * r;
+                xy[1] = my - ay * r - by * r;
+                xy[2] = mx + ax * r - bx * r;
+                xy[3] = my + ay * r - by * r;
+                xy[4] = mx + ax * r + bx * r;
+                xy[5] = my + ay * r + by * r;
+                xy[6] = mx - ax * r + bx * r;
+                xy[7] = my - ay * r + by * r;
+                p.shape(xy, 4, k == 0 ? 0xFFF2DFA8 : 0xFFE3C777);
+            }
+        }
+        if (back) {
+            // The chalk bag.
+            float mx = scx + bx * len * 1.02f, my = scy + by * len * 1.02f;
+            oval(p, mx, my, 0.034f * cm * s, 0.042f * cm * s, accent, xy);
+            oval(p, mx, my - 0.03f * cm * s, 0.034f * cm * s, 0.014f * cm * s, shade(accent, 1.45f), xy);
+        }
+
+        // Arms.
+        for (int k = 0; k < 2; k++) {
+            int sh = k == 0 ? SL : SR, el = k == 0 ? EL : ER, ha = k == 0 ? HL : HR;
+            float wa = wArm * s, wf = wFore * s;
+            boolean covered = topStyle == HOODIE;
+            p.dot(X[sh], Y[sh], wa * 0.66f, sleeve);
+            quad(p, X[sh], Y[sh], X[el], Y[el], wa * (covered ? 1.15f : 1), wa * 0.84f * (covered ? 1.15f : 1), covered ? top : skin, q);
+            quad(p, X[el], Y[el], X[ha], Y[ha], wf * (covered ? 1.2f : 1), wf * 0.68f * (covered ? 1.25f : 1), covered ? top : skin, q);
+            if (topStyle == TEE) {
+                float mx = X[sh] + (X[el] - X[sh]) * 0.45f, my = Y[sh] + (Y[el] - Y[sh]) * 0.45f;
+                quad(p, X[sh], Y[sh], mx, my, wa * 1.22f, wa * 1.14f, sleeve, q, false);
+            }
+            if (has(TATTOOS) && !covered) {
+                // Ink: a sleeve of it, darker than the skin, on both parts of the arm.
+                int ink = 0x8A2F3B4A;
+                float ux = X[sh] + (X[el] - X[sh]) * 0.3f, uy = Y[sh] + (Y[el] - Y[sh]) * 0.3f;
+                quad(p, ux, uy, X[sh] + (X[el] - X[sh]) * 0.92f, Y[sh] + (Y[el] - Y[sh]) * 0.92f, wa * 0.92f, wa * 0.8f, ink, q, false);
+                float lx = X[el] + (X[ha] - X[el]) * 0.12f, ly = Y[el] + (Y[ha] - Y[el]) * 0.12f;
+                quad(p, lx, ly, X[el] + (X[ha] - X[el]) * 0.72f, Y[el] + (Y[ha] - Y[el]) * 0.72f, wf * 0.9f, wf * 0.72f, ink, q, false);
+            }
+            float hr = 0.024f * cm * s;
+            p.dot(X[ha], Y[ha], hr, covered ? skin : skin);
+            if (back) p.dot(X[ha], Y[ha], hr * 0.62f, 0xD8FFFFFF);          // chalk
+        }
+
+        // A woman's long hair comes forward over the shoulder.
+        if (!back && hairStyle == PONYTAIL) quad(p, hx + rx * 0.55f, hy - ry * 0.3f, hx + rx * 1.05f + q0.swing * s, hy + ry * 3.0f, rx * 0.95f, rx * 0.3f, shade(hair, 0.9f), q);
+        if (!back && hairStyle == BRAID) braid(p, hx + rx * 0.6f, hy - ry * 0.2f, hx + rx * 1.0f + q0.swing * s, hy + ry * 3.4f, rx * 1.25f, shade(hair, 0.9f));
+
+        // Neck and head.
+        quad(p, scx - bx * len * 0.02f, scy - by * len * 0.02f, hx + bx * ry * 0.6f, hy + by * ry * 0.6f, 0.062f * cm * s, 0.052f * cm * s, shade(skin, 0.93f), q);
+        if (back && hood) {
+            oval(p, hx, hy, rx * 1.3f, ry * 1.26f, top, xy);
+            p.line(hx, hy - ry * 1.1f, hx, hy + ry * 0.9f, rx * 0.07f, shade(top, 0.75f));
+            return;
+        }
+        if (!back) {
+            p.dot(hx - rx * 0.98f, hy + ry * 0.06f, rx * 0.2f, skinDark);
+            p.dot(hx + rx * 0.98f, hy + ry * 0.06f, rx * 0.2f, skinDark);
+        }
+        oval(p, hx, hy, rx, ry, skin, xy);
+        if (back) {
+            p.dot(hx - rx * 0.98f, hy + ry * 0.1f, rx * 0.18f, skinDark);
+            p.dot(hx + rx * 0.98f, hy + ry * 0.1f, rx * 0.18f, skinDark);
+            backHair(p, q0, hx, hy, rx, ry, s);
+            return;
+        }
+        // The face.
+        if (has(BEARD) || has(STUBBLE)) {
+            boolean full = has(BEARD);
+            int n = arc(xy, 0, hx, hy, rx * 1.0f, ry * 1.0f, 12, 168, 14);
+            n = arc(xy, n, hx, hy + ry * (full ? 0.02f : 0.1f), rx * (full ? 0.6f : 0.74f), ry * (full ? 0.5f : 0.68f), 165, 15, 12);
+            p.shape(xy, n / 2, full ? alpha(shade(hair, 1.25f), 235) : alpha(hair, 62));
+            if (full) p.line(hx - rx * 0.3f, hy + ry * 0.36f, hx + rx * 0.3f, hy + ry * 0.36f, rx * 0.16f, alpha(shade(hair, 1.25f), 235));
+        }
+        if (has(MASK)) {
+            int n = arc(xy, 0, hx, hy, rx * 1.0f, ry * 1.0f, 2, 178, 14);
+            p.shape(xy, n / 2, 0xFF26262B);
+        }
+        float ex = rx * 0.4f, ey = hy - ry * 0.08f;
+        if (has(SHADES)) {
+            oval(p, hx - ex, ey, rx * 0.32f, ry * 0.19f, dark, xy);
+            oval(p, hx + ex, ey, rx * 0.32f, ry * 0.19f, dark, xy);
+            p.line(hx - ex, ey - ry * 0.05f, hx + ex, ey - ry * 0.05f, rx * 0.09f, dark);
+        } else {
+            float er = rx * 0.105f;
+            p.dot(hx - ex, ey, er, dark);
+            p.dot(hx + ex, ey, er, dark);
+            float lift = q0.mouth == 2 ? ry * 0.1f : 0;
+            p.line(hx - ex - rx * 0.2f, ey - ry * 0.24f - lift, hx - ex + rx * 0.18f, ey - ry * 0.26f + lift * 0.3f, rx * 0.075f, shade(hair, 0.75f));
+            p.line(hx + ex - rx * 0.18f, ey - ry * 0.26f + lift * 0.3f, hx + ex + rx * 0.2f, ey - ry * 0.24f - lift, rx * 0.075f, shade(hair, 0.75f));
+            if (has(GLASSES)) {
+                ring(p, hx - ex, ey, rx * 0.3f, rx * 0.07f, dark);
+                ring(p, hx + ex, ey, rx * 0.3f, rx * 0.07f, dark);
+                p.line(hx - ex + rx * 0.3f, ey, hx + ex - rx * 0.3f, ey, rx * 0.07f, dark);
+            }
+        }
+        if (!has(MASK)) {
+            float my = hy + ry * 0.5f;
+            if (q0.mouth == 0) {
+                p.line(hx - rx * 0.3f, my - ry * 0.07f, hx, my + ry * 0.03f, rx * 0.085f, 0xFF7C3B2E);
+                p.line(hx, my + ry * 0.03f, hx + rx * 0.3f, my - ry * 0.07f, rx * 0.085f, 0xFF7C3B2E);
+            } else if (q0.mouth == 1) {
+                oval(p, hx, my, rx * 0.22f, ry * (0.07f + 0.13f * q0.open), 0xFF5A1D1D, xy);
+            } else {
+                oval(p, hx, my + ry * 0.04f, rx * 0.3f, ry * 0.27f, 0xFF5A1D1D, xy);
+                oval(p, hx, my - ry * 0.11f, rx * 0.22f, ry * 0.06f, 0xFFF4F4F4, xy);
+            }
+        }
+        frontHair(p, hx, hy, rx, ry);
+    }
+
+    /** A cap of hair (or a hat): from the outline of the head, grown by "big", down to a line across the forehead. */
+    private void cap(Pen p, float hx, float hy, float rx, float ry, float big, float line, float arch, int color) {
+        int n = arc(xy, 0, hx, hy, rx * big, ry * big, 186, 354, 16);
+        n = arc(xy, n, hx, hy - ry * line, rx * 0.97f, ry * arch, 354, 186, 12);
+        p.shape(xy, n / 2, color);
+    }
+
+    /** A dreadlock: a rope of hair. */
+    private static void rope(Pen p, float x1, float y1, float x2, float y2, float r, int color) {
+        int n = Math.max(4, (int) (Math.abs(y2 - y1) / (r * 1.3f)));
+        for (int i = 0; i <= n; i++) {
+            float f = i / (float) n;
+            p.dot(x1 + (x2 - x1) * f + (float) Math.sin(f * 5 + x1) * r * 0.35f, y1 + (y2 - y1) * f, r * (1.05f - 0.25f * f), i % 2 == 0 ? color : shade(color, 1.16f));
+        }
+    }
+
+    private void braid(Pen p, float x1, float y1, float x2, float y2, float rx, int color) {
+        for (int i = 0; i <= 9; i++) {
+            float f = i / 9f, bow = (float) Math.sin(f * Math.PI) * rx * 0.25f;
+            p.dot(x1 + (x2 - x1) * f + bow, y1 + (y2 - y1) * f, rx * (0.34f - 0.16f * f), i % 2 == 0 ? color : shade(color, 1.18f));
+        }
+        p.dot(x2, y2, rx * 0.12f, accent);
+    }
+
+    private void frontHair(Pen p, float hx, float hy, float rx, float ry) {
+        boolean beanie = has(BEANIE);
+        switch (hairStyle) {
+            case SHAGGY:
+                cap(p, hx, hy, rx, ry, 1.2f, 0.2f, 0.26f, hair);
+                for (int k = -1; k <= 1; k += 2) {
+                    p.dot(hx + k * rx * 1.02f, hy - ry * 0.12f, rx * 0.3f, hair);
+                    p.dot(hx + k * rx * 1.0f, hy + ry * 0.14f, rx * 0.22f, hair);
+                    p.dot(hx + k * rx * 0.45f, hy - ry * 0.5f, rx * 0.3f, shade(hair, 1.12f));
+                }
+                break;
+            case CURLY:
+                cap(p, hx, hy, rx, ry, 1.1f, 0.36f, 0.3f, hair);
+                for (int a = 180; a <= 360; a += 20) {
+                    double r = Math.toRadians(a);
+                    p.dot(hx + rx * 1.08f * (float) Math.cos(r), hy + ry * 1.08f * (float) Math.sin(r), rx * 0.3f, a % 40 == 0 ? hair : shade(hair, 1.14f));
+                }
+                for (int a = 205; a <= 335; a += 26) {
+                    double r = Math.toRadians(a);
+                    p.dot(hx + rx * 0.72f * (float) Math.cos(r), hy - ry * 0.22f + ry * 0.72f * (float) Math.sin(r), rx * 0.27f, shade(hair, 1.08f));
+                }
+                break;
+            case SHAVED:
+                cap(p, hx, hy, rx, ry, 1.01f, 0.36f, 0.3f, alpha(hair, 110));
+                break;
+            case DREADS:
+                cap(p, hx, hy, rx, ry, 1.14f, 0.34f, 0.3f, hair);
+                for (int i = 0; i < 5; i++) p.line(hx + rx * (-0.7f + 0.35f * i), hy - ry * 1.05f, hx + rx * (-0.95f + 0.47f * i), hy - ry * 0.55f, rx * 0.2f, shade(hair, i % 2 == 0 ? 1.12f : 0.9f));
+                for (int k = -1; k <= 1; k += 2) {
+                    rope(p, hx + k * rx * 1.04f, hy - ry * 0.5f, hx + k * rx * 1.2f, hy + ry * 1.35f, rx * 0.17f, hair);
+                    rope(p, hx + k * rx * 0.84f, hy - ry * 0.62f, hx + k * rx * 0.98f, hy + ry * 1.6f, rx * 0.16f, shade(hair, 1.1f));
+                }
+                break;
+            case PONYTAIL:
+            case BRAID:
+                cap(p, hx, hy, rx, ry, 1.1f, 0.4f, 0.34f, hair);
+                for (int k = -1; k <= 1; k += 2) p.line(hx + k * rx * 0.99f, hy - ry * 0.3f, hx + k * rx * 0.97f, hy + ry * 0.2f, rx * 0.16f, hair);
+                break;
+            case HOOD:
+                cap(p, hx, hy, rx, ry, 1.3f, 0.16f, 0.2f, top);
+                for (int k = -1; k <= 1; k += 2) p.line(hx + k * rx * 1.12f, hy - ry * 0.3f, hx + k * rx * 0.98f, hy + ry * 0.95f, rx * 0.34f, top);
+                break;
+            default:
+                cap(p, hx, hy, rx, ry, 1.1f, 0.36f, 0.3f, hair);
+        }
+        if (beanie) {
+            cap(p, hx, hy, rx, ry, 1.16f, 0.3f, 0.16f, accent);
+            int n = arc(xy, 0, hx, hy - ry * 0.3f, rx * 1.04f, ry * 0.22f, 186, 354, 10);
+            n = arc(xy, n, hx, hy - ry * 0.12f, rx * 1.04f, ry * 0.2f, 354, 186, 10);
+            p.shape(xy, n / 2, shade(accent, 0.72f));
+        }
+    }
+
+    private void backHair(Pen p, Pose q0, float hx, float hy, float rx, float ry, float s) {
+        boolean beanie = has(BEANIE);
+        float sw = q0.swing * s;
+        switch (hairStyle) {
+            case SHAVED:
+                oval(p, hx, hy - ry * 0.1f, rx * 1.0f, ry * 0.92f, alpha(hair, 110), xy);
+                break;
+            case SHAGGY:
+                oval(p, hx, hy - ry * 0.02f, rx * 1.2f, ry * 1.16f, hair, xy);
+                for (int i = -2; i <= 2; i++) p.dot(hx + i * rx * 0.48f, hy + ry * 0.95f, rx * 0.3f, i % 2 == 0 ? hair : shade(hair, 1.12f));
+                break;
+            case CURLY:
+                oval(p, hx, hy - ry * 0.04f, rx * 1.1f, ry * 1.08f, hair, xy);
+                for (int a = 0; a < 360; a += 24) {
+                    double r = Math.toRadians(a);
+                    p.dot(hx + rx * 1.06f * (float) Math.cos(r), hy - ry * 0.04f + ry * 1.04f * (float) Math.sin(r), rx * 0.3f, a % 48 == 0 ? hair : shade(hair, 1.14f));
+                    p.dot(hx + rx * 0.5f * (float) Math.cos(r + 0.4), hy - ry * 0.04f + ry * 0.5f * (float) Math.sin(r + 0.4), rx * 0.27f, shade(hair, 1.08f));
+                }
+                break;
+            case DREADS:
+                oval(p, hx, hy - ry * 0.04f, rx * 1.12f, ry * 1.08f, hair, xy);
+                for (int i = 0; i < 9; i++) {
+                    float fx = hx + rx * (-1.0f + 0.25f * i);
+                    rope(p, fx, hy - ry * 0.2f, fx + (i - 4) * rx * 0.1f + sw * 0.7f, hy + ry * (1.9f + 0.3f * (i % 3)), rx * 0.16f, shade(hair, i % 2 == 0 ? 0.86f : 1.05f));
+                }
+                break;
+            case PONYTAIL:
+                oval(p, hx, hy - ry * 0.03f, rx * 1.08f, ry * 1.06f, hair, xy);
+                quad(p, hx, hy - ry * 0.3f, hx + sw, hy + ry * 2.9f, rx * 0.8f, rx * 0.24f, shade(hair, 0.9f), q);
+                p.dot(hx, hy - ry * 0.3f, rx * 0.3f, accent);
+                break;
+            case BRAID:
+                oval(p, hx, hy - ry * 0.03f, rx * 1.08f, ry * 1.06f, hair, xy);
+                braid(p, hx, hy - ry * 0.2f, hx + sw, hy + ry * 3.3f, rx, shade(hair, 0.9f));
+                break;
+            default:
+                oval(p, hx, hy - ry * 0.05f, rx * 1.08f, ry * 1.04f, hair, xy);
+        }
+        if (beanie) {
+            int n = arc(xy, 0, hx, hy, rx * 1.16f, ry * 1.16f, 176, 364, 16);
+            n = arc(xy, n, hx, hy + ry * 0.08f, rx * 1.14f, ry * 0.2f, 0, 180, 8);
+            p.shape(xy, n / 2, accent);
+            n = arc(xy, 0, hx, hy - ry * 0.1f, rx * 1.16f, ry * 0.2f, 0, 180, 8);
+            n = arc(xy, n, hx, hy + ry * 0.1f, rx * 1.16f, ry * 0.22f, 180, 0, 8);
+            p.shape(xy, n / 2, shade(accent, 0.72f));
+        }
+    }
+}

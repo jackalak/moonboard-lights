@@ -263,15 +263,253 @@ public class MainActivity extends Activity {
                 if (Music.playing()) Music.next();
                 else syncMusic();
             }
+
+            @Override
+            public void stay() {
+                boolean on = !prefs.getBoolean("musicStay", false);
+                SharedPreferences.Editor e = prefs.edit().putBoolean("musicStay", on);
+                if (on && !musicOn()) {
+                    // Asked to keep it playing: then it is wanted on.
+                    e.putBoolean("musicOff", false);
+                    musicAsked = true;
+                    musicLost = false;
+                }
+                e.apply();
+                toast(on ? "The music keeps playing while you climb. The \u22EE menu has the next track, the albums and music off."
+                        : "The music stops when you press Begin.");
+                syncMusic();
+            }
+
+            @Override
+            public void album() {
+                pickAlbum();
+            }
+
+            @Override
+            public void coach() {
+                pickCoach();
+            }
         });
         addContentView(welcome, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        placeCoach();
         // The walkthrough's card stays on top of it.
         if (guide != null) guide.bringToFront();
         syncMusic();
     }
 
-    // ---- the start screen's music: 24 tracks made as they play (Synth, Songs, Music)
+    // ---- the coach: a cartoon climber that stands on the screen, says things, and climbs the beta (Coach, CoachLayer)
+    private CoachLayer coachLayer;
+
+    /** The chosen coach, or null: none until one is chosen on the start screen. */
+    private Coach coach() {
+        int i = prefs.getInt("coach", -1);
+        return i < 0 || i >= Coach.ALL.length ? null : Coach.ALL[i];
+    }
+
+    /** Puts the coach's layer over the screen as it is now (the start screen, or the app), or takes it away. */
+    private void placeCoach() {
+        Coach c = coach();
+        Welcome.coach(c == null ? "" : c.name);
+        if (c == null) {
+            if (coachLayer != null) {
+                coachLayer.coach(null, false);
+                if (coachLayer.getParent() instanceof ViewGroup) ((ViewGroup) coachLayer.getParent()).removeView(coachLayer);
+                coachLayer = null;
+            }
+            return;
+        }
+        if (coachLayer == null) {
+            coachLayer = new CoachLayer(this);
+            coachLayer.wall(xy -> board != null && board.climberHead(xy));
+        }
+        coachLayer.coach(c, !testing);
+        coachLayer.scene(welcome != null ? welcome : root);
+        if (root == null) return;
+        // On top of the screen, under the walkthrough's card.
+        if (coachLayer.getParent() instanceof ViewGroup) ((ViewGroup) coachLayer.getParent()).removeView(coachLayer);
+        addContentView(coachLayer, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (tour != null) tour.bringToFront();
+        if (guide != null) guide.bringToFront();
+    }
+
+    /** A coach as it stands, for the list to choose from: all drawn to one scale, so the tall are tall. */
+    private View coachPicture(final Coach c) {
+        final CoachLayer.CanvasPen pen = new CoachLayer.CanvasPen();
+        return new View(this) {
+            @Override
+            protected void onDraw(android.graphics.Canvas canvas) {
+                float s = (getHeight() - dp(6)) / 200f;
+                pen.canvas = canvas;
+                c.draw(pen, c.stand(1.3f, 0, 0), getWidth() / 2f, getHeight() - dp(3), s);
+            }
+        };
+    }
+
+    /** Which coach, or none. */
+    private void pickCoach() {
+        final int n = Coach.ALL.length;
+        final android.widget.RadioButton[] marks = new android.widget.RadioButton[n + 1];
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(8), dp(4), dp(8), dp(4));
+        TextView note = new TextView(this);
+        note.setText("Your coach stands on the screen where there is room, says something now and then, cheers when you log a send, "
+                + "and gets on the wall to climb the moves when you open a problem's Beta: the hands go where the beta says, "
+                + "the feet where that coach's legs reach.");
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        note.setPadding(dp(8), dp(2), dp(8), dp(6));
+        col.addView(note);
+        final int now = prefs.getInt("coach", -1);
+        for (int i = -1; i < n; i++) {
+            final int w = i;
+            final Coach c = i < 0 ? null : Coach.ALL[i];
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(dp(c == null ? 50 : 92));
+            row.setPadding(dp(2), dp(2), dp(6), dp(2));
+            TypedValue ripple = new TypedValue();
+            if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) row.setBackgroundResource(ripple.resourceId);
+            marks[i + 1] = new android.widget.RadioButton(this);
+            marks[i + 1].setChecked(i == now || (i < 0 && (now < 0 || now >= n)));
+            marks[i + 1].setClickable(false);
+            marks[i + 1].setFocusable(false);
+            row.addView(marks[i + 1]);
+            if (c != null) row.addView(coachPicture(c), new LinearLayout.LayoutParams(dp(58), dp(88)));
+            String title = c == null ? "No coach" : c.name, about = c == null ? "Nobody on the screen" : c.cm + " cm \u00B7 " + c.kg + " kg \u00B7 " + c.about;
+            android.text.SpannableString words = new android.text.SpannableString(title + "\n" + about);
+            words.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, title.length(), 0);
+            words.setSpan(new android.text.style.RelativeSizeSpan(0.8f), title.length() + 1, words.length(), 0);
+            words.setSpan(new android.text.style.ForegroundColorSpan(0xFF808080), title.length() + 1, words.length(), 0);
+            TextView t = new TextView(this);
+            t.setText(words);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            tp.leftMargin = dp(c == null ? 0 : 6);
+            row.addView(t, tp);
+            row.setContentDescription(title + ". " + about);
+            row.setTag("coach" + i);
+            row.setOnClickListener(v -> {
+                for (int k = 0; k < marks.length; k++) marks[k].setChecked(k == w + 1);
+                if (prefs.getInt("coach", -1) == w) return;
+                prefs.edit().putInt("coach", w).apply();
+                placeCoach();
+                coachClimb();
+            });
+            col.addView(row);
+        }
+        TextView names = new TextView(this);
+        names.setText("Fan cartoons, drawn by the app. The climbers have nothing to do with this app and have not approved it; what the "
+                + "cartoons say are jokes written for it, not the climbers' words. Heights and weights are from public sources, some estimated.");
+        names.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        names.setTextColor(0xFF808080);
+        names.setPadding(dp(8), dp(6), dp(8), dp(2));
+        col.addView(names);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(col);
+        testDialogView = sv;
+        new Dlg(this)
+                .setTitle("Choose your climbing coach")
+                .setView(sv)
+                .setPositiveButton("Done", null)
+                .show();
+    }
+
+    /** The coach gets on the wall for the beta that is open (and off it when there is none, or while it is being written). */
+    private void coachClimb() {
+        if (board == null) return;
+        Coach c = coach();
+        if (c == null || betaMoves == null || betaMoves.isEmpty() || betaEdit != null) {
+            board.setClimber(null, null, null, 0);
+            return;
+        }
+        List<String> tokens = new ArrayList<>();
+        int[] hands = new int[betaMoves.size()];
+        int starts = 0;
+        for (int i = 0; i < betaMoves.size(); i++) {
+            BetaMove b = betaMoves.get(i);
+            tokens.add(b.token);
+            hands[i] = b.hand;
+            if (b.start && starts == i) starts++;
+        }
+        board.setClimber(c, tokens, hands, starts);
+        board.climbStep(betaAt);
+    }
+
+    // ---- the music: 17 albums of 24 tracks, made as they play (Synth, Songs, Albums, Music)
     private boolean resumed, musicAsked;
+
+    /** The album that plays: the first one, until another is chosen on the start screen. */
+    private int album() {
+        return clamp(prefs.getInt("album", 0), Albums.all().length);
+    }
+
+    /** Which album plays. Each is played as it is chosen, so it is picked by ear; the choice stays. */
+    private void pickAlbum() {
+        final Albums.Album[] all = Albums.all();
+        final android.widget.RadioButton[] marks = new android.widget.RadioButton[all.length];
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(8), dp(4), dp(8), dp(4));
+        TextView note = new TextView(this);
+        note.setText("Seventeen albums of 24 tracks, each in another kind of electronic music; the last four are the dark, heavy ones. The one you choose plays at once, "
+                + "in a random order, and is what plays from now on.");
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        note.setPadding(dp(8), dp(2), dp(8), dp(6));
+        col.addView(note);
+        final int now = album();
+        for (int i = 0; i < all.length; i++) {
+            final int w = i;
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(dp(50));
+            row.setPadding(dp(2), dp(3), dp(6), dp(3));
+            TypedValue ripple = new TypedValue();
+            if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) row.setBackgroundResource(ripple.resourceId);
+            marks[i] = new android.widget.RadioButton(this);
+            marks[i].setChecked(i == now);
+            marks[i].setClickable(false);
+            marks[i].setFocusable(false);
+            row.addView(marks[i]);
+            String title = all[i].title();
+            android.text.SpannableString words = new android.text.SpannableString(title + "\n" + all[i].about);
+            words.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, title.length(), 0);
+            words.setSpan(new android.text.style.RelativeSizeSpan(0.8f), title.length() + 1, words.length(), 0);
+            words.setSpan(new android.text.style.ForegroundColorSpan(0xFF808080), title.length() + 1, words.length(), 0);
+            TextView t = new TextView(this);
+            t.setText(words);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            row.setContentDescription(title + ". " + all[i].about);
+            row.setTag("album" + i);
+            row.setOnClickListener(v -> {
+                for (int k = 0; k < marks.length; k++) marks[k].setChecked(k == w);
+                if (w == album() && Music.playing() && Music.album() == w) return;
+                // Chosen: it plays now, with the music turned on if it was off, and it is what plays from here on.
+                prefs.edit().putInt("album", w).putInt("musicAt", -1).putBoolean("musicOff", false).apply();
+                trackNo = -1;
+                musicAsked = true;
+                musicLost = false;
+                Music.stop();
+                syncMusic();
+            });
+            col.addView(row);
+        }
+        TextView names = new TextView(this);
+        names.setText("The names of climbers, makers and products belong to their owners; none of them has anything to do with this app.");
+        names.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        names.setTextColor(0xFF808080);
+        names.setPadding(dp(8), dp(6), dp(8), dp(2));
+        col.addView(names);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(col);
+        testDialogView = sv;
+        new Dlg(this)
+                .setTitle("Change album")
+                .setView(sv)
+                .setPositiveButton("Done", null)
+                .show();
+    }
+
     private String trackName = "";
     private int trackNo = -1;
 
@@ -292,10 +530,15 @@ public class MainActivity extends Activity {
         }
     };
 
-    /** The music plays while the start screen is in front, and at no other time. */
+    /** Whether the music goes on after Begin, while you climb: chosen on the start screen. */
+    private boolean musicStays() {
+        return prefs.getBoolean("musicStay", false);
+    }
+
+    /** The music plays while the start screen is in front; and on from there, while the app is, if that was chosen. */
     @SuppressWarnings("deprecation")
     private void syncMusic() {
-        boolean want = welcome != null && resumed && !testing && !destroyed && musicOn() && !musicLost;
+        boolean want = (welcome != null || musicStays()) && resumed && !testing && !destroyed && musicOn() && !musicLost;
         android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
         if (!want) {
             if (Music.playing()) {
@@ -307,7 +550,7 @@ public class MainActivity extends Activity {
             // Not over music of your own, unless you ask for it with its button.
             if (musicAsked || am == null || !am.isMusicActive() || Music.ours()) {
                 if (am != null) am.requestAudioFocus(musicFocus, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN);
-                Music.start(prefs.getInt("musicAt", -1) + 1, main, (n, name) -> {
+                Music.start(album(), prefs.getInt("musicAt", -1), main, (n, name) -> {
                     trackNo = n;
                     trackName = name;
                     prefs.edit().putInt("musicAt", n).apply();
@@ -324,13 +567,35 @@ public class MainActivity extends Activity {
         String text = testing ? "\u266A (no sound in tests)" : !on ? "Music is off"
                 : !Music.playing() ? "\u266A Other sound is playing: tap for our music"
                 : trackNo < 0 ? "\u266A \u2026"
-                : "\u266A " + trackName + "  \u00B7  " + (trackNo + 1) + " of " + Music.count() + "   \u23ED";
-        Welcome.music(welcome, on, text);
+                : "\u266A " + trackName + "  \u00B7  " + (trackNo + 1) + "/" + Albums.album(album()).count() + "  \u23ED";
+        Welcome.music(welcome, on, text, musicStays(), Albums.album(album()).title());
     }
 
     /** The cheer for a send. */
     private void cheer() {
-        if (!testing && prefs.getBoolean("cheer", true)) Music.cheer();
+        if (!testing && prefs.getBoolean("cheer", true)) Music.cheer(prefs.getInt("cheerKind", 0));
+        if (coachLayer != null) coachLayer.cheer();
+    }
+
+    /** Which hooray a logged send gets, or none. Each one is played as it is chosen, so it is picked by ear. */
+    private void pickCheer() {
+        final int kinds = Cheer.KINDS.length;
+        final String[] names = new String[kinds + 1];
+        System.arraycopy(Cheer.KINDS, 0, names, 0, kinds);
+        names[kinds] = "No hooray";
+        int now = prefs.getBoolean("cheer", true) ? clamp(prefs.getInt("cheerKind", 0), kinds) : kinds;
+        new Dlg(this)
+                .setTitle("Hooray when you log a send")
+                .setSingleChoiceItems(names, now, (d, w) -> {
+                    boolean on = w < kinds;
+                    SharedPreferences.Editor e = prefs.edit().putBoolean("cheer", on);
+                    if (on) e.putInt("cheerKind", w);
+                    e.apply();
+                    if (on && !testing) Music.cheer(w);
+                })
+                .setPositiveButton("Done", (d, w) -> showSetup())
+                .setOnCancelListener(d -> showSetup())
+                .show();
     }
 
     private void closeWelcome() {
@@ -339,6 +604,7 @@ public class MainActivity extends Activity {
         welcome = null;
         if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
         Welcome.release(v);
+        placeCoach();
         syncMusic();
     }
 
@@ -418,6 +684,14 @@ public class MainActivity extends Activity {
             }
         }
         if (in.hasExtra("std")) Board.standardColors = in.getBooleanExtra("std", false);     // for this run only
+        if (in.hasExtra("coach")) {
+            // A coach for the picture: standing still, with these words in the bubble.
+            prefs.edit().putInt("coach", in.getIntExtra("coach", -1)).apply();
+            BoardView.climbStill = true;
+            CoachLayer.DEBUG = in.getBooleanExtra("coachlog", false);
+            placeCoach();
+            if (coachLayer != null) coachLayer.fix(in.getStringExtra("say"));
+        }
         testKeep = in.getBooleanExtra("keep", false) || in.hasExtra("draft");
         testUnsave = in.getBooleanExtra("unsave", false);
         if (editing && !testKeep) {
@@ -444,8 +718,8 @@ public class MainActivity extends Activity {
                 if (destroyed) return;
                 if (act.equals("music")) {
                     // Without sound: how this device keeps up with the synthesizer.
-                    final int n = in.getIntExtra("track", 0);
-                    Thread t = new Thread(() -> android.util.Log.i("BoardLights", "music test " + Music.test(n, 6)), "music-test");
+                    final int n = in.getIntExtra("track", 0), al = in.getIntExtra("album", 0);
+                    Thread t = new Thread(() -> android.util.Log.i("BoardLights", "music test " + Music.test(al, n, 6)), "music-test");
                     t.setDaemon(true);
                     t.start();
                 }
@@ -576,6 +850,12 @@ public class MainActivity extends Activity {
                     // the kicker's strip, with two of its holds marked for the feet
                     if (!shown.isEmpty()) select(shown.get(Math.min(3, shown.size() - 1)));
                     board.setKicker(true, new java.util.HashSet<>(java.util.Arrays.asList("A1", "A2", "B6")));
+                } else if (act.equals("dlg:album")) {
+                    testDialogView = null;
+                    pickAlbum();
+                } else if (act.equals("dlg:coach")) {
+                    testDialogView = null;
+                    pickCoach();
                 } else if (act.equals("dlg:mywall")) {
                     testDialogView = null;
                     showMyWall();
@@ -600,7 +880,12 @@ public class MainActivity extends Activity {
                     for (String what : act.substring(5).split(",")) {
                         if (what.equals("rest")) startRest(0, 60);
                         else if (what.equals("rest2")) startRest(1, 120);
-                        else if (what.equals("beta")) showBeta(tp);
+                        else if (what.equals("beta")) {
+                            showBeta(tp);
+                            // The coach's picture: the step asked for, as it ends.
+                            final int step = in.getIntExtra("step", -1);
+                            if (step >= 0) main.postDelayed(() -> betaStep(step + 1), Math.max(600, wait - 900));
+                        }
                         else if (what.equals("betaedit")) main.postDelayed(this::betaStartEdit, 2500);
                         else if (what.equals("like")) {
                             AiParams la = new AiParams();
@@ -683,6 +968,7 @@ public class MainActivity extends Activity {
         android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
         android.graphics.Canvas cv = new android.graphics.Canvas(bmp);
         root.draw(cv);
+        if (coachLayer != null && testing) coachLayer.drawFor(cv, root, w, h);
         if (guide != null && guide.getParent() != null) drawGuide(cv, w, h);
         if (name != null) {
             java.io.File f = new java.io.File(getExternalFilesDir(null), name.replaceAll("[^A-Za-z0-9_-]", "") + ".png");
@@ -1167,6 +1453,7 @@ public class MainActivity extends Activity {
             if (welcome.getParent() instanceof ViewGroup) ((ViewGroup) welcome.getParent()).removeView(welcome);
             addContentView(welcome, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
+        placeCoach();
         if (tour != null) {
             // The tutorial stays on top of the screen built again.
             if (tour.getParent() instanceof ViewGroup) ((ViewGroup) tour.getParent()).removeView(tour);
@@ -1225,6 +1512,7 @@ public class MainActivity extends Activity {
             int was = betaAt;
             betaAt = -1;
             board.setBeta(betaLabels, null);
+            coachClimb();       // the board was built again: the coach gets back on
             if (was >= 0) betaStep(was + 1);
         }
         showModes();
@@ -1889,6 +2177,11 @@ public class MainActivity extends Activity {
             if (menuPopup == x) menuPopup = null;
         });
         android.view.Menu mm = m.getMenu();
+        if (musicStays() && musicOn() && !testing) {
+            mm.add(0, 18, 0, "\u266A Next track" + (Music.playing() && trackNo >= 0 ? "  (now: " + trackName + ")" : ""));
+            mm.add(0, 20, 0, "\u266A Change album\u2026");
+            mm.add(0, 19, 0, "\u266A Music off");
+        }
         mm.add(0, 2, 0, "Light a problem when I tap it").setCheckable(true).setChecked(autoLight);
         mm.add(0, 3, 0, Board.gym ? "Board: connect / choose another" : "Boards: connect / disconnect");
         mm.add(0, 6, 0, Board.gym || !piInUse() ? "Let other phones use the board too" : "Share Moonboard A with other phones")
@@ -1952,6 +2245,18 @@ public class MainActivity extends Activity {
                 case 14: showSetup(); break;
                 case 15: startTour(); break;
                 case 17: startGuide(); break;
+                case 18:
+                    musicAsked = true;
+                    musicLost = false;
+                    if (Music.playing()) Music.next();
+                    else syncMusic();
+                    break;
+                case 20: pickAlbum(); break;
+                case 19:
+                    prefs.edit().putBoolean("musicOff", true).apply();
+                    syncMusic();
+                    toast("Music off. \uD83D\uDD0A on the start screen (\u2302 Home) turns it on again.");
+                    break;
             }
             return true;
         });
@@ -2016,8 +2321,14 @@ public class MainActivity extends Activity {
                 + "\u2022 \u2302 Home goes to the start screen: Set up (your boards, which buttons show, missing holds, "
                 + "the light test), the one-minute tutorial that taps for you, and the walkthrough, the long one in which you "
                 + "do every step yourself (also in the \u22EE menu; it never starts by itself).\n\n"
-                + "\u2022 The start screen plays the app's own music, 24 techno tracks: \uD83D\uDD0A mutes it, and a tap on the "
-                + "track's name goes to the next one. A logged send gets a hooray; Set up turns that off.\n\n"
+                + "\u2022 The start screen plays the app's own music, 24 techno tracks in a random order: \uD83D\uDD0A mutes it, a "
+                + "tap on the track's name goes to another one, Change album has sixteen more albums of 24 tracks, each in another kind "
+                + "of electronic music (the one you choose is what plays from then on), and Climb with music keeps it playing after "
+                + "Begin (the \u22EE menu then has Next track, Change album and Music off). A logged send gets a hooray; Set up has three kinds to pick by ear, or none.\n\n"
+                + "\u2022 Choose your climbing coach, on the start screen, puts a cartoon coach on the screen: it stands where there is "
+                + "room, says something now and then, cheers a send, and when you open Beta it gets on the wall and climbs the moves, "
+                + "hands where the beta (the app's or your own) says, feet where its own legs reach. Each is drawn to its height and "
+                + "build, so a short one cuts loose where a tall one keeps the feet on. \"No coach\" takes it away.\n\n"
                 + (piInUse() && !Board.gym ? "\u2022 The dots (A, B) are the LED boxes: green means connected. Tap one to connect.\n\n"
                         : "\u2022 The dot at the top is the LED box: green means connected. Tap it to connect.\n\n")
                 + "\u2022 Pinch the board to zoom; double-tap to zoom in and out.\n\n"
@@ -3091,7 +3402,7 @@ public class MainActivity extends Activity {
                     .show();
             return;
         }
-        if (!testing && prefs.getBoolean("cheer", true)) Music.prepareCheer();
+        if (!testing && prefs.getBoolean("cheer", true)) Music.prepareCheer(prefs.getInt("cheerKind", 0));
         new Dlg(this)
                 .setTitle("Sent \"" + p.name + "\"! How many goes?")
                 .setItems(new String[]{"Flash (first go)", "2nd go", "3rd go", "More than three", "Not saying"}, (d, w) -> {
@@ -5733,6 +6044,8 @@ public class MainActivity extends Activity {
 
     private static final class BetaMove {
         String token, other, text;
+        int hand;           // 0 left, 1 right, 2 both
+        boolean start;      // it only puts a hand on a starting hold
     }
 
     private List<BetaMove> betaMoves;
@@ -5816,6 +6129,8 @@ public class MainActivity extends Activity {
                         b.other = tokens.get(s.other);
                         if (b.token == null) continue;
                         boolean two = s.start && s.to == s.other;
+                        b.hand = two ? 2 : s.hand;
+                        b.start = s.start;
                         String hand = two ? "both hands" : s.hand == 0 ? "left hand" : "right hand";
                         String lab = two ? "LR" : s.hand == 0 ? "L" : "R";
                         if (s.start) {
@@ -5889,6 +6204,8 @@ public class MainActivity extends Activity {
                 b.token = s.token.get(i);
                 b.other = s.other.get(i);
                 b.text = s.text.get(i);
+                b.hand = s.hand.get(i);
+                b.start = i < s.starts;
                 l.add(b);
             }
             betaMoves = l;
@@ -5903,6 +6220,7 @@ public class MainActivity extends Activity {
         }
         betaAt = -1;
         board.setBeta(betaLabels, null);
+        coachClimb();
         showModes();
     }
 
@@ -5926,6 +6244,7 @@ public class MainActivity extends Activity {
         }
         betaStash = null;
         board.setEditing(true, this::betaTap);
+        board.setClimber(null, null, null, 0);       // the holds must be seen and tapped
         betaEditShow();
     }
 
@@ -6114,6 +6433,7 @@ public class MainActivity extends Activity {
         if (board != null) {
             betaTapsOff();
             board.setBeta(betaLabels, null);
+            coachClimb();
         }
         showModes();
     }
@@ -6123,6 +6443,7 @@ public class MainActivity extends Activity {
         int to = Math.max(-1, Math.min(betaMoves.size() - 1, betaAt + by));
         if (to == betaAt) return;
         betaAt = to;
+        board.climbStep(to);
         if (to < 0) {
             board.setBeta(betaLabels, null);
             if (!resting()) endOverlay(true);
@@ -10359,7 +10680,7 @@ public class MainActivity extends Activity {
                 .setItems(new String[]{"Boards you have", "My wall: boards and layers of holds\u2026", "Buttons to show",
                         "Holds on the wall\u2026", "Missing or broken holds",
                         "Light test: find a dead light", "Sound when you press Begin" + (sound.isEmpty() ? "" : "  \u2713"),
-                        "Hooray when you log a send" + (prefs.getBoolean("cheer", true) ? "  \u2713" : ": off"),
+                        "Hooray when you log a send" + (prefs.getBoolean("cheer", true) ? "\u2026  \u2713" : ": off"),
                         "Your name and backup\u2026"}, (d, w) -> {
                     switch (w) {
                         case 0: pickBoardsOwned(); break;
@@ -10369,13 +10690,7 @@ public class MainActivity extends Activity {
                         case 4: enter(); startPick(2); break;
                         case 5: enter(); askLightTest(); break;
                         case 6: askBeginSound(); break;
-                        case 7: {
-                            boolean on = !prefs.getBoolean("cheer", true);
-                            prefs.edit().putBoolean("cheer", on).apply();
-                            if (on) Music.cheer();
-                            showSetup();
-                            break;
-                        }
+                        case 7: pickCheer(); break;
                         default: enter(); showBackup(); break;
                     }
                 })
@@ -11109,9 +11424,12 @@ public class MainActivity extends Activity {
                 + "has you take it out again.");
         ask("Go to the start screen: tap *\u2302* (Home) in the top row.", () -> pillHome, () -> welcome != null).auto(this::showWelcome);
         tell("The start screen plays music that the app makes itself: 24 techno tracks. *\uD83D\uDD0A* mutes it, and the app remembers "
-                + "that. A tap on the track's name goes on to the next track. Try both.", () -> onStart("mute"));
+                + "that. The tracks come in a random order, new every time. A tap on the track's name goes on to another one. *Change "
+                + "album* has sixteen more albums, each in another kind of electronic music; the one you choose is what plays from then "
+                + "on. *Climb with music* keeps the music playing after Begin. Try them.", () -> onStart("mute"));
         tell("*Set up* is where you say which boards you have, how your wall is built and which buttons you want. *? Tutorial* is the "
-                + "one-minute tour that taps for you. The small buttons open the climbing videos, the two projects on GitHub, and "
+                + "one-minute tour that taps for you. *Choose your climbing coach* puts a cartoon coach on the screen, who cheers you on "
+                + "and climbs a problem's beta on the wall. The small buttons open the climbing videos, the two projects on GitHub, and "
                 + "MoonBoard's own app, shop and community.", () -> onStart("setup"));
         ask("Now into the app: tap *Begin*.", () -> onStart("begin"), () -> welcome == null).auto(() -> {
             welcomed = true;
@@ -11437,7 +11755,7 @@ public class MainActivity extends Activity {
         tell("Also in Set up: *My wall* (one board or two side by side, which hold sets sit on the grid and which beside the "
                 + "lights, where jugs of your own are); *Holds on the wall*; *Missing or broken holds* (tap a lost hold and other "
                 + "people's problems that need it are hidden); *Light test*, which finds a dead light; the *sound when you press "
-                + "Begin*; the *hooray* for a send; and *Your name and backup*.");
+                + "Begin*; the *hooray* for a send (three kinds to pick by ear, or none); and *Your name and backup*.");
         ask("Close Set up: tap *Close*.", null, () -> !Dlg.any()).when(Dlg::any).auto(() -> {
             for (int i = 0; i < 4 && Dlg.back(); i++) { }
         });

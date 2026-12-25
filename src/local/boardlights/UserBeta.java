@@ -111,8 +111,10 @@ final class UserBeta {
     /** The sequence as it is shown: a line of words for each step and what is written on the holds. */
     static final class Shown {
         final List<String> token = new ArrayList<>(), other = new ArrayList<>(), text = new ArrayList<>();
+        final List<Integer> hand = new ArrayList<>();       // 0 left, 1 right
         final Map<String, String> labels = new LinkedHashMap<>();
         int count;      // moves, the start not counted
+        int starts;     // the first steps that only put the hands on the starting holds
     }
 
     Shown show(Collection<String> start, Namer names) {
@@ -123,7 +125,9 @@ final class UserBeta {
             int hand = hands.get(i);
             String other = at[1 - hand], lab = hand == 0 ? "L" : "R", words = hand == 0 ? "left hand" : "right hand";
             String had = s.labels.get(t);
+            s.hand.add(hand);
             if (isStart(i, start)) {
+                s.starts++;
                 s.text.add("Start \u00B7 " + words + " on " + names.name(t));
                 s.labels.put(t, had == null ? lab : "LR");
             } else {

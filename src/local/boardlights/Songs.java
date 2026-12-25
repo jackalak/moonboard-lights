@@ -342,4 +342,45 @@ final class Songs {
                         .plan("8:ka< 8:khab 16:khcabr 8:pal< 16:khcabplr! 8:pl^_ 16:KHCBaLpr! 8:khab"),
         };
     }
+
+    /**
+     * The order the tracks play in: by chance, and afresh every time the music starts. Every track
+     * comes once before any comes again, and none comes twice in a row.
+     */
+    static final class Order {
+        private final java.util.Random random;
+        private final int[] bag;
+        private int at;
+        private int last;
+
+        /** last: the track that played last time (-1 for none); the music does not start with that one. */
+        Order(long seed, int count, int last) {
+            random = new java.util.Random(seed);
+            bag = new int[count];
+            at = count;         // empty: the first call fills it
+            this.last = last;
+        }
+
+        int next() {
+            if (at >= bag.length) {
+                for (int i = 0; i < bag.length; i++) bag[i] = i;
+                for (int i = bag.length - 1; i > 0; i--) {
+                    int j = random.nextInt(i + 1);
+                    int t = bag[i];
+                    bag[i] = bag[j];
+                    bag[j] = t;
+                }
+                // Not the one that has just played.
+                if (bag.length > 1 && bag[0] == last) {
+                    int j = 1 + random.nextInt(bag.length - 1);
+                    int t = bag[0];
+                    bag[0] = bag[j];
+                    bag[j] = t;
+                }
+                at = 0;
+            }
+            last = bag[at++];
+            return last;
+        }
+    }
 }

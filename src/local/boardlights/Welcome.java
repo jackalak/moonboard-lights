@@ -213,22 +213,72 @@ final class Welcome {
         /** The button with the speaker: music on or off. */
         void toggle();
 
-        /** The button with the track's name: on to the next one. */
+        /** The button with the track's name: on to another one. */
         void next();
+
+        /** The button "Climb with music": whether the music goes on after Begin. */
+        void stay();
+
+        /** The button "Change album". */
+        void album();
+
+        /** The button "Choose your climbing coach". */
+        void coach();
     }
 
-    private static java.lang.ref.WeakReference<TextView> muteButton, trackButton;
+    private static java.lang.ref.WeakReference<TextView> muteButton, trackButton, stayButton, albumButton, coachButton;
+    private static boolean twoLines = true;
+    private static String albumNow = "", coachNow = "";
 
-    /** Shows whether the music is on and what is playing. */
-    static void music(View screen, boolean on, String playing) {
+    /** Shows which coach is chosen ("" for none) on its button. */
+    static void coach(String name) {
+        coachNow = name == null ? "" : name;
+        musicWords();
+    }
+
+    private static boolean stayNow;
+
+    /** The words of the two buttons under the track: on two lines where they have a row of their own, else on one. */
+    private static void musicWords() {
+        TextView album = albumButton == null ? null : albumButton.get(), keep = stayButton == null ? null : stayButton.get();
+        TextView co = coachButton == null ? null : coachButton.get();
+        if (co != null) {
+            co.setText(!coachNow.isEmpty() ? "Coach: " + coachNow + "  \u25BE" : twoLines ? "Choose your climbing coach" : "Choose coach  \u25BE");
+            co.setContentDescription(coachNow.isEmpty() ? "Choose your climbing coach" : "Your coach is " + coachNow + ": tap to choose another, or none");
+        }
+        if (album != null) {
+            if (twoLines) words(album, "Change album", albumNow, true);
+            else {
+                album.setMaxLines(1);
+                album.setText("Album: " + albumNow + "  \u25BE");
+            }
+            album.setContentDescription("Change album: now " + albumNow);
+        }
+        if (keep != null) {
+            if (twoLines) words(keep, "Climb with music", stayNow ? "on  \u2713" : "off", true);
+            else {
+                keep.setMaxLines(1);
+                keep.setText("Climb with music" + (stayNow ? "  \u2713" : ": off"));
+            }
+            keep.setTextColor(stayNow ? Color.WHITE : 0xFFBDBDBD);
+            keep.setContentDescription(stayNow ? "The music keeps playing while you climb: tap to have it stop when you press Begin"
+                    : "The music stops when you press Begin: tap to keep it playing while you climb");
+        }
+    }
+
+    /** Shows whether the music is on, what is playing, whether it goes on while you climb, and the album. */
+    static void music(View screen, boolean on, String playing, boolean stay, String album) {
         if (screen == null) return;
-        // Kept here: the two are put into the screen only once its size is known, so a search of the screen misses them.
+        albumNow = album;
+        stayNow = stay;
+        // Kept here: they are put into the screen only once its size is known, so a search of the screen misses them.
         View mute = muteButton == null ? null : muteButton.get(), track = trackButton == null ? null : trackButton.get();
         if (mute instanceof TextView) {
             ((TextView) mute).setText(on ? "\uD83D\uDD0A" : "\uD83D\uDD07");
             mute.setContentDescription(on ? "Music is on: tap to mute it" : "Music is off: tap to turn it on");
         }
         if (track instanceof TextView) ((TextView) track).setText(playing);
+        musicWords();
     }
 
     /** The three small buttons share a row: their words shrink to fit rather than being cut off. */
@@ -308,11 +358,27 @@ final class Welcome {
         muteButton = new java.lang.ref.WeakReference<>(mute);
         trackButton = new java.lang.ref.WeakReference<>(track);
         track.setOnClickListener(v -> sound.next());
-        final LinearLayout tune = new LinearLayout(a);
-        tune.addView(mute, new LinearLayout.LayoutParams(dp(a, 54), ViewGroup.LayoutParams.MATCH_PARENT));
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-        tl.leftMargin = dp(a, 8);
-        tune.addView(track, tl);
+        // Whether the music goes on after Begin, while you climb.
+        final TextView stay = button(a, "Climb with music: off", 12.5f, 0x33000000, 0x99FFFFFF, 0xFFBDBDBD);
+        stay.setTag("stay");
+        stayButton = new java.lang.ref.WeakReference<>(stay);
+        stay.setOnClickListener(v -> sound.stay());
+        // Which album plays: the first one, until another is chosen here.
+        final TextView album = button(a, "Change album", 12.5f, 0x33000000, 0x99FFFFFF, 0xFFE6E6E6);
+        album.setTag("album");
+        albumButton = new java.lang.ref.WeakReference<>(album);
+        album.setOnClickListener(v -> sound.album());
+        // A coach: a cartoon climber that stands on the screen, cheers, and climbs the beta.
+        final TextView coach = button(a, "Choose your climbing coach", 12.5f, 0x33000000, 0x99FFFFFF, 0xFFE6E6E6);
+        coach.setTag("coach");
+        coachButton = new java.lang.ref.WeakReference<>(coach);
+        coach.setOnClickListener(v -> sound.coach());
+        for (TextView t : new TextView[]{track, stay, album, coach}) {
+            t.setPadding(dp(a, 5), 0, dp(a, 5), 0);
+            t.setMaxLines(1);
+            t.setAutoSizeTextTypeUniformWithConfiguration(8, 13, 1, TypedValue.COMPLEX_UNIT_SP);
+        }
+        final LinearLayout tune = new LinearLayout(a), tune2 = new LinearLayout(a);
         final Videos videos = new Videos(a);
 
         FrameLayout all = new FrameLayout(a) {
@@ -321,6 +387,28 @@ final class Welcome {
             /** Upright: one column under the picture. Wide: a low strip, the picture above it. */
             private void arrange(boolean wide, boolean roomy) {
                 col.removeAllViews();
+                // The music's buttons: one row on a wide screen, else the album and "Climb with music" in a row of their own.
+                tune.removeAllViews();
+                tune2.removeAllViews();
+                twoLines = !wide;
+                View[] first = wide ? new View[]{mute, track, album, stay, coach} : new View[]{mute, track};
+                float[] share = {0, 1.25f, 1.2f, 1, 1};
+                for (int i = 0; i < first.length; i++) {
+                    if (first[i].getParent() instanceof ViewGroup) ((ViewGroup) first[i].getParent()).removeView(first[i]);
+                    // On a narrow screen the speaker's button is smaller, so the words beside it have room.
+                    LinearLayout.LayoutParams p = i == 0 ? new LinearLayout.LayoutParams(dp(a, !wide && !roomy ? 42 : 54), ViewGroup.LayoutParams.MATCH_PARENT)
+                            : new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, share[i]);
+                    if (i > 0) p.leftMargin = dp(a, 8);
+                    tune.addView(first[i], p);
+                }
+                if (!wide) {
+                    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.15f);
+                    tune2.addView(album, p);
+                    p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
+                    p.leftMargin = dp(a, 8);
+                    tune2.addView(stay, p);
+                }
+                musicWords();
                 words(pi, "Pi LED code", "GitHub", wide);
                 words(app, "Board Lights", "GitHub", wide);
                 if (wide) {
@@ -344,6 +432,8 @@ final class Welcome {
                 col.addView(row(a, 40, play, apple), under(a, -1, 5));
                 col.addView(row(a, 40, club, shop), under(a, -1, 6));
                 col.addView(tune, under(a, 36, 8));
+                col.addView(tune2, under(a, 40, 6));
+                col.addView(row(a, 36, coach), under(a, -1, 6));
                 col.addView(row(a, roomy ? 48 : 44, set, learn, walk), under(a, -1, 8));
                 col.addView(row(a, 56, go), under(a, -1, 8));
                 col.addView(not, under(a, -1, 7));

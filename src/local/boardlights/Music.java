@@ -6,8 +6,8 @@ import android.media.AudioTrack;
 import android.os.Handler;
 
 /**
- * Plays the start screen's tracks one after the other, made as they play (Synth.java), and the
- * cheer for a send (Cheer.java). One of each for the whole app, whatever screen is built again.
+ * Plays the tracks of an album (Albums.java) in an order drawn by chance each time it starts (Songs.Order),
+ * made as they play (Synth.java), and the cheer for a send (Cheer.java). One of each for the whole app, whatever screen is built again.
  */
 final class Music {
     /** Told, on the main thread, which track has started. */
@@ -23,16 +23,18 @@ final class Music {
 
     private static final class Play extends Thread {
         volatile boolean stop, skip;
+        volatile AudioTrack out;
         private final Play before;
-        private final int first;
+        private final int album, last;
         private final Handler main;
         private final Shown shown;
 
-        Play(Play before, int first, Handler main, Shown shown) {
+        Play(Play before, int album, int last, Handler main, Shown shown) {
             super("music");
             setDaemon(true);
             this.before = before;
-            this.first = first;
+            this.album = album;
+            this.last = last;
             this.main = main;
             this.shown = shown;
         }
@@ -52,9 +54,13 @@ final class Music {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO);
                 track = track(Synth.RATE / 4 * 4, AudioTrack.MODE_STREAM);
                 track.play();
-                Synth.Song[] songs = Songs.all();
+                out = track;
+                Synth.Song[] songs = Albums.album(album).songs();
                 short[] buf = new short[CHUNK * 2];
-                int n = Math.floorMod(first, songs.length);
+                // A new draw every time the music starts: after a restart, and each time the start screen comes back.
+                long seed = System.nanoTime() ^ new java.security.SecureRandom().nextLong();
+                Songs.Order order = new Songs.Order(seed, songs.length, last);
+                int n = order.next();
                 while (!stop) {
                     final Synth.Song song = songs[n];
                     final int number = n;
@@ -77,12 +83,13 @@ final class Music {
                         track.write(buf, 0, buf.length);
                     }
                     skip = false;
-                    n = (n + 1) % songs.length;
+                    n = order.next();
                 }
             } catch (Throwable t) {
                 // No sound, then: the app goes on without it.
             } finally {
                 stop = true;
+                out = null;
                 if (track != null) {
                     try {
                         // What was written is played out first: that is the fade.
@@ -125,8 +132,9 @@ final class Music {
     private static Play now;
     private static long quietSince;
 
-    static int count() {
-        return Songs.all().length;
+    /** The album that plays, or played last. */
+    static synchronized int album() {
+        return now == null ? -1 : now.album;
     }
 
     static synchronized boolean playing() {
@@ -138,11 +146,14 @@ final class Music {
         return (now != null && now.isAlive()) || android.os.SystemClock.uptimeMillis() - quietSince < 1500;
     }
 
-    /** Starts with the track of that number (any number: they go round), if nothing plays yet. */
-    static synchronized void start(int first, Handler main, Shown shown) {
+    /**
+     * Starts the music, if nothing plays yet, with a track of the album drawn by chance: any but
+     * the one that played last (last, or -1 for none).
+     */
+    static synchronized void start(int album, int last, Handler main, Shown shown) {
         if (playing()) return;
         Play before = now != null && now.isAlive() ? now : null;
-        now = new Play(before, first, main, shown);
+        now = new Play(before, album, last, main, shown);
         now.start();
     }
 
@@ -153,7 +164,7 @@ final class Music {
         }
     }
 
-    /** On to the next track. */
+    /** On to another track, drawn by chance. */
     static synchronized void next() {
         if (playing()) now.skip = true;
     }
@@ -162,11 +173,12 @@ final class Music {
      * A test, without sound: how fast this device makes a track (from its busy middle), and whether
      * a muted player keeps up for a few seconds. Also how long the cheer takes to make.
      */
-    static String test(int number, int seconds) {
+    static String test(int album, int number, int seconds) {
         StringBuilder out = new StringBuilder();
         AudioTrack track = null;
         try {
-            Synth.Song[] songs = Songs.all();
+            Synth.Song[] songs = Albums.album(album).songs();
+            out.append(Albums.album(album).title()).append(", ");
             Synth.Song song = songs[Math.floorMod(number, songs.length)];
             short[] buf = new short[CHUNK * 2];
             // Making only: 20 seconds of sound from one minute in.
@@ -203,7 +215,7 @@ final class Music {
             out.append(String.format(java.util.Locale.ROOT, " | muted player: %d frames written in %.2f s, %d played, %d times it ran dry",
                     written, wall, track.getPlaybackHeadPosition(), track.getUnderrunCount()));
             t = System.nanoTime();
-            short[] c = Cheer.render();
+            short[] c = Cheer.render(Cheer.VOICES);
             out.append(String.format(java.util.Locale.ROOT, " | cheer: %.2f s of sound made in %.2f s", c.length / 2.0 / Cheer.RATE,
                     (System.nanoTime() - t) / 1e9));
         } catch (Throwable e) {
@@ -223,32 +235,59 @@ final class Music {
 
     // ------------------------------------------------------------------ the cheer
 
-    private static short[] cheer;
+    private static final short[][] cheers = new short[Cheer.KINDS.length][];
 
-    private static synchronized short[] cheerSound() {
-        if (cheer == null) cheer = Cheer.render();
-        return cheer;
+    private static synchronized short[] cheerSound(int kind) {
+        int k = kind < 0 || kind >= cheers.length ? 0 : kind;
+        if (cheers[k] == null) cheers[k] = Cheer.render(k);
+        return cheers[k];
     }
 
     /** Makes the cheer ahead of time, so it comes at once when it is wanted. */
-    static void prepareCheer() {
-        Thread t = new Thread(Music::cheerSound, "cheer-make");
+    static void prepareCheer(final int kind) {
+        Thread t = new Thread(() -> cheerSound(kind), "cheer-make");
         t.setDaemon(true);
         t.start();
     }
 
-    static void cheer() {
+    /** How loud the music stays under the cheer, when it is playing too. */
+    private static final float UNDER = 0.3f;
+
+    private static void musicVolume(float v) {
+        Play p;
+        synchronized (Music.class) {
+            p = now;
+        }
+        AudioTrack t = p == null ? null : p.out;
+        if (t == null) return;
+        try {
+            t.setVolume(v);
+        } catch (RuntimeException e) {
+            // it has just been let go
+        }
+    }
+
+    /** Plays the cheer of that kind, the same way the music is played. Music that is playing steps back for it. */
+    static void cheer(final int kind) {
         Thread t = new Thread(() -> {
             AudioTrack track = null;
             try {
-                short[] pcm = cheerSound();
-                track = track(pcm.length * 2, AudioTrack.MODE_STATIC);
-                track.write(pcm, 0, pcm.length);
+                short[] pcm = cheerSound(kind);
+                track = track(Synth.RATE / 4 * 4, AudioTrack.MODE_STREAM);
                 track.play();
-                Thread.sleep(pcm.length / 2 * 1000L / Cheer.RATE + 250);
+                musicVolume(UNDER);
+                for (int at = 0; at < pcm.length; ) {
+                    int w = track.write(pcm, at, Math.min(CHUNK * 2, pcm.length - at));
+                    if (w <= 0) break;
+                    at += w;
+                }
+                // What was written is played out before the track is let go.
+                track.stop();
+                Thread.sleep(350);
             } catch (Throwable e) {
                 // no cheer, then
             } finally {
+                musicVolume(1);
                 if (track != null) track.release();
             }
         }, "cheer");

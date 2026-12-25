@@ -13,12 +13,15 @@ final class Synth {
 
     static final int[] MINOR = {0, 2, 3, 5, 7, 8, 10}, DORIAN = {0, 2, 3, 5, 7, 9, 10}, PHRYGIAN = {0, 1, 3, 5, 7, 8, 10},
             HARMONIC = {0, 2, 3, 5, 7, 8, 11}, MIXO = {0, 2, 4, 5, 7, 9, 10}, MAJOR = {0, 2, 4, 5, 7, 9, 11},
-            HIJAZ = {0, 1, 4, 5, 7, 8, 10};
+            HIJAZ = {0, 1, 4, 5, 7, 8, 10}, LYDIAN = {0, 2, 4, 6, 7, 9, 11};
 
     /** The wave a voice starts from. */
-    static final int SAW = 0, SQUARE = 1, SUPER = 2, SUB = 3, REESE = 4, FM = 5, SOFT = 6;
+    static final int SAW = 0, SQUARE = 1, SUPER = 2, SUB = 3, REESE = 4, FM = 5, SOFT = 6, PULSE = 7, TRI = 8, SINE = 9,
+            COWBELL = 10, EPIANO = 11, NOISE = 12;
     /** The fourth drum. */
-    static final int RIM = 0, TOM = 1, CONGA = 2, BELL = 3, SHAKER = 4;
+    static final int RIM = 0, TOM = 1, CONGA = 2, BELL = 3, SHAKER = 4, METAL = 5, SNAP = 6, BLIP = 7;
+    /** What the held and the short chords are made of. */
+    static final int SAWS = 0, KEYS = 1, ORGAN = 2, PULSES = 3;
 
     private Synth() {
     }
@@ -37,6 +40,49 @@ final class Synth {
         float gain = 1;
         float echo;                 // how much of it goes to the echo
         float vibrato;              // depth, as a part of the pitch
+        float duty = 0.25f;         // PULSE: the part of a turn the wave is up
+        double ratio = 3.5, index = 0.28;   // FM: the second wave's pitch against the first, and how far it bends it
+        float drive;                // 0: clean; more: pushed that hard into a soft limit
+        float attack;               // seconds a note takes to come in; 0: at once
+        float release;              // seconds a note rings on after its time; 0: it stops
+        float room;                 // how much of it goes to the reverb
+        int chip;                   // more than 0: the note runs through its chord, this many notes a step
+
+        Tone duty(float part) {
+            duty = part;
+            return this;
+        }
+
+        Tone fm(double ratio, double index) {
+            this.ratio = ratio;
+            this.index = index;
+            return this;
+        }
+
+        Tone drive(float d) {
+            drive = d;
+            return this;
+        }
+
+        Tone attack(float seconds) {
+            attack = seconds;
+            return this;
+        }
+
+        Tone release(float seconds) {
+            release = seconds;
+            return this;
+        }
+
+        Tone room(float amount) {
+            room = amount;
+            return this;
+        }
+
+        Tone chip(int notes) {
+            chip = notes;
+            return this;
+        }
 
         Tone glide(float seconds) {
             glide = seconds;
@@ -83,11 +129,12 @@ final class Synth {
         boolean build, crash, open, gap;
     }
 
-    private static final String PARTS = "kchrbalps";
+    private static final String PARTS = "kchrbalpsg";
 
     /**
      * A track. Patterns are bars of 16 steps, bars joined by "|", in up to two variants.
-     * Drums: x a hit, - a soft one, o (hats) an open one, . nothing.
+     * Drums: x a hit, - a soft one, o (hats) an open one, . nothing; in the hats and the clap
+     * or snare 2 to 6 is that many quick hits in the one step.
      * Notes: 0-9 scale steps up from the bar's chord (bass, arpeggio) or from the tonic (lead),
      * a-g steps down, - holds the note, . nothing.
      */
@@ -95,7 +142,7 @@ final class Synth {
         final String name;
         final int bpm, tonic;
         final int[] scale, chords;
-        String[][] kick, clap, hat, perc, bass, arp, lead, stab;
+        String[][] kick, clap, hat, perc, bass, arp, lead, stab, stutter;
         String accent, fill = "..........x..x.x";
         Tone bassTone, arpTone, leadTone;
         int percKind = RIM;
@@ -105,6 +152,16 @@ final class Synth {
         int echoSteps = 3;
         float echoMix = 0.32f, echoBack = 0.42f;
         float padGain = 1, padCut = 1500, stabCut = 2400, stabLen = 0.16f;
+        // What the albums added. As set here, a track sounds as it did without them.
+        float kickClick = 0.45f, snareHz = 175, snareLen = 0.07f;
+        float kickGain = 1, clapGain = 1, hatGain = 1, percGain = 1, bassGain = 1, gain = 1, stabGain = 1.5f;
+        int chordWave = SAWS, chordOctave;
+        boolean seventh;
+        float padSpeed = 1;
+        float room, roomSeconds = 1.6f, roomDamp = 0.4f, roomSize = 1, drumRoom, padRoom;
+        float echoTone = 0.45f;
+        float wow, crackle, lowpass;
+        int hold = 1;
         final List<Sec> plan = new ArrayList<>();
 
         /** @param chords the chord of each bar: 1 the tonic's, 6 the sixth degree's ... */
@@ -206,6 +263,84 @@ final class Synth {
             return this;
         }
 
+        /** The kick's click, and the snare's pitch and length. */
+        Song kit(float click, float snareHz, float snareSeconds) {
+            kickClick = click;
+            this.snareHz = snareHz;
+            snareLen = snareSeconds;
+            return this;
+        }
+
+        Song levels(float kick, float clap, float hat, float perc, float bass) {
+            kickGain = kick;
+            clapGain = clap;
+            hatGain = hat;
+            percGain = perc;
+            bassGain = bass;
+            return this;
+        }
+
+        /** What the chords are made of, whether they have a fourth note, how many octaves up, and how slowly held ones come and go (1: as ever). */
+        Song chords(int wave, boolean seventh, int octave, float speed) {
+            chordWave = wave;
+            this.seventh = seventh;
+            chordOctave = octave;
+            padSpeed = speed;
+            return this;
+        }
+
+        /** A room: how much of it is heard, the seconds it rings, how fast its highs die (0..1), its size (1: a hall). */
+        Song room(float mix, float seconds, float damp, float size) {
+            room = mix;
+            roomSeconds = seconds;
+            roomDamp = damp;
+            roomSize = size;
+            return this;
+        }
+
+        /** How much of the clap or snare and the fourth drum, and of the chords, goes to the room. */
+        Song sends(float drums, float chords) {
+            drumRoom = drums;
+            padRoom = chords;
+            return this;
+        }
+
+        /** An old tape or record: the pitch drifts (0.003 is plenty), it crackles (0..1), and the highs above lowpass Hz are gone (0: all there). */
+        Song tape(float wow, float crackle, float lowpass) {
+            this.wow = wow;
+            this.crackle = crackle;
+            this.lowpass = lowpass;
+            return this;
+        }
+
+        /** An old computer: every sample stays for this many. */
+        Song hold(int samples) {
+            hold = Math.max(1, samples);
+            return this;
+        }
+
+        Song gain(float g) {
+            gain = g;
+            return this;
+        }
+
+        /** How loud the short chords are (1.5 as ever). */
+        Song stabGain(float g) {
+            stabGain = g;
+            return this;
+        }
+
+        Song echoTone(float t) {
+            echoTone = t;
+            return this;
+        }
+
+        /** Steps that repeat the step before them: 2 to 8, cut in that many pieces. Plays where the plan has g. */
+        Song stutter(String... v) {
+            stutter = bars(v);
+            return this;
+        }
+
         Song feel(float swing, float duck) {
             this.swing = swing;
             this.duck = duck;
@@ -221,8 +356,8 @@ final class Synth {
 
         /**
          * The order of things: "8:kh 16:khcb! ...", bars and the parts that play. k kick, c clap,
-         * h hats, r the fourth drum, b bass, a arpeggio, l lead, p held chords, s short chords; a
-         * capital plays the part's second variant. ^ builds up (a rising noise and a drum roll),
+         * h hats, r the fourth drum, b bass, a arpeggio, l lead, p held chords, s short chords, g
+         * the stutter; a capital plays the part's second variant. ^ builds up (a rising noise and a drum roll),
          * ! starts with a crash, &lt; opens the filters over the stretch, _ leaves the kick and
          * the bass out of its last bar.
          */
@@ -318,7 +453,7 @@ final class Synth {
     }
 
     private static final class Kick {
-        float hz = 48, drive = 2.0f, aMul = mul(0.21f);
+        float hz = 48, drive = 2.0f, aMul = mul(0.21f), clickGain = 0.45f;
         private final float p1Mul = mul(0.007f), p2Mul = mul(0.05f), cMul = mul(0.003f);
         private double phase;
         private float p1, p2, amp, click, vel;
@@ -339,7 +474,7 @@ final class Synth {
             for (int i = 0; i < n; i++) {
                 phase += hz * (1 + 5 * p1 + 1.1f * p2) / RATE;
                 if (phase >= 1) phase -= 1;
-                float s = soft(sin(phase) * amp * drive) + noise.next() * click * 0.45f;
+                float s = soft(sin(phase) * amp * drive) + noise.next() * click * clickGain;
                 out[i] += s * vel;
                 p1 *= p1Mul;
                 p2 *= p2Mul;
@@ -353,6 +488,7 @@ final class Synth {
     /** A clap (three quick bursts of noise and a tail) or a snare (noise and a short tone). */
     private static final class Clap {
         boolean snare;
+        float snareHz = 175, snareMul = SNARE;
         private final Noise noise = new Noise(99);
         private int age = -1;
         private float env, vel, tone, ic1, ic2, hp;
@@ -377,10 +513,10 @@ final class Synth {
                 float s;
                 if (snare) {
                     hp += 0.35f * (x - hp);
-                    phase += (175 + 90 * tone) / RATE;
+                    phase += (snareHz + 90 * tone) / RATE;
                     if (phase >= 1) phase -= 1;
                     s = (x - hp) * env * 0.9f + sin(phase) * tone * 0.7f;
-                    env *= SNARE;
+                    env *= snareMul;
                     tone *= TONE;
                 } else {
                     float v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
@@ -448,6 +584,9 @@ final class Synth {
                 case CONGA: eMul = mul(0.07f); break;
                 case BELL: eMul = mul(0.09f); break;
                 case SHAKER: eMul = mul(0.03f); break;
+                case METAL: eMul = mul(0.11f); break;
+                case SNAP: eMul = mul(0.018f); break;
+                case BLIP: eMul = mul(0.022f); break;
                 default: eMul = mul(0.012f);
             }
             for (int i = 0; i < n; i++, age++) {
@@ -479,6 +618,32 @@ final class Synth {
                         s = (x - lp) * Math.min(1, age / 260f) * 1.8f;
                         break;
                     }
+                    case METAL: {
+                        // Struck iron: one tone bending another that does not fit it, and a splash.
+                        p2 += 811.0 / RATE;
+                        if (p2 >= 1) p2 -= 1;
+                        double q = p1 + 293.0 / RATE + 1;
+                        p1 = q - (int) q;
+                        q = p1 + 0.55 * sin(p2) + 1;
+                        q -= (int) q;
+                        float x = noise.next();
+                        lp += 0.3f * (x - lp);
+                        s = sin(q) * 0.8f + (x - lp) * drop * 0.9f;
+                        break;
+                    }
+                    case SNAP: {
+                        float x = noise.next();
+                        lp += 0.28f * (x - lp);
+                        p1 += 1900.0 / RATE;
+                        if (p1 >= 1) p1 -= 1;
+                        s = lp * 1.5f + sin(p1) * drop * 0.5f;
+                        break;
+                    }
+                    case BLIP:
+                        p1 += (1320 + 1300 * drop) / RATE;
+                        if (p1 >= 1) p1 -= 1;
+                        s = p1 < 0.5 ? 0.45f : -0.45f;
+                        break;
                     default:
                         p1 += 1720.0 / RATE;
                         p2 += 890.0 / RATE;
@@ -496,12 +661,27 @@ final class Synth {
     /** One note at a time through a filter: the bass, the arpeggio and the lead. */
     private static final class Mono {
         Tone t;
+        float bend = 1;                 // the tape's drift
         private double p0, p1, p2, pm, lfo;
         private float hz, to, fenv, level, amp, accent = 1, ic1, ic2;
         private int gate, age;
         private boolean on;
+        private final float[] chipHz = new float[3];
+        private int chipEvery, chipClock, chipAt;
+        private final Noise noise = new Noise(555);
+
+        /** The note that has just begun runs through these three pitches, each for so many samples. */
+        void chip(float a, float b, float c, int samplesEach) {
+            chipHz[0] = a;
+            chipHz[1] = b;
+            chipHz[2] = c;
+            chipEvery = Math.max(64, samplesEach);
+            chipClock = 0;
+            chipAt = 0;
+        }
 
         void note(float f, int gateSamples, boolean slide, float acc) {
+            chipEvery = 0;
             to = f;
             if (!(slide && on && gate > 0 && t.glide > 0)) {
                 hz = f;
@@ -521,8 +701,10 @@ final class Synth {
         }
 
         /** @param sweep how far the filter is open, 0..1 and a little over */
-        void add(float[] out, float[] send, int n, float[] duck, float sweep, float gain) {
+        void add(float[] out, float[] send, float[] rev, int n, float[] duck, float sweep, float gain) {
             if (!on || t == null) return;
+            final float atk = t.attack > 0 ? 1 - mul(t.attack) : 0.012f, rel = t.release > 0 ? mul(t.release) : 0.9982f;
+            final float drive = t.drive, room = t.room;
             final float fMul = (float) Math.exp(-16.0 / (t.fall * RATE));
             final float dMul = t.decay > 0 ? mul(t.decay) : 1;
             final float gl = t.glide > 0 ? 1 - (float) Math.exp(-16.0 / (t.glide * RATE)) : 1;
@@ -542,8 +724,14 @@ final class Synth {
                     a2 = g * a1;
                     a3 = g * a2;
                     fenv *= fMul;
+                    if (chipEvery > 0 && (chipClock += 16) >= chipEvery) {
+                        chipClock = 0;
+                        chipAt = (chipAt + 1) % 3;
+                        hz = to = chipHz[chipAt];
+                    }
                     hz += (to - hz) * gl;
                     float f = hz;
+                    if (bend != 1) f *= bend;
                     if (t.vibrato > 0 && age > RATE / 6) {
                         lfo += 16 * 5.5 / RATE;
                         if (lfo >= 1) lfo -= 1;
@@ -581,9 +769,9 @@ final class Synth {
                         s = (saw(p1, inc1) + saw(p2, inc2)) * 0.55f;
                         break;
                     case FM: {
-                        pm += inc * 3.5;
-                        if (pm >= 1) pm -= 1;
-                        double q = p0 + 0.28 * fenv * accent * sin(pm) + 1;
+                        pm += inc * t.ratio;
+                        if (pm >= 1) pm -= (int) pm;
+                        double q = p0 + t.index * fenv * accent * sin(pm) + 1;
                         q -= (int) q;
                         s = sin(q) * 0.9f;
                         break;
@@ -593,6 +781,41 @@ final class Synth {
                         if (pm >= 1) pm -= 1;
                         s = sin(p0) * 0.5f + sin(pm) * 0.08f;
                         break;
+                    case PULSE: {
+                        double q = p0 + t.duty;
+                        if (q >= 1) q -= 1;
+                        s = (saw(p0, inc) - saw(q, inc)) * 0.5f;
+                        break;
+                    }
+                    case TRI: {
+                        float x = (float) p0;
+                        s = (x < 0.5f ? 4 * x - 1 : 3 - 4 * x) * 0.9f;
+                        break;
+                    }
+                    case SINE:
+                        s = sin(p0) * 0.9f;
+                        break;
+                    case COWBELL:
+                        // Two square waves that do not quite fit, as in the old drum machines.
+                        p1 += inc * 1.4814;
+                        if (p1 >= 1) p1 -= 1;
+                        s = ((p0 < 0.5 ? 0.5f : -0.5f) + (p1 < 0.5 ? 0.5f : -0.5f)) * 0.8f;
+                        break;
+                    case EPIANO: {
+                        // A struck tine: a sine that bends itself, most as the note starts, and a ping high above it.
+                        double q = p0 + (0.1 + 0.34 * fenv) * accent * sin(p0) + 1;
+                        q -= (int) q;
+                        s = sin(q) * 0.85f;
+                        if (inc < 0.03) {
+                            p2 += inc * 14;
+                            if (p2 >= 1) p2 -= (int) p2;
+                            s += sin(p2) * 0.08f * fenv * fenv;
+                        }
+                        break;
+                    }
+                    case NOISE:
+                        s = noise.next() * 0.9f;
+                        break;
                     default:
                         s = saw(p0, inc) * 0.8f;
                 }
@@ -601,15 +824,17 @@ final class Synth {
                 ic2 = 2 * v2 - ic2;
                 if (gate > 0) {
                     gate--;
-                    amp += (level - amp) * 0.012f;
+                    amp += (level - amp) * atk;
                     level *= dMul;
                 } else {
-                    amp *= 0.9982f;
+                    amp *= rel;
                 }
                 age++;
-                float o = v2 * amp * g0 * (0.75f + 0.25f * accent) * duck[i];
+                float y = drive > 0 ? soft(v2 * drive) * 0.8f : v2;
+                float o = y * amp * g0 * (0.75f + 0.25f * accent) * duck[i];
                 out[i] += o;
                 send[i] += o * echo;
+                if (room != 0) rev[i] += o * room;
             }
             if (gate == 0 && amp < 0.0005f) {
                 on = false;
@@ -618,19 +843,21 @@ final class Synth {
         }
     }
 
-    /** Three notes at once, each two saws a little apart: held (a pad) or short (a stab). */
+    /** Three or four notes at once, each two waves a little apart: held (a pad) or short (a stab). */
     private static final class Chord {
-        private final double[] ph = new double[6];
-        private final float[] hz = new float[3];
+        int wave;
+        float speed = 1, bend = 1;
+        private int count = 3;
+        private final double[] ph = new double[8];
+        private final float[] hz = new float[4];
         private float amp, target, fenv, l1, l2, r1, r2;
         private float aMul = 1;
         private boolean on;
         private double lfo;
 
-        void tones(float a, float b, float c) {
-            hz[0] = a;
-            hz[1] = b;
-            hz[2] = c;
+        void tones(float[] f, int n) {
+            for (int i = 0; i < n; i++) hz[i] = f[i];
+            count = n;
         }
 
         void hold(boolean held) {
@@ -647,8 +874,10 @@ final class Synth {
             on = true;
         }
 
-        void add(float[] left, float[] right, float[] send, int n, float[] duck, float cut, float sweep, float gain, float echo) {
+        void add(float[] left, float[] right, float[] send, float[] rev, int n, float[] duck, float cut, float sweep, float gain,
+                float echo, float room) {
             if (!on) return;
+            final float up = 0.0004f * speed, down = 0.00012f * speed;
             final boolean held = target > 0 || aMul == 1;
             final float fMul = mul(0.09f);
             float a = 0;
@@ -660,22 +889,47 @@ final class Synth {
                     a = 1 - (float) Math.exp(-2 * Math.PI * Math.min(c, 9000) / RATE);
                 }
                 float l = 0, r = 0;
-                for (int v = 0; v < 3; v++) {
-                    double inc = hz[v] / RATE, i1 = inc * 1.004, i2 = inc * 0.996;
+                for (int v = 0; v < count; v++) {
+                    double inc = hz[v] * bend / RATE, i1 = inc * 1.004, i2 = inc * 0.996;
                     double p = ph[2 * v] + i1;
                     if (p >= 1) p -= 1;
                     ph[2 * v] = p;
-                    l += saw(p, i1);
-                    p = ph[2 * v + 1] + i2;
-                    if (p >= 1) p -= 1;
-                    ph[2 * v + 1] = p;
-                    r += saw(p, i2);
+                    double q = ph[2 * v + 1] + i2;
+                    if (q >= 1) q -= 1;
+                    ph[2 * v + 1] = q;
+                    switch (wave) {
+                        case KEYS: {
+                            // Electric piano: each sine bends itself, most as it is struck.
+                            double m = 0.08 + 0.32 * fenv;
+                            double x = p + m * sin(p) + 1;
+                            l += sin(x - (int) x) * 1.25f;
+                            x = q + m * sin(q) + 1;
+                            r += sin(x - (int) x) * 1.25f;
+                            break;
+                        }
+                        case ORGAN: {
+                            double x = p + p;
+                            if (x >= 1) x -= 1;
+                            l += sin(p) + 0.3f * sin(x);
+                            x = q + q;
+                            if (x >= 1) x -= 1;
+                            r += sin(q) + 0.3f * sin(x);
+                            break;
+                        }
+                        case PULSES:
+                            l += p < 0.5 ? 0.55f : -0.55f;
+                            r += q < 0.5 ? 0.55f : -0.55f;
+                            break;
+                        default:
+                            l += saw(p, i1);
+                            r += saw(q, i2);
+                    }
                 }
                 l1 += a * (l - l1);
                 l2 += a * (l1 - l2);
                 r1 += a * (r - r1);
                 r2 += a * (r1 - r2);
-                if (held) amp += (target - amp) * (target > amp ? 0.0004f : 0.00012f);
+                if (held) amp += (target - amp) * (target > amp ? up : down);
                 else {
                     amp *= aMul;
                     fenv *= fMul;
@@ -685,8 +939,62 @@ final class Synth {
                 left[i] += ol;
                 right[i] += or;
                 send[i] += (ol + or) * 0.5f * echo;
+                if (room != 0) rev[i] += (ol + or) * 0.5f * room;
             }
             if (amp < 0.0004f && target == 0) on = false;
+        }
+    }
+
+    /** A room: four echoes of different lengths that feed each other, so a sound rings on in it. */
+    private static final class Room {
+        private final float[][] d = new float[4][];
+        private final int[] at = new int[4];
+        private final float[] g = new float[4], lp = new float[4];
+        private final float[] ap1 = new float[149], ap2 = new float[211];
+        private int a1, a2;
+        private final float keep;
+
+        Room(float seconds, float damp, float size) {
+            int[] len = {1553, 1871, 2141, 2473};
+            for (int i = 0; i < 4; i++) {
+                int n = Math.max(64, (int) (len[i] * size));
+                d[i] = new float[n];
+                g[i] = (float) Math.pow(10, -3.0 * n / (RATE * Math.max(0.1f, seconds)));
+            }
+            keep = 1 - Math.max(0, Math.min(0.95f, damp));
+        }
+
+        void add(float[] in, float[] left, float[] right, int n, float mix) {
+            final float[] d0 = d[0], d1 = d[1], d2 = d[2], d3 = d[3];
+            for (int i = 0; i < n; i++) {
+                // Two short loops first smear a hit, so it does not come back as separate echoes.
+                float x = in[i] + 1e-9f;
+                float b = ap1[a1], v = x - 0.6f * b;
+                ap1[a1] = v;
+                if (++a1 == ap1.length) a1 = 0;
+                x = b + 0.6f * v;
+                b = ap2[a2];
+                v = x - 0.6f * b;
+                ap2[a2] = v;
+                if (++a2 == ap2.length) a2 = 0;
+                x = b + 0.6f * v;
+                float o0 = d0[at[0]], o1 = d1[at[1]], o2 = d2[at[2]], o3 = d3[at[3]];
+                float half = (o0 + o1 + o2 + o3) * 0.5f;
+                lp[0] += keep * ((o0 - half) * g[0] - lp[0]);
+                lp[1] += keep * ((o1 - half) * g[1] - lp[1]);
+                lp[2] += keep * ((o2 - half) * g[2] - lp[2]);
+                lp[3] += keep * ((o3 - half) * g[3] - lp[3]);
+                d0[at[0]] = x + lp[0];
+                d1[at[1]] = x + lp[1];
+                d2[at[2]] = lp[2] - x;
+                d3[at[3]] = lp[3] - x;
+                if (++at[0] == d0.length) at[0] = 0;
+                if (++at[1] == d1.length) at[1] = 0;
+                if (++at[2] == d2.length) at[2] = 0;
+                if (++at[3] == d3.length) at[3] = 0;
+                left[i] += (o0 + o2) * mix;
+                right[i] += (o1 + o3) * mix;
+            }
         }
     }
 
@@ -718,6 +1026,18 @@ final class Synth {
         private boolean stabs;
         private int solo = -1;
         private final long total;
+        // What the albums added.
+        private final float[] rev;
+        private final Room room;
+        private final Noise vinyl = new Noise(1977);
+        private final int[] rollLeft = new int[2], rollEvery = new int[2], rollNext = new int[2];
+        private final float[] rollVel = new float[2];
+        private final float[] histL, histR, nowL, nowR;
+        private int histLen, inStep, stut;
+        private double wowPhase, flutterPhase;
+        private float pop, popLp, hissLp, lpL1, lpL2, lpR1, lpR2, heldL, heldR;
+        private int holdAt;
+        private boolean popRight;
 
         Player(Song song) {
             s = song;
@@ -731,6 +1051,18 @@ final class Synth {
             int echo = (int) Math.round(stepLen * s.echoSteps);
             echoL = new float[echo];
             echoR = new float[echo];
+            rev = new float[max];
+            room = s.room > 0 ? new Room(s.roomSeconds, s.roomDamp, s.roomSize) : null;
+            boolean stutters = s.stutter != null;
+            histL = new float[stutters ? max : 0];
+            histR = new float[stutters ? max : 0];
+            nowL = new float[stutters ? max : 0];
+            nowR = new float[stutters ? max : 0];
+            kick.clickGain = s.kickClick;
+            clap.snareHz = s.snareHz;
+            clap.snareMul = mul(s.snareLen);
+            chord.wave = s.chordWave;
+            chord.speed = s.padSpeed;
             kick.hz = s.kickHz;
             kick.aMul = mul(s.kickLen);
             kick.drive = s.kickDrive;
@@ -781,7 +1113,7 @@ final class Synth {
                 int root = s.tonic + semis(chordStep);
                 while (root < 33) root += 12;
                 while (root >= 45) root -= 12;
-                midi = root + semis(chordStep + off) - semis(chordStep);
+                midi = root + semis(chordStep + off) - semis(chordStep) + 12 * t.octave;
             } else if (onChord && semis(chordStep) > 6) {
                 // A chord high above the tonic is played from below it instead.
                 midi -= 12;
@@ -790,6 +1122,21 @@ final class Synth {
             while (holds < 32 && at(pat, c, part, bar, step + holds + 1) == '-') holds++;
             boolean hard = part == 'b' && s.accent != null && s.accent.charAt(step) == 'x';
             v.note(hz(midi), (int) ((holds + t.gate) * stepLen), v.sounding(), hard ? 1.45f : 1);
+            if (t.chip > 0) {
+                // The note and the two above it in its chord, one after the other.
+                int from = (onChord ? chordStep : 0) + off;
+                v.chip(hz(midi), hz(midi + semis(from + 2) - semis(from)), hz(midi + semis(from + 4) - semis(from)),
+                        (int) (stepLen / t.chip));
+            }
+        }
+
+        /** More hits inside the step that has just begun: 0 the hats, 1 the clap or snare. */
+        private void roll(int which, int hits, float vel) {
+            double len = stepLen * (step % 2 == 0 ? 1 + s.swing : 1 - s.swing);
+            rollLeft[which] = hits - 1;
+            rollEvery[which] = Math.max(1, (int) (len / hits));
+            rollNext[which] = rollEvery[which];
+            rollVel[which] = vel;
         }
 
         private void trigger() {
@@ -818,9 +1165,18 @@ final class Synth {
                     duckEnv = 0.6f;
                 }
             }
+            stut = 0;
+            if (s.stutter != null && plays(c, 'g')) {
+                char x = at(s.stutter, c, 'g', bar, step);
+                if (x >= '2' && x <= '8') stut = x - '0';
+            }
             if (s.clap != null && plays(c, 'c')) {
                 char x = at(s.clap, c, 'c', bar, step);
                 if (x == 'x') clap.hit(1);
+                else if (x >= '2' && x <= '6') {
+                    clap.hit(0.8f);
+                    roll(1, x - '0', 0.6f);
+                }
                 else if (x == '-') clap.hit(0.45f);
                 else if (!c.build && bar % 8 == 7 && s.fill.charAt(step) == 'x') clap.hit(0.6f);
             }
@@ -828,6 +1184,10 @@ final class Synth {
                 char x = at(s.hat, c, 'h', bar, step);
                 float human = 0.9f + 0.1f * noise.next();
                 if (x == 'x') hat.hit(human, false);
+                else if (x >= '2' && x <= '6') {
+                    hat.hit(human, false);
+                    roll(0, x - '0', 0.7f * human);
+                }
                 else if (x == '-') hat.hit(0.42f * human, false);
                 else if (x == 'o') hat.hit(0.85f, true);
             }
@@ -842,15 +1202,15 @@ final class Synth {
             // The chord of the bar, its notes kept within one octave so they move little.
             boolean pad = plays(c, 'p'), stab = s.stab != null && plays(c, 's');
             if (pad || stab) {
-                int base = s.tonic + 24;
-                float[] f = new float[3];
-                for (int i = 0; i < 3; i++) f[i] = hz(base + Math.floorMod(semis(chordStep + 2 * i), 12));
+                int base = s.tonic + 24 + 12 * s.chordOctave, notes = s.seventh ? 4 : 3;
+                float[] f = new float[notes];
+                for (int i = 0; i < notes; i++) f[i] = hz(base + Math.floorMod(semis(chordStep + 2 * i), 12));
                 if (pad) {
-                    if (step == 0) chord.tones(f[0], f[1], f[2]);
+                    if (step == 0) chord.tones(f, notes);
                     chord.hold(true);
                     stabs = false;
                 } else if (at(s.stab, c, 's', bar, step) == 'x') {
-                    chord.tones(f[0], f[1], f[2]);
+                    chord.tones(f, notes);
                     chord.hit(s.stabLen);
                     stabs = true;
                 }
@@ -880,6 +1240,7 @@ final class Synth {
          * @return false once the track is over; what is left of out is then silence
          */
         boolean render(short[] out, int frames) {
+            final float loud = 1.4f * s.gain;
             int made = 0;
             while (made < frames) {
                 if (left == 0) {
@@ -895,23 +1256,104 @@ final class Synth {
                         // Every other step comes late: the swing.
                         clock += stepLen * (step % 2 == 0 ? 1 + s.swing : 1 - s.swing);
                         left = (int) (Math.round(clock) - done);
+                        if (nowL.length > 0) {
+                            // The step that has just ended is what a stutter repeats.
+                            if (stut == 0 || histLen == 0) {
+                                System.arraycopy(nowL, 0, histL, 0, inStep);
+                                System.arraycopy(nowR, 0, histR, 0, inStep);
+                                histLen = inStep;
+                            }
+                            inStep = 0;
+                        }
                     }
                 }
                 int n = Math.min(left, frames - made);
+                for (int r = 0; r < 2; r++) {
+                    while (rollLeft[r] > 0 && rollNext[r] <= 0) {
+                        if (r == 0) hat.hit(rollVel[r], false);
+                        else clap.hit(rollVel[r]);
+                        rollLeft[r]--;
+                        rollNext[r] += rollEvery[r];
+                    }
+                    if (rollLeft[r] > 0 && rollNext[r] < n) n = rollNext[r];
+                }
                 mix(n);
+                for (int r = 0; r < 2; r++) if (rollLeft[r] > 0) rollNext[r] -= n;
+                if (nowL.length > 0 && !over) stutter(n);
+                if (s.crackle > 0 || s.lowpass > 0 || s.hold > 1) master(n);
                 // The last two bars fade, and the ring-out after them.
                 for (int i = 0; i < n; i++, done++) {
                     float fade = 1;
                     long toEnd = total - done;
                     if (toEnd < 32 * stepLen) fade = Math.max(0, (float) (toEnd / (32 * stepLen)) * 0.75f + 0.25f);
                     if (toEnd < 0) fade = Math.max(0, 0.25f * (1 + (float) (toEnd / (16 * stepLen))));
-                    out[2 * (made + i)] = (short) (soft(bufL[i] * fade * 1.4f) * 30000);
-                    out[2 * (made + i) + 1] = (short) (soft(bufR[i] * fade * 1.4f) * 30000);
+                    out[2 * (made + i)] = (short) (soft(bufL[i] * fade * loud) * 30000);
+                    out[2 * (made + i) + 1] = (short) (soft(bufR[i] * fade * loud) * 30000);
                 }
                 made += n;
                 left -= n;
             }
             return true;
+        }
+
+        /** A stutter step plays the step before it again, cut short and repeated; any other step is kept for that. */
+        private void stutter(int n) {
+            int piece = stut > 0 ? histLen / stut : 0;
+            if (piece < 256) {
+                if (inStep + n <= nowL.length) {
+                    System.arraycopy(bufL, 0, nowL, inStep, n);
+                    System.arraycopy(bufR, 0, nowR, inStep, n);
+                }
+            } else {
+                for (int i = 0; i < n; i++) {
+                    int at = (inStep + i) % piece;
+                    float w = Math.min(1, Math.min(at, piece - 1 - at) / 48f);
+                    bufL[i] = histL[at] * w;
+                    bufR[i] = histR[at] * w;
+                }
+            }
+            inStep += n;
+        }
+
+        /** The old record, the missing highs and the old computer. */
+        private void master(int n) {
+            if (s.crackle > 0) {
+                for (int i = 0; i < n; i++) {
+                    float x = vinyl.next();
+                    if (x > -0.00016f && x < 0.00016f) {
+                        pop = 0.25f + 0.75f * Math.abs(vinyl.next());
+                        popRight = !popRight;
+                    }
+                    popLp += 0.35f * (pop - popLp);
+                    hissLp += 0.3f * (x - hissLp);
+                    float click = (pop - popLp) * 0.085f * s.crackle, hiss = hissLp * 0.006f * s.crackle;
+                    pop *= 0.55f;
+                    bufL[i] += hiss + (popRight ? click * 0.4f : click);
+                    bufR[i] += hiss + (popRight ? click : click * 0.4f);
+                }
+            }
+            if (s.lowpass > 0) {
+                final float a = 1 - (float) Math.exp(-2 * Math.PI * s.lowpass / RATE);
+                for (int i = 0; i < n; i++) {
+                    lpL1 += a * (bufL[i] - lpL1);
+                    lpL2 += a * (lpL1 - lpL2);
+                    lpR1 += a * (bufR[i] - lpR1);
+                    lpR2 += a * (lpR1 - lpR2);
+                    bufL[i] = lpL2;
+                    bufR[i] = lpR2;
+                }
+            }
+            if (s.hold > 1) {
+                for (int i = 0; i < n; i++) {
+                    if (holdAt == 0) {
+                        heldL = bufL[i];
+                        heldR = bufR[i];
+                    }
+                    if (++holdAt >= s.hold) holdAt = 0;
+                    bufL[i] = heldL;
+                    bufR[i] = heldR;
+                }
+            }
         }
 
         private void mix(int n) {
@@ -920,48 +1362,63 @@ final class Synth {
                 duck[i] = 1 - s.duck * duckEnv;
                 duckEnv *= duckMul;
             }
+            if (room != null) for (int i = 0; i < n; i++) rev[i] = 0;
+            if (s.wow > 0) {
+                // A tape that does not run evenly: a slow drift and a quick shiver.
+                wowPhase += n * 0.47 / RATE;
+                wowPhase -= (int) wowPhase;
+                flutterPhase += n * 5.3 / RATE;
+                flutterPhase -= (int) flutterPhase;
+                float bend = 1 + s.wow * (sin(wowPhase) + 0.12f * sin(flutterPhase));
+                bass.bend = arp.bend = lead.bend = chord.bend = bend;
+            }
+            final float kickGain = 0.5f * s.kickGain, clapGain = 0.5f * s.clapGain;
             // In the middle: kick, bass, clap.
             kick.add(mono, n);
-            for (int i = 0; i < n; i++) mono[i] *= 0.5f;
+            for (int i = 0; i < n; i++) mono[i] *= kickGain;
             float[] tmp = send;                 // not used yet: borrowed, then cleared
             clap.add(tmp, n);
             roll.add(tmp, n);
             for (int i = 0; i < n; i++) {
-                mono[i] += tmp[i] * 0.5f;
+                mono[i] += tmp[i] * clapGain;
+                if (room != null) rev[i] += tmp[i] * clapGain * s.drumRoom;
                 tmp[i] = 0;
             }
-            bass.add(mono, tmp, n, duck, sweep, 0.42f);
+            bass.add(mono, tmp, tmp, n, duck, sweep, 0.42f * s.bassGain);
             for (int i = 0; i < n; i++) {
                 bufL[i] = bufR[i] = mono[i];
                 mono[i] = 0;
                 tmp[i] = 0;
             }
             // Hats a little to the right, the fourth drum a little to the left.
+            final float hatL = 0.38f * s.hatGain, hatR = 0.55f * s.hatGain, percL = 0.34f * s.percGain, percR = 0.22f * s.percGain;
             hat.add(mono, n);
             for (int i = 0; i < n; i++) {
-                bufL[i] += mono[i] * 0.38f;
-                bufR[i] += mono[i] * 0.55f;
+                bufL[i] += mono[i] * hatL;
+                bufR[i] += mono[i] * hatR;
                 mono[i] = 0;
             }
             perc.add(mono, n);
             for (int i = 0; i < n; i++) {
-                bufL[i] += mono[i] * 0.34f;
-                bufR[i] += mono[i] * 0.22f;
+                bufL[i] += mono[i] * percL;
+                bufR[i] += mono[i] * percR;
+                if (room != null) rev[i] += mono[i] * percL * s.drumRoom;
                 mono[i] = 0;
             }
-            arp.add(mono, send, n, duck, sweep, 0.55f);
+            arp.add(mono, send, rev, n, duck, sweep, 0.55f);
             for (int i = 0; i < n; i++) {
                 bufL[i] += mono[i] * 0.8f;
                 bufR[i] += mono[i] * 1.0f;
                 mono[i] = 0;
             }
-            lead.add(mono, send, n, duck, sweep, 0.55f);
+            lead.add(mono, send, rev, n, duck, sweep, 0.55f);
             for (int i = 0; i < n; i++) {
                 bufL[i] += mono[i];
                 bufR[i] += mono[i] * 0.85f;
                 mono[i] = 0;
             }
-            chord.add(bufL, bufR, send, n, duck, stabs ? s.stabCut : s.padCut, sweep, stabs ? 1.5f : s.padGain, stabs ? 0.5f : 0.15f);
+            chord.add(bufL, bufR, send, rev, n, duck, stabs ? s.stabCut : s.padCut, sweep, stabs ? s.stabGain : s.padGain, stabs ? 0.5f : 0.15f,
+                    s.padRoom);
             // The rising noise of a build-up and the crash after it.
             if (riser > 0.0005f || riserTo > 0 || crash > 0.0005f) {
                 final float cMul = mul(0.55f);
@@ -985,13 +1442,14 @@ final class Synth {
             final int len = echoL.length;
             for (int i = 0; i < n; i++) {
                 float l = echoL[echoAt], r = echoR[echoAt];
-                echoLp += 0.45f * (send[i] + r * s.echoBack - echoLp);
+                echoLp += s.echoTone * (send[i] + r * s.echoBack - echoLp);
                 echoL[echoAt] = echoLp;
                 echoR[echoAt] = l;
                 if (++echoAt == len) echoAt = 0;
                 bufL[i] += l * s.echoMix;
                 bufR[i] += r * s.echoMix;
             }
+            if (room != null) room.add(rev, bufL, bufR, n, s.room);
         }
     }
 }
