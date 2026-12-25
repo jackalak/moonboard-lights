@@ -7,9 +7,10 @@ import java.util.zip.GZIPInputStream;
  * climb itself, hold by hold in the order the hands take them: what tools/fit_window.py slides its
  * window over. Args: assets dir, least number of repeats (10), output file (seq.tsv).
  *
- * A step is  hold|hand|x|y|start|match|cross|finish|grip|bare|other x|other y|from x|from y|room|hard
+ * A step is  hold|hand|x|y|start|match|cross|finish|grip|bare|other x|other y|from x|from y|room|hard|usual grade|side
  * (hand 0 = left, 1 = right; "other" is where the other hand is, "from" the hold this hand left;
- * empty where there is none). The last column has the holds no hand took: hold|x|y.
+ * empty where there is none; "side" is what the side the hold is come to from adds, empty where
+ * the hold has no measurement). The last column has the holds no hand took: hold|x|y.
  */
 public class DumpSeq {
     static final String[] G = {"5+","6A","6A+","6B","6B+","6C","6C+","7A","7A+","7B","7B+","7C","7C+","8A","8A+","8B","8B+","8C","8C+"};
@@ -43,7 +44,8 @@ public class DumpSeq {
                       .append(st.grip).append('|').append(st.bare ? 1 : 0).append('|')
                       .append(st.other == null ? "" : n(st.other.x)).append('|').append(st.other == null ? "" : n(st.other.y)).append('|')
                       .append(st.from == null ? "" : n(st.from.x)).append('|').append(st.from == null ? "" : n(st.from.y)).append('|')
-                      .append(st.to.room).append('|').append(st.to.hard);
+                      .append(st.to.room).append('|').append(st.to.hard).append('|').append(st.to.grade).append('|')
+                      .append(Float.isNaN(st.side()) ? "" : String.valueOf(st.side()));
                 }
                 sb.append('\t');
                 first = true;

@@ -425,9 +425,27 @@ public final class Maker {
         }
     }
 
-    /** After measure(): the grade for the editor's "Guess" (Moves.guess). */
+    /**
+     * After measure(): the grade for the editor's "Guess". The window nets' where they have one
+     * (WindowNet: the board's own net on a single board, the net of all boards on the mixed
+     * wall), else the old net's (Moves.guess). Either way never more than a grade and a half
+     * from the straight line: a net can go anywhere on a kind of problem it has not seen.
+     */
     public static float guess(Made m, int angle) {
-        return m.beta == null ? m.grade : Moves.guess(m.beta, holds(m.all()), angle);
+        if (m.beta == null) return m.grade;
+        List<Spot> spots = m.all();
+        List<Moves.Hold> all = holds(spots);
+        float n = WindowNet.guess(m.beta, all, ids(spots), angle);
+        if (Float.isNaN(n)) return Moves.guess(m.beta, all, angle);
+        float line = Moves.grade(m.beta, all, angle);
+        return Math.max(0, Math.min(18, Math.max(line - 1.5f, Math.min(line + 1.5f, n))));
+    }
+
+    /** Every hold's set and name for the window nets: "2016:C8", a jug of our own "2016:*C8". */
+    static java.util.Map<Moves.Hold, String> ids(List<Spot> l) {
+        java.util.Map<Moves.Hold, String> out = new java.util.IdentityHashMap<>();
+        for (Spot s : l) out.put(s.hold, s.set + ":" + (s.jug ? "*" : "") + s.name());
+        return out;
     }
 
     static List<Moves.Hold> holds(List<Spot> l) {

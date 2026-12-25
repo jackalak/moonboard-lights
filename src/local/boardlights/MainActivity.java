@@ -1936,6 +1936,7 @@ public class MainActivity extends Activity {
     /** Move to the previous or next problem in the list. */
     private int lastIndex = -1;     // where the open problem is, or was, in the list
     private String shownFor = "";   // the filters the list was made with
+    private String askedFor;        // the same without the search words; null until the first list is up
 
     private void step(int d) {
         if (shown.isEmpty()) return;
@@ -2534,6 +2535,8 @@ public class MainActivity extends Activity {
         if (listPlace != null) for (Lists.Entry e : Lists.of(myLists, fList)) listPlace.put(e.key, listPlace.size());
         final List<String> mustHave = new ArrayList<>(holdFilter);
         final String filters = setup + "|" + filterSummary() + "|" + q + "|" + show + angle + sort + hideSent + "|" + fList + mustHave;
+        // The same without the search words: what "Filters" (and the sort, the list, the hold filter) asks for.
+        final String asked = setup + "|" + filterSummary() + "|" + show + angle + sort + hideSent + "|" + fList + mustHave;
         final List<Problem> source = new ArrayList<>(mine.size() + (onlyMine ? 0 : builtIn.size()));
         for (Problem p : mine) if (!p.deleted) source.add(p);
         if (!onlyMine || listPlace != null) source.addAll(builtIn);
@@ -2640,6 +2643,12 @@ public class MainActivity extends Activity {
                     lastIndex = -1;
                 }
                 shownFor = filters;
+                // The filters were changed while a problem had the screen: back to the list, the
+                // problem may not be in it any more. (Sideways the list is on the screen already.)
+                boolean changed = askedFor != null && !asked.equals(askedFor) && askedFor.startsWith(climbSetup + "|");
+                askedFor = asked;
+                if (changed && !twoPane && !editing && play == null && picking == 0 && betaEdit == null && betaMoves == null
+                        && circuit == null && (pages ? showingProblem : !listOnly && current != null)) toList();
                 showCount();
                 if (circuit != null && circuitStart) {
                     // The circuit's first problem.
@@ -3726,6 +3735,11 @@ public class MainActivity extends Activity {
                 Moves.loadNet(in);
             } catch (IOException e) {
                 android.util.Log.w("BoardLights", "grade net", e);     // the guess falls back on the line
+            }
+            try (InputStream in = getAssets().open("windownets.txt")) {
+                WindowNet.load(in);
+            } catch (IOException | RuntimeException e) {
+                android.util.Log.w("BoardLights", "window nets", e);   // the guess falls back on the old net
             }
             holdInfoRead = true;
         }

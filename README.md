@@ -128,7 +128,9 @@ themselves once one has been found or its address typed in.
 
 **Filters** has: show (all, benchmarks only, not benchmarks, my problems, favourites, my sends, my AI climbs),
 the wall's angle, grade range, sort order and **Hide problems I've sent**. A dot on the button means a filter
-is on. The search box finds problems by name or setter. All of it is remembered.
+is on. The search box finds problems by name or setter. All of it is remembered. Change a filter
+while a problem has the screen and the app goes back to the list (since 4.17): the problem may not
+be in it any more. Sideways, where the list is beside the board, nothing moves.
 
 **The wall's angle is 40° or 25°**, never both (since 4.15): the wall stands at one angle, so
 the list is for that one. A problem of yours is kept for both angles, and the list shows the
@@ -403,7 +405,7 @@ which it has not seen. On problems left out of both fits:
 The network was fitted again for 4.15, on the same problems climbed with the new hold labels:
 it does the same as before on problems left out of the fit (0.69 at 40°, 1.06 at 25°).
 
-**A window sliding along the climb (tried for 4.16, not in the app).** `tools/fit_window.py
+**A window sliding along the climb (tried for 4.16).** `tools/fit_window.py
 --net` fits a small convolutional network for each board and angle by itself: a window of
 three holds slides along the climb in the order the hands take them. On the same problems left
 out:
@@ -416,8 +418,85 @@ out:
 The neighbours of a hold do tell something (0.76 against 0.78 from the holds alone), and with
 everything it is a little better than Guess (0.67 against 0.69; better on 2017, 2019 and the
 Minis, level on 2016, a little worse on 2024). It only works on one hold set at a
-time, so not on the mixed wall. What came out of it for the app is the side each hold is taken
+time, so not on the mixed wall. What came out of it for 4.16 is the side each hold is taken
 from, which adds up hold by hold on any wall.
+
+**Since 4.17 the window is in the app** (`WindowNet.java` reads `assets/windownets.txt`, which
+`tools/fit_window_nets.py` fits), in two kinds:
+
+- **A single board has a network of its own**, fitted on that board's problems alone at that
+  angle. Every hold has six numbers of its own in it. All six boards have one at 40°.
+- **The mixed wall has one network for the four full boards and both angles.** No hold has
+  numbers of its own in it. A hold goes in as what its own set's labels and problems say of it,
+  in words every set shares: how it is held from the side the hand comes from (down pull, side
+  pull, gaston, undercling), what its measured side adds, whether a foot is under a gaston, a
+  cross of the hands, its room for two hands, how hard it is to hold, the usual grade of its
+  problems. So the sets can be fitted together although the same shape faces another way on
+  every board. Three are fitted from different starts: the app takes their mean, and where the
+  three are more than a grade apart it keeps the old Guess. At 25° no board has enough problems
+  for a network of its own to beat the old Guess, so a single board at 25° is graded by this
+  one too.
+
+Whatever comes out is still held within a grade and a half of the straight line. A problem
+with one of our own jugs in it, and a board outside the four full ones and the two Minis, keep
+the old Guess. On problems left out of every fit (grades off on average, as the app shows the
+grade; in brackets: fitted but not used, because on the problems set aside to choose with it
+did not beat the old Guess):
+
+| | straight line | old Guess | the board's own | all boards |
+|---|---|---|---|---|
+| 2016 at 40° | 0.830 | 0.599 | 0.595 | 0.575 |
+| 2017 at 40° | 0.940 | 0.754 | 0.721 | 0.709 |
+| 2019 at 40° | 1.007 | 0.750 | 0.731 | 0.694 |
+| 2024 at 40° | 0.838 | 0.652 | 0.665 | 0.633 |
+| Mini 2020 at 40° | 1.136 | 0.705 | 0.667 | |
+| Mini 2025 at 40° | 1.399 | 0.987 | 0.880 | |
+| 2016 at 25° | 1.413 | 1.361 | (1.367) | 1.371 |
+| 2017 at 25° | 1.110 | 0.985 | (0.975) | 0.916 |
+| 2019 at 25° | 1.303 | 1.131 | (1.106) | 1.064 |
+| 2024 at 25° | 1.289 | 1.119 | (1.147) | 1.100 |
+
+Over every board the app now gives 0.68 at 40° (old Guess 0.70) and 1.01 at 25° (1.07). The
+network of all boards is the closer one on each full board at 40° as well (0.65 against 0.67
+over the four); a single board at 40° has its own all the same, as it was asked for.
+
+**How far the network of all boards can be trusted on the mixed wall.** Nobody ever logged a
+grade for a climb across two boards, so it cannot be tested there. What can be tested
+(`tools/fit_window_nets.py --tests`):
+
+1. *Three ways to give it the holds.* Every hold of every set with six numbers of its own (the
+   sets sharing only the part that reads the window); the holds only in the shared words; both
+   together. On problems left out: 0.63, 0.65 and 0.63 at 40°; 1.01, 1.01 and 1.00 at 25°.
+2. *Holds never seen together*, the nearest thing to the mixed wall the real problems have. On
+   one board, a network is fitted only on problems that stay inside one group of hold sets
+   (2016: set A or set B; 2017: set C or sets A and B; 2019: set A or set B; 2,000 to 2,900
+   problems), then scored on the problems that mix the groups:
+
+   | fitted on | shared words | the 20 numbers alone (as the old Guess) | own numbers | both | line |
+   |---|---|---|---|---|---|
+   | problems that never mix the groups | 0.77 | 0.79 | 0.80 | 0.80 | 0.86 |
+   | as many problems that do | 0.64 | 0.66 | 0.64 | 0.65 | |
+
+   The shared words lose least and a number for every hold loses most: that is why the app has
+   the shared words. Every kind loses here, the one with no hold in it at all as much as the
+   others, and all grade those problems 0.1 to 0.3 too low: a wall with only part of the holds
+   on it has other problems than a full one. So most of this loss is not from the mixing.
+3. *A board never seen at all* (fitted on three boards, the fourth graded as it stands): 2017
+   0.77 (0.72 when seen), 2019 0.74 (0.71), 2024 0.76 (0.64), 2016 0.84 (0.58, no better than
+   the line). It has to have seen each board; it has seen all four.
+4. *An angle never seen for a set* (fitted without the board's 25° problems): 2017 1.03 (0.92
+   when seen), 2019 1.08 (1.07), 2024 1.14 (1.12), 2016 1.47 (1.38). 2016 has few problems at
+   25° (634 to fit on): at 25° it is the weakest of the four.
+5. *The AI's own problems* (1,120 made as a check). On the mixed wall the three networks are
+   less than 0.2 to 0.5 apart for half the problems and less than 0.4 to 0.6 for 90 in 100 (on
+   real problems left out: 0.22 and 0.59). Their mean stays within a grade and a half of the
+   line for 96 to 100 in 100, and differs from the old Guess by a third to half a grade, about
+   as on single boards at 25°. On single-board problems at 40° it and the board's own network
+   agree to a quarter of a grade.
+
+What would settle it is grades for climbs on the mixed wall itself; there are none yet.
+`tools/WinCheck.java` holds the app's Java against the PC's arithmetic on 760 real problems:
+the furthest apart is 0.00002 of a grade.
 
 The idea of learning the grade from the climbed sequence is from Duh and Chang's *Recurrent
 Neural Network for MoonBoard Climbing Route Classification and Generation* (arXiv 2102.01788).
@@ -888,7 +967,8 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `tools/DumpSeq.java`, `tools/fit_window.py`, `tools/hold_sides.tsv` | Every real problem as the sequence of holds the hands take; the fits over it, one hold set at a time (each hold and the side it is come to from, and the sliding-window networks); and what came out: every hold's uses from each side and how much harder it is from the right than from the left |
 | `tools/hold_sizes.py`, `tools/hold_sizes.tsv` | Every hold's size, measured in the hold pictures (for "room for two hands") |
 | `tools/DumpMoves.java`, `tools/fit_grade.py` | Fit the grade estimate in `Moves` to the real problems |
-| `tools/fit_grade_net.py`, `assets/gradenet.txt` | The small network behind **Guess**: fitted on the same problems, and compared with the straight-line fit on problems left out of both |
+| `tools/fit_grade_net.py`, `assets/gradenet.txt` | The small network behind **Guess** up to 4.16, still what a problem with our own jugs gets: fitted on the same problems, and compared with the straight-line fit on problems left out of both |
+| `tools/fit_window_nets.py`, `assets/windownets.txt`, `src/local/boardlights/WindowNet.java`, `tools/WinCheck.java` | The networks behind **Guess** since 4.17 (a board's own, and one for all four boards for the mixed wall): fitting them and testing how far the second can be trusted, the numbers the app reads, the Java that works them out, and the check of that Java against the PC |
 | `src/local/boardlights/Kicker.java` | Where the kicker's foot holds are, from MoonBoard's template guides |
 | `assets/art_mini.jpg`, `assets/art_full.jpg` | The board's own artwork (circle, logo, words), redrawn from the outlines in MoonBoard's Mini template guide and placed as on the photos of the full boards |
 | `src/local/boardlights/Nearby.java`, `ShareProvider.java` | Sharing climbs between two devices: the text that is sent, the little server and its finder on the Wi-Fi, and the file for the share sheet |
@@ -959,6 +1039,7 @@ clears the board.
 | `release-1.19` | 4.14 (code 42) | **AI setter: the foot-hold box is two boxes.** *Add foot holds where the hands have no feet below* adds holds to stand on that light like any other hold; a problem with them can still use both holds of one light. *Make them feet-only holds (red)* is the separate choice to light them red with an **F**, no hands. In 4.12 and 4.13 the one box did both. An AI problem opens in the editor with the red pill the way it was asked for. **∞ Climb: the last six holds stay lit** (four before; with any feet six hand holds, three before): a way up keeps all its holds until there are six, across the top and down the oldest goes out as a new one lights, and at the very bottom it still comes down to the two hand holds |
 | `release-1.20` | 4.15 (code 43) | **Hold labels:** `hold_labels.tsv` lists all 1,022 holds with their arrow, how each is held coming from the left and from the right (down pull, side pull, gaston, undercling), whether two hands fit, and easy / medium / hard; it is there to be corrected, and the app is built from it. **AI setter:** up to 6B no more problems that hinge on a cross of the hands, two gastons at once, or a match on a hold too small for two hands; where a problem has one it is graded harder; fewer holds count as fine for a match. **Beta for AI problems:** the 🖐 Beta button is in the editor, so a problem the AI has just set shows its hand sequence before it is saved, and a beta you write there is kept and shown from then on. **‹ List** in the editor (was Cancel) goes straight back to the problems; modes started from the list go back to it. **Filters:** the angle is 40° or 25°, never both; your own problems show the copy for that angle. **Rest timer:** one column of lights at the edge of the wall (was a whole side with the Pi). |
 | `release-1.21` | 4.16 (code 44) | **AI setter on the mixed wall:** problems across both boards are ten holds wide and that is where the awkward moves were (88 in 100 of the easy ones 4.14 set there, 6 in 100 on one board). A cross of the hands, two gastons at once, a match on a hold too small for two hands and a hold taken from its hard side now count against a mixed-wall problem at every grade: 4 to 6 in 100 still have one. **Each hold's harder side, measured:** fitted one hold set at a time on the logged problems, 158 holds have a clearly harder side (up to three quarters of a grade) and 101 are the same from both sides; the AI's grade uses the measurement where there is one, and `hold_labels.tsv` has it in a new column, **harder from**, to check and correct (14 holds measure the opposite of their arrow). The beta says "its hard side" on such a move. |
+| `release-1.22` | 4.17 (code 45) | **Guess has new networks.** A single board has one of its own, fitted on that board's problems alone, in which every hold has its own numbers and a window of three holds slides along the climb. The mixed wall has one for all four boards: no hold has numbers of its own in it, each goes in as what its own set's labels and problems say of it (how it is held from the side the hand comes from, its measured harder side, its room, how hard it is). On problems left out the app is now 0.68 grades off at 40° (it was 0.70) and 1.01 at 25° (1.07). How far the mixed-wall one can be trusted was tested four ways, since nobody ever logged a grade on two boards: see [The grade guess](#the-grade-guess). **Filters:** changing a filter while a problem has the screen goes back to the list |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases
