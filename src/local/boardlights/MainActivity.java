@@ -987,7 +987,7 @@ public class MainActivity extends Activity {
                 } else if (act.equals("edit")) startEditing(null);
                 else if (act.equals("aidialog")) showAi();
                 else if (act.startsWith("ai")) buildAi(a);
-                else if (act.equals("message")) playMessage("SEND IT", 3, 1000, true);
+                else if (act.equals("message")) playMessage("SEND IT", 3, testClean ? 60000 : 1000, true);     // for a picture: stays on SE
                 else if (act.equals("sync")) syncNow(true);
                 else if (act.equals("update")) checkForProblems(true);
                 else if (act.equals("tour") || act.equals("hometour")) {
@@ -2318,14 +2318,15 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------- messages on the board
-    // A word or two written on the LEDs, one letter at a time.
+    // A word or two written on the LEDs, one letter at a time; on the mixed wall two, one on each board.
 
     private static final String[] MESSAGE_COLOURS = {"Blue", "Green", "Red", "A new colour each letter"};
     private static final String[] MESSAGE_SPEEDS = {"Slow", "Normal", "Fast"};
     private static final int[] MESSAGE_MS = {1600, 1000, 650};
     private String messageText;      // null when no message is playing
-    private int messageAt, messageColour, messageMs, messageWaits;
-    private boolean messageRepeat, messageGap;
+    private int messageAt, messageColour, messageMs, messageWaits;      // messageAt: which of the frames
+    private List<int[]> messageFrames = new ArrayList<>();
+    private boolean messageRepeat, messageGap, messageTwo;
     private final Runnable messageTick = this::messageTick;
 
     private void showMessage() {
@@ -2364,7 +2365,8 @@ public class MainActivity extends Activity {
         repeat.setText("Keep repeating until I stop it");
         p.addView(repeat);
         TextView note = new TextView(this);
-        note.setText("The board shows one letter at a time, then goes back to the problem.");
+        note.setText(twoLetters() ? "The wall shows two letters at a time, one on each board, then goes back to the problem."
+                : "The board shows one letter at a time, then goes back to the problem.");
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         note.setPadding(dp(4), dp(4), dp(4), 0);
         p.addView(note);
@@ -2413,6 +2415,8 @@ public class MainActivity extends Activity {
         }
         if (!any) toast("No board connected: showing it here only");
         messageText = m;
+        messageTwo = twoLetters();
+        messageFrames = Letters.frames(m, messageTwo);
         messageAt = 0;
         messageColour = colour;
         messageMs = letterMs;
@@ -2434,6 +2438,11 @@ public class MainActivity extends Activity {
         if (Board.gym) return new BleLink[]{linkG};
         if (isMixed()) return new BleLink[]{linkA, linkB};
         return new BleLink[]{link(Board.side(setup))};
+    }
+
+    /** Whether two boards stand next to each other: a message then has a letter on each. */
+    private boolean twoLetters() {
+        return isMixed() && Board.hasSide('A') && Board.hasSide('B');
     }
 
     private char messageMarker(int index) {
@@ -2459,7 +2468,15 @@ public class MainActivity extends Activity {
             return;
         }
         messageWaits = 0;
-        if (messageAt >= messageText.length()) {
+        if (messageAt == 0 && twoLetters()) {
+            // With only one of the two boards connected half the letters would be missing on the wall: that
+            // one then writes the whole message, a letter at a time.
+            boolean one = !testClean && linkA.isReady() != linkB.isReady();
+            if (one && messageTwo) toast("Only Moonboard " + (linkA.isReady() ? "A" : "B") + " is connected: one letter at a time");
+            messageTwo = !one;
+            messageFrames = Letters.frames(messageText, messageTwo);
+        }
+        if (messageAt >= messageFrames.size()) {
             if (messageRepeat) {
                 messageAt = 0;
                 for (BleLink l : ls) l.sendOnce("l##");
@@ -2471,9 +2488,12 @@ public class MainActivity extends Activity {
             return;
         }
         final int rows = Board.rows(setup);
-        char ch = messageText.charAt(messageAt);
-        // The same letter twice in a row: a blink in between, so it reads as two.
-        if (!messageGap && messageAt > 0 && messageText.charAt(messageAt - 1) == ch && ch != ' ') {
+        final int[] f = messageFrames.get(messageAt);
+        char left = Letters.shown(messageText, f, messageTwo, false), right = Letters.shown(messageText, f, messageTwo, true);
+        final int[] was = messageAt == 0 ? null : messageFrames.get(messageAt - 1);
+        // The same letter (or the same two) twice in a row: a blink in between, so it reads as two.
+        if (!messageGap && was != null && left != ' ' && Letters.shown(messageText, was, messageTwo, false) == left
+                && Letters.shown(messageText, was, messageTwo, true) == right) {
             messageGap = true;
             for (BleLink l : ls) l.sendOnce("l##");
             board.setPixels(new int[Board.COLS * rows]);
@@ -2481,30 +2501,35 @@ public class MainActivity extends Activity {
             return;
         }
         messageGap = false;
-        String msg = Letters.ledMessage(Letters.lit(ch, rows), rows, messageMarker(messageAt), ledFlags(false));
-        for (BleLink l : ls) l.sendOnce(msg);
+        for (BleLink l : ls) {
+            boolean second = messageTwo && l == linkB;
+            l.sendOnce(Letters.ledMessage(Letters.lit(second ? right : left, rows), rows,
+                    messageMarker(second ? f[1] - 1 : f[0]), ledFlags(false)));
+        }
         showMessageFrame();
         messageAt++;
         main.postDelayed(messageTick, messageMs);
     }
 
-    /** The letter being shown, on the board picture and in the line above it. */
+    /** The letter being shown (or the two), on the board picture and in the line above it. */
     private void showMessageFrame() {
         if (messageText == null) return;
         infoText.setVisibility(View.VISIBLE);
-        int at = Math.min(messageAt, messageText.length() - 1);
-        final int rows = Board.rows(setup);
-        boolean[] lit = Letters.lit(messageText.charAt(at), rows);
-        char marker = messageMarker(at);
-        int colour = marker == 'P' ? 0xFF2878FF : marker == 'S' ? 0xFF00C846 : 0xFFEB2828;
-        int[] px = new int[lit.length];
-        for (int i = 0; i < px.length; i++) px[i] = lit[i] ? colour : 0;
+        final int[] f = messageFrames.get(Math.min(messageAt, messageFrames.size() - 1));
+        final int rows = Board.rows(setup), leds = Board.COLS * rows;
+        int[] px = new int[leds * (messageTwo ? 2 : 1)];
+        for (int n = 0; n < px.length / leds; n++) {
+            boolean[] lit = Letters.lit(Letters.shown(messageText, f, messageTwo, n == 1), rows);
+            char marker = messageMarker(n == 1 ? f[1] - 1 : f[0]);
+            int colour = marker == 'P' ? 0xFF2878FF : marker == 'S' ? 0xFF00C846 : 0xFFEB2828;
+            for (int i = 0; i < leds; i++) px[n * leds + i] = lit[i] ? colour : 0;
+        }
         board.setPixels(px);
         SpannableStringBuilder s = new SpannableStringBuilder();
-        s.append(messageText, 0, at);
-        append(s, String.valueOf(messageText.charAt(at)), new StyleSpan(Typeface.BOLD),
+        s.append(messageText, 0, f[0]);
+        append(s, messageText.substring(f[0], f[1]), new StyleSpan(Typeface.BOLD),
                 new BackgroundColorSpan(Color.rgb(255, 224, 130)));
-        s.append(messageText, at + 1, messageText.length());
+        s.append(messageText, f[1], messageText.length());
         s.setSpan(new RelativeSizeSpan(1.5f), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         infoText.setText(s);
     }
@@ -12623,7 +12648,7 @@ public class MainActivity extends Activity {
                     Dlg.type("GO");
                     Dlg.press(ok);
                 });
-        ask("The letters go across the wall one at a time, and the screen shows them too. Stop it with *\u25A0 Stop the message* "
+        ask("The letters come one at a time, on the mixed wall two at a time: one on each board. The screen shows them too. Stop it with *\u25A0 Stop the message* "
                 + "(the Back key does the same).", () -> stopButton, () -> messageText == null).when(() -> messageText != null)
                 .auto(() -> stopMessage(true));
 

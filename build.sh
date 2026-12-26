@@ -13,7 +13,7 @@ BUNDLETOOL=$HOME/Android/bundletool/lib     # bundletool's jars (github.com/goog
 rm -rf build && mkdir -p build/classes build/dex
 "$BT/aapt2" compile --dir res -o build/res.zip
 LINK=(-I "$JAR" --manifest AndroidManifest.xml -A assets --min-sdk-version 29 --target-sdk-version 36
-  --version-code 54 --version-name 4.26 -0 gz -0 webp -0 bin build/res.zip)
+  --version-code 55 --version-name 4.27 -0 gz -0 webp -0 bin build/res.zip)
 "$BT/aapt2" link -o build/base.apk "${LINK[@]}"
 javac --release 8 -classpath "$JAR" -Xlint:-options \
   -d build/classes $(find src -name '*.java')

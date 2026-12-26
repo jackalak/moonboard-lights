@@ -19,7 +19,7 @@ and since version 4 it also works on any MoonBoard, for example at a gym. For pr
 - **Games:** five for climbing on your own (lights out, on the minute, mystery grade, handicap
   dice, twins and mirrors of a problem on the other holds of your wall) and seven for climbing
   together (duel with handicap, H-O-R-S-E, endurance duel, pointer, Simon, add-on, eliminate).
-- **Messages:** type "SEND IT" and the board shows it a letter at a time.
+- **Messages:** type "SEND IT" and the board shows it a letter at a time; two boards next to each other show it two at a time.
 - **Party mode:** random colours on the whole board for 5 seconds, then back to the last problem.
 - **Backup:** your own problems, sends and favourites are copied to a computer at home and shared
   between your devices; that computer can also keep a copy in a private GitHub repository.
@@ -54,7 +54,7 @@ Android 10 (API 29) or newer.
 
 | A problem on a phone | A message on the board | The AI setter on our mixed wall |
 |---|---|---|
-| <img src="docs/v4-phone.jpg" width="230" alt="A 2024 problem on a phone: the board with its holds, the problem's holds ringed"> | <img src="docs/v4-message.jpg" width="230" alt="The message SEND IT: the board is dimmed and the letter E is shown in lit LEDs"> | <img src="docs/v4-ai-mixed.jpg" width="400" alt="A tablet on its side: an AI problem on the mixed wall, both boards next to each other"> |
+| <img src="docs/v4-phone.jpg" width="230" alt="A 2024 problem on a phone: the board with its holds, the problem's holds ringed"> | <img src="docs/v4-message.jpg" width="230" alt="The message SEND IT on the mixed wall: both boards are dimmed, the left one shows the letter S in lit LEDs and the right one the letter E"> | <img src="docs/v4-ai-mixed.jpg" width="400" alt="A tablet on its side: an AI problem on the mixed wall, both boards next to each other"> |
 
 ## Install the app
 
@@ -1012,8 +1012,12 @@ the best holds. **Pause** stops the clock, **✕** or **Lights off** ends it.
 
 ### Messages
 **💬 Message**: type some words (or tap a ready-made one), choose the colour and speed, and tap
-**Send**. The board shows one letter at a time; the app shows the same letters. It can
-repeat until you tap **Stop the message**. Letters, digits, common punctuation and ♥ (type `<3`).
+**Send**. The board shows one letter at a time; the app shows the same letters. On the mixed wall,
+with two boards next to each other, it is two letters at a time, one on each board: "SEND IT" is
+**SE**, **ND**, nothing for the space, **IT**. The last letter of a word with an odd number of
+letters is on the left board by itself. With only one of the two boards connected, that one writes
+the whole message, a letter at a time. It can repeat until you tap **Stop the message**. Letters,
+digits, common punctuation and ♥ (type `<3`).
 
 ### Colours on the wall
 A standard board shows the usual MoonBoard colours: green start, blue hand, red finish.
@@ -1505,7 +1509,7 @@ clears the board.
 - **Moonboard B (the Pi)** also knows `U/V/W` (start / hand / finish in blue) and `X/Y/Z`
   (the same in green); it lights all of them at the same brightness. It takes bigger pieces once the link allows them.
 - **Messages** are ordinary lit LEDs: each letter is a 5 by 7 pattern of dots, one LED per dot,
-  spread over the board.
+  spread over the board. On the mixed wall each board gets its own letter of the two.
 
 ## Releases
 
@@ -1543,6 +1547,7 @@ clears the board.
 | `release-1.29` | 4.24 (code 52) | **The coach's knees.** The legs bend as a climber's do on a steep wall, the knees close under the body; the hand goes first and the feet step up after it. A foot takes a hold only where the knee is in a natural place; for a high foothold the coach leans over to its other side, and where that doesn't do, the leg swings down smoothly and hangs straight (a flag). **☰ Menu** is now the button at the top left: from an AI problem, a game, the endless climb or a problem it goes back to all the tools, with the list of climbs under them; it asks first where something would be lost. **The wall is chosen on the start screen**, with the Wall button beside Begin, and the AI setter builds on the wall you are on. **Walkthrough:** it could go on with its steps while the start screen stayed up (after Skip, or Begin tapped early); now the app goes to the screen each step is about |
 | `release-1.30` | 4.25 (code 53) | **The climbing coach is in front of everything:** on a beta and on an endless climb it covers the row numbers, legend and buttons it leans over, where before it went behind them. **No coach and no speech bubbles on the start screen;** the coach comes, and greets you, with **Begin**. **∞ Climb:** across the top a hand goes four columns a move, twice as far as before, so it takes about 3 hand holds instead of 5 on one board and 7 instead of 13 on the mixed wall |
 | `release-1.31` | 4.26 (code 54) | **Plywood boards:** the boards are drawn on grainy plywood with the Real World Climbing logo on it, in the Android app and in the browser and desktop versions; MoonBoard's yellow boards with its logo are gone. **Sharper holds:** drawn anew from the best pictures there are, at 96 pixels a hold instead of 56, with crisp edges and their bolts, so they stay sharp when you zoom in. **Coaches** have a thin dark edge, which shows their arms and legs on the wood, and Ben Moon climbs in yellow. **Kickboard of the mixed wall:** it shows the foot holds of the offset sets too, half a hold over, and the coach, the endless climb and the AI's foot holds use them. **A larger board on a tablet held upright and on an opened Fold:** one board stands exactly in the middle with its buttons in a column at each side, and the search and the action buttons stay on the list's screen; the mixed wall uses the whole width. An AI problem has one short line above the board, and a tap on it shows the moves; before, a tablet had up to six lines there. **The board never touches the edge of the screen** any more, on any device: a clear strip stays on every side, and a single board on a narrow screen is no longer cut off at its right. Turning the device upright in the middle of an endless climb, a game or a beta keeps the board up instead of the list. **A new icon,** the same logo with its climber. **Made for the newest Android too** (15 and 16); Android 10 is still the oldest it runs on. **Set up → Privacy** says what the app keeps and sends. The start screen says that the app is free fan material inspired by MoonBoard. **For correcting the holds:** a spreadsheet with a picture of every hold |
+| `release-1.32` | 4.27 (code 55) | **Messages on the mixed wall, two letters at a time:** with two boards next to each other each board shows a letter, so "SEND IT" is SE, ND, nothing for the space, IT. With only one of them connected, that one writes the whole message a letter at a time, as before. |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

@@ -1,7 +1,8 @@
 package local.boardlights;
 
 /**
- * Letters for writing a message on the board, one letter at a time. Each letter is the classic
+ * Letters for writing a message on the board, one letter at a time (two on two boards next to each
+ * other: frames). Each letter is the classic
  * 5 x 7 dot font, spread out so it fills the board: one LED per dot, every second hole.
  *
  * Plain Java (no Android).
@@ -52,6 +53,30 @@ public final class Letters {
             if (has(ch)) b.append(ch);
         }
         return b.toString().trim();
+    }
+
+    /**
+     * What a message shows one after the other: each time from which character to which (the end not
+     * included). One letter at a time, or with two boards next to each other two: "SEND IT" is SE, ND,
+     * nothing for the space, IT. A pair never reaches over a space, so the last letter of a word can be by itself.
+     */
+    public static java.util.List<int[]> frames(String text, boolean two) {
+        java.util.List<int[]> out = new java.util.ArrayList<>();
+        for (int i = 0; i < text.length(); ) {
+            boolean pair = two && text.charAt(i) != ' ' && i + 1 < text.length() && text.charAt(i + 1) != ' ';
+            out.add(new int[]{i, i + (pair ? 2 : 1)});
+            i += pair ? 2 : 1;
+        }
+        return out;
+    }
+
+    /**
+     * The character a board shows in a frame: on two boards the left one has the first letter and the
+     * right one the second, or nothing. A message of one character only (a heart) is on both.
+     */
+    public static char shown(String text, int[] frame, boolean two, boolean right) {
+        if (!two || !right || text.length() == 1) return text.charAt(frame[0]);
+        return frame[1] - frame[0] == 2 ? text.charAt(frame[0] + 1) : ' ';
     }
 
     /**

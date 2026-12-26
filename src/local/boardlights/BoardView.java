@@ -179,7 +179,8 @@ public class BoardView extends View {
         return null;
     }
 
-    // Lights to show without a problem (a letter of a message): colour per LED, 0 = off.
+    // Lights to show without a problem (a letter of a message): colour per LED, 0 = off. On the mixed
+    // wall both boards show the same, or with twice as many the second half is the right board's.
     private int[] pixels;
 
     /** Show these lights on the board (one colour per position, column by column from the bottom), or null for none. */
@@ -1107,10 +1108,11 @@ public class BoardView extends View {
         fillPaint.setColor(0xB0000000);
         for (String set : sets) {
             if (mixed() && Board.isShifted(set)) continue;
+            int own = mixed() && Board.side(set) == 'B' && pixels.length > Board.COLS * rows ? Board.COLS * rows : 0;
             drawPanel(canvas, set, rows, fillPaint);
             for (int c = 0; c < Board.COLS; c++) {
                 for (int r = 1; r <= rows; r++) {
-                    int i = c * rows + (r - 1);
+                    int i = own + c * rows + (r - 1);
                     if (i >= pixels.length || pixels[i] == 0) continue;
                     float x = ox + cell * u(set, c), y = oy + cell * v(set, r);
                     glowPaint.setColor((pixels[i] & 0x00ffffff) | 0x50000000);
