@@ -60,7 +60,7 @@ final class Music {
                 // A new draw every time the music starts: after a restart, and each time the start screen comes back.
                 long seed = System.nanoTime() ^ new java.security.SecureRandom().nextLong();
                 Songs.Order order = new Songs.Order(seed, songs.length, last);
-                int n = order.next();
+                int n = order.next(inOrder);
                 while (!stop) {
                     final Synth.Song song = songs[n];
                     final int number = n;
@@ -83,7 +83,7 @@ final class Music {
                         track.write(buf, 0, buf.length);
                     }
                     skip = false;
-                    n = order.next();
+                    n = order.next(inOrder);
                 }
             } catch (Throwable t) {
                 // No sound, then: the app goes on without it.
@@ -129,6 +129,13 @@ final class Music {
                 .build();
     }
 
+    private static volatile boolean inOrder;
+
+    /** Whether the tracks play in the album's order (1, 2, 3 and round again) or in an order drawn by chance. It takes hold with the next track. */
+    static void order(boolean on) {
+        inOrder = on;
+    }
+
     private static Play now;
     private static long quietSince;
 
@@ -164,7 +171,7 @@ final class Music {
         }
     }
 
-    /** On to another track, drawn by chance. */
+    /** On to another track: the next one when they play in order, else one drawn by chance. */
     static synchronized void next() {
         if (playing()) now.skip = true;
     }
@@ -215,7 +222,7 @@ final class Music {
             out.append(String.format(java.util.Locale.ROOT, " | muted player: %d frames written in %.2f s, %d played, %d times it ran dry",
                     written, wall, track.getPlaybackHeadPosition(), track.getUnderrunCount()));
             t = System.nanoTime();
-            short[] c = Cheer.render(Cheer.VOICES);
+            short[] c = Cheer.render(Cheer.CLAPS);
             out.append(String.format(java.util.Locale.ROOT, " | cheer: %.2f s of sound made in %.2f s", c.length / 2.0 / Cheer.RATE,
                     (System.nanoTime() - t) / 1e9));
         } catch (Throwable e) {

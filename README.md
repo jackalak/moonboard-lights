@@ -31,13 +31,17 @@ and since version 4 it also works on any MoonBoard, for example at a gym. For pr
 - **Two ways to learn it:** a one-minute **tutorial** that taps for you, and a long
   **walkthrough** in which you do every step yourself.
 - **Its own music:** 17 albums of 24 tracks, each in another kind of electronic music (techno
-  first; four dark, bass-heavy ones last), in a random order, made by a small synthesizer inside
+  first; four dark, bass-heavy ones last), shuffled or in order, made by a small synthesizer inside
   the app (no sound files), with a mute button, **Change album**, and the choice to keep it playing
-  while you climb; and a **hooray** when you log a send.
+  while you climb; and a **hooray** (clapping and whistles) when you log a send.
 - **A climbing coach:** twelve cartoon coaches to choose from, each drawn to its own height and
-  build. Yours stands on the screen where there is room, says something now and then, cheers a
-  send, and climbs on the wall: a problem's beta, to show the moves, and the endless **∞ Climb**,
+  build, to scale with the board. Yours stands on the screen where there is room (touch and hold
+  it to put it somewhere else), says something every 10 to 60 seconds, cheers a send, stretches,
+  walks about, climbs the side of the board, goes through the hand moves of the problem that is
+  up, and climbs on the wall: a problem's beta, to show the moves, and the endless **∞ Climb**,
   hold by hold as the lights change.
+- **Says when a newer version is out:** a note on the start screen, from one small request to
+  GitHub a day, with a switch for it in Set up.
 - **Also in a browser and on a desktop computer:** a smaller version that runs in any browser, an
   iPhone's included (added to its home screen), for finding, setting and logging problems; it
   lights the wall from Chrome or Edge, or through a small desktop program for Linux and Windows.
@@ -91,22 +95,31 @@ to it.
   videos, lights off) can be hidden, so the screen only has what you use.
 - **Holds on the wall**, **Missing or broken holds** and the **Light test** (see below).
 - **Sound when you press Begin:** pick any sound file on the device.
-- **Hooray when you log a send:** voices in harmony, a crowd, a chime, or none. Each plays as you
-  tap it, so you pick it by ear.
+- **Hooray when you log a send:** clapping and whistles, a chime, or none. Each plays as you
+  tap it.
+- **Tell me when a newer version is out:** on (as it starts out), the start screen asks GitHub for
+  the latest release's version when it opens, at most once in 20 hours, and shows a green note
+  when that is newer than yours; a tap on the note opens the page with the download. The request
+  says nothing about you or the device. Off, the app asks nothing.
 
 **? Tutorial** walks through the app in about a minute: a pointer goes to each thing on the real
 screen and taps it. It starts by itself the first time and after each update, and has a Skip
 button. Nothing is lit or saved while it runs. In the app, **⌂ Home** comes back to this screen.
 Since 4.22 it also points out the music's buttons (the speaker, **Change album**, **Climb with
-music**) and **Choose your climbing coach**.
+music**) and **Choose your climbing coach**. Since 4.23 it also names Sort, the menu behind a
+problem's name, the **⋮** menu, the Walkthrough and Help.
 
 **Walkthrough** (since 4.20) is the long one, and here you do the tapping. A card on the real
 screen says what to tap and an orange ring goes around it; when the app sees that you did it, the
 next step comes by itself. It never starts by itself: tap **Walkthrough** on the start screen, or
-**⋮ → Walkthrough: try it all yourself**. It has about 135 steps in 16 parts. Since 4.22 you tap
+**⋮ → Walkthrough: try it all yourself**. It has about 140 steps in 16 parts. Since 4.22 you tap
 **Change album**, **Climb with music** and **Choose your climbing coach** yourself in part 1, and
 the parts on sends, the beta, the endless route and the ⋮ menu say what the coach and the music
-do there; the last part mentions the browser and desktop versions. The parts:
+do there; the last part mentions the browser and desktop versions. Since 4.23 you also tap
+**Shuffle / In order** and move your coach by hand, and it tells of the note about a newer
+version, **Copy onto the mixed wall**, the editor's **Feet only**, **Jugs on** and **Beta**, the
+endless route's **Go now**, **Slower** and **Faster**, the wider rest timer, the beta editor's
+buttons, **½ speed** for a video, renaming a list, and the colours in the ⋮ menu. The parts:
 
 1. The start screen
 2. Your board and its lights
@@ -142,10 +155,14 @@ There are no sound files: a small synthesizer in the app (drums, bass, arpeggio,
 echo, a room) makes each track as it plays, from a score of a few lines. **🔊** mutes the music and the app remembers that; the button beside
 it names the track and goes on to another one.
 
-- **Random order.** The tracks come in an order drawn by chance, and it is drawn afresh every time
-  the music starts: when the app starts, and each time you come back to the start screen. Every
-  track comes once before any comes again, none comes twice in a row, and the music never starts
-  with the track it played last.
+- **Shuffle or in order.** The button after the track's name says how the tracks follow each
+  other, and a tap changes it (the **⋮** menu has **♪ Shuffle** too while the music stays on).
+  **Shuffle**, as it starts out: the tracks come in an order drawn by chance, drawn afresh every
+  time the music starts (when the app starts, and each time you come back to the start screen);
+  every track comes once before any comes again, none comes twice in a row, and the music never
+  starts with the track it played last. **In order**: the album plays from its first track to its
+  last and round again, going on after the track that played last. The change takes hold with
+  the next track.
 - **Climb with music.** Normally the music stops when you press Begin. Tap **Climb with music** on the
   start screen and it keeps playing in the app; the **⋮** menu then has **♪ Next track** and
   **♪ Music off**. It plays while the app is on the screen, and steps back for a moment under the
@@ -153,7 +170,8 @@ it names the track and goes on to another one.
 - **Change album.** Sixteen more albums of 24 tracks each, every one in another kind of electronic
   music and named after another side of climbing (table below). The album you choose plays at
   once and is what plays from then on, on the start screen and while you climb; the **⋮** menu has
-  **♪ Change album…** too while the music stays on. The order inside an album is random as well.
+  **♪ Change album…** too while the music stays on. Every album plays shuffled or in order, as
+  the button says.
 - It does not start over music that is already playing on the device (tap the track button to hear
   ours instead), and it gives way to a call or to another app's sound.
 
@@ -298,10 +316,18 @@ screen; **No coach** takes it away again (that is how the app starts).
   list rows, the board) and the coach takes a place that none of them covers, the nearest to the
   lower right corner first. Where the full size has no room it is drawn smaller (down to about
   two thirds). Where there is no room at all, as on a phone's full screens, it stands faint in
-  the lower right corner. Now and then it walks to another free place. It takes no touches:
+  the lower right corner. Now and then it walks to another free place. A tap goes through it:
   whatever is under it works as before.
-- **What it says.** A speech bubble comes 10 seconds to 3 minutes after the one before, 45 seconds
-  apart on average, and stays 5 seconds; a long line comes in two or three bubbles, 3 seconds
+- **Put it where you like** (since 4.23). Touch and hold the coach with one finger until it
+  lifts, drag it and let go: it stays there. Five minutes later it walks to the board, climbs up
+  its side, waves and walks back to where you put it. When the screen shows something else (the
+  list, the filters, a dialog, the start screen) it goes back to a place of its own choosing.
+- **What it does on the ground** (since 4.23). Besides walking it cheers, stretches with its hands
+  over its head, shakes out one arm and then the other, and climbs a few moves up the side of the
+  board to wave from there. With a problem open it turns its back to you and goes through the
+  problem's hand moves in the air, in the order of the beta (the one you wrote, else the app's).
+- **What it says.** A speech bubble comes 10 to 60 seconds after the one before (35 seconds on
+  average) and stays 5 seconds; a long line comes in two or three bubbles, 3 seconds
   apart. Every coach has the lines all of them share ("You got this!", "Next go, best go!",
   "Light weight!" …) and a few of its own. A shouted line throws both arms up, and so does a send
   you log.
@@ -328,6 +354,19 @@ screen; **No coach** takes it away again (that is how the app starts).
   one for 17 and none for 3, with any feet both every time. Working a stance out takes 0.11 to
   0.16 s on the 2017 tablet, on its own thread. The Endurance duel, with two routes at once,
   has no coach on it.
+- **How it moves on the wall** (since 4.23). It is seen from behind, so an arm that reaches across
+  its body is hidden by the body. Elbows hang: with a hand on a hold below the shoulder the
+  elbow stays under the shoulder, close to the body, and the arm straightens as the body goes
+  up. A hand keeps its hold while the other one reaches; when a move is too far to keep both, it
+  holds on with a straight arm for as long as it reaches and lets go last. On a really big move
+  (a hand goes 0.7 of the coach's height or more, or a hand has to let go) the feet cut loose
+  and swing under the body until the catch. Where only one foothold is in reach, the other leg
+  is held out to the side for balance.
+- **To scale.** A hold step is 20 cm, as on a real MoonBoard, whose board is 12 ft (3.66 m) high;
+  every coach stands exactly its height against it (Chris Sharma's 183 cm is half the board).
+  Only the head is drawn larger than life.
+- **Languages.** The coaches whose first language is not English say a few lines in it (Spanish,
+  Norwegian, Slovenian, Czech, German, Korean) and the rest in English.
 - They are **fan cartoons**, drawn by the app's own code from height, weight, hair and clothes
   (no pictures of anyone are in the app). The climbers have nothing to do with this app and have
   not approved it. What the cartoons say are jokes written for the app, not the climbers' words.
@@ -389,10 +428,10 @@ and sends show whatever the angle and the hold sets on the wall.
 
 ### Sends, favourites and the logbook
 - **✓** logs the problem as sent and asks how many goes it took. Tap it again to remove the send.
-  A logged send gets a **hooray**, made by the app's own synthesizer, in one of three kinds:
-  voices shouting it in harmony, a bigger and breathier crowd, or a chime, each with clapping under
-  it. **Set up → Hooray when you log a send** plays each as you tap it, so you can pick it by ear on
-  your own speaker, or choose none. It follows the media volume and is no louder than the music.
+  A logged send gets a **hooray**, made by the app's own synthesizer: people clapping, each at
+  their own pace, with a few whistles. There are no voices in it (voices made by the app sounded
+  creepy, so they went in 4.23). **Set up → Hooray when you log a send** has a chime instead, or
+  none, and plays each as you tap it. It follows the media volume and is no louder than the music.
 - **♡** keeps a favourite.
 - Sent problems get a green ✓ in the list and favourites a red ♥.
 - **⋮ → My logbook** shows your sends on this board: how many, flashes, hardest grade, sends per
@@ -1342,18 +1381,19 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `src/local/boardlights/Route.java` | An endless climb set by hand, as it is kept |
 | `src/local/boardlights/Videos.java` | The start screen's row of the channel's latest videos |
 | `src/local/boardlights/Welcome.java`, `assets/home.jpg` | The start screen and its picture (the Real World Climbing channel's banner) |
+| `src/local/boardlights/Latest.java` | Whether a newer version is out: asks GitHub for the latest release's version, at most once in 20 hours, while the switch in Set up is on |
 | `src/local/boardlights/Tour.java` | The one-minute tutorial: a veil, a card and a pointer that taps for you |
 | `src/local/boardlights/Guide.java`, `Dlg.java` | The walkthrough: the card and the ring over the real screen, and the dialogs' builder, which knows which dialogs are open and writes the step into them. The steps themselves are in `MainActivity` (`guideSteps`) |
 | `src/local/boardlights/Synth.java`, `Songs.java`, `Music.java` | The music: the synthesizer (plain Java, so a computer can render every track to a file and measure it), the first 24 tracks as scores, and the player |
 | `src/local/boardlights/Albums.java` | The sixteen other albums: each track as a line (name, tempo, key, scale, chords), and the rules of each kind of music that turn a line into drums, bass, broken chords and tunes |
 | `src/local/boardlights/Coach.java` | The twelve coaches: sizes and looks, what they say and when, the figure standing and on the wall (two-bone arms and legs, the body placed where it hangs best from its hands and feet), and how a beta's hand moves become stances with feet. Plain Java, so a computer can draw every coach and check climbs |
-| `src/local/boardlights/CoachLayer.java` | The coach over the screen: finds a free place, walks, draws the speech bubble; and the pen that draws a coach on a canvas |
+| `src/local/boardlights/CoachLayer.java` | The coach over the screen: finds a free place, walks, cheers, stretches, goes through the open problem's hand moves, climbs the side of the board, is carried by a finger (touch and hold), draws the speech bubble; and the pen that draws a coach on a canvas |
 | `web/index.html`, `app.css`, `app.js` | The browser version: the start screen, the list (only the rows in view exist), a problem on its board, setting your own, the dialogs |
 | `web/core.js` | The browser version's boards, problem files, filters and the message for the lights. No page code, so it also runs under Node for a check against the Android app |
 | `web/ble.js` | The browser version's link to an LED box: the browser's own Bluetooth, or the desktop program |
 | `web/sw.js`, `web/manifest.webmanifest`, icons | Keep the browser version on the device (it starts without a connection) and let it be put on a home screen |
 | `desktop/board_lights_desktop.py` | The desktop program: serves the browser version to this computer only and does the Bluetooth for it (BlueZ on Linux, or the bleak package); `board-lights.sh` and `board-lights.bat` start it |
-| `src/local/boardlights/Cheer.java` | The hooray for a send, synthesized, in three kinds: voices on the notes of one chord, a crowd, a chime; clapping under each |
+| `src/local/boardlights/Cheer.java` | The hooray for a send, synthesized, in two kinds: people clapping with a few whistles, or a chime with clapping under it. No voices |
 | `tools/backup_server.py` | The backup server |
 | `data/holds_*.txt` | Hold positions per board |
 | `docs/` | Pictures |
@@ -1381,7 +1421,10 @@ makes the first album's 19 to 39 times as fast as they play, the others' 12 to 2
 in its bubble; with `--es do tool:beta --ei step K` it is on the wall at move K, and with
 `--es do endless:1:3:5 --ei wait 42000` on an endless route some holds in (the log says how
 long each stance took). `--es do hometour --ei step K` shows the short Tutorial on the start
-screen at step K. The picture
+screen at step K. `--es coachact cheer|stretch|shake|carried|walk|mime|side|put` with
+`--ef coachphase X` shows one thing the coach does, part of the way through it (`mime` needs a
+problem up: `--es do tool:none`); `--es newer 4.99` shows the note about a newer version and
+`--ez order true` the music's button as In order. The picture
 goes to `Android/data/local.boardlights/files/` on the device. `.Test` only answers to `adb`: it
 asks for a permission that other apps can't have.
 
@@ -1432,6 +1475,7 @@ clears the board.
 | `release-1.25` | 4.20 (code 48) | **Walkthrough:** a long, optional tutorial in which you do every step yourself. A card on the real screen says what to tap, with a ring around it, and goes on when the app sees you did it; about 125 steps in 16 parts, from the start screen to the backup. Start it from the start screen or the ⋮ menu; it never starts by itself. **Music:** the start screen plays 24 techno tracks that the app's own synthesizer makes as they play (no sound files), with a mute button and a button for the next track. **Hooray** when you log a send (Set up turns it off). |
 | `release-1.26` | 4.21 (code 49) | **Hooray reworked:** the first one sounded distorted. Now three kinds to pick by ear in Set up (voices in harmony, a crowd, a chime, or none), softer and no louder than the music. **Music in random order,** drawn afresh every time it starts. **Climb with music** on the start screen keeps the music playing in the app; the ⋮ menu then has Next track, Change album and Music off. **Sixteen more albums** of 24 tracks, each in another kind of electronic music and named after another side of climbing (synthwave, chiptune, phonk, trap, industrial, glitch, trip hop, dub, downtempo, lo-fi, vaporwave, ambient, and four dark, bass-heavy ones: darksynth, synth metal, dark ambient, epic soundtrack): **Change album** on the start screen; the one you choose is what plays from then on. **Sixteen more albums** of 24 tracks, each in another kind of electronic music and named after another side of climbing (synthwave, chiptune, phonk, trap, industrial, glitch, trip hop, dub, downtempo, lo-fi, vaporwave, ambient, and four dark, bass-heavy ones: darksynth, synth metal, dark ambient, epic soundtrack): **Change album** on the start screen; the album you choose is what plays from then on. **Climbing coaches:** twelve cartoon coaches, each drawn to its own height and build; yours stands where the screen has room, speaks in speech bubbles, cheers a send, and climbs a problem's beta on the wall with feet it works out from its own reach. **Browser version** (`web/`): the problems of every MoonBoard, search and filters, a problem on its board, favourites, sends, your own problems, a backup file; it can be put on an iPhone's home screen and starts without a connection; lights from Chrome or Edge. **Desktop program** (`desktop/`) for Linux and Windows: runs the browser version in its own window and does the Bluetooth |
 | `release-1.27` | 4.22 (code 50) | **The coach climbs the endless climbs.** On an **∞ Climb** the coach is on the picture and moves to every new hold as it lights: hands on the hand holds, feet on the holds lit for the feet, or with any feet wherever its legs reach; on a climb of your own the two newest holds are its hands. **The Tutorial and the Walkthrough show what 4.21 added.** The Tutorial points out the music's buttons, the albums and the coach. In the Walkthrough you now tap Change album, Climb with music and Choose your climbing coach yourself, and its parts on sends, the beta, the endless route, the ⋮ menu and the end say what the coach and the music do there and mention the browser and desktop versions. |
+| `release-1.28` | 4.23 (code 51) | **Coaches that move like climbers.** On the wall the coach is seen from behind, so an arm that crosses its body is now hidden by the body; elbows hang under the shoulder and an arm straightens on its hold; a hand keeps its hold while the other reaches and lets go last, with the arm still straight; on a really big move the feet cut loose and swing; with only one foothold in reach the other leg is held out for balance. Every coach stands exactly its height against the board. **More life on the ground:** it speaks every 10 to 60 seconds, cheers, stretches, shakes out, climbs up the side of the board and waves, and goes through the hand moves of the open problem. **Touch and hold** carries it to a place you choose; five minutes later it takes a trip up the board's side and comes back; a change of view sends it back to its own place. English lines for Hoseok Lee, and lines in their own language for Midtbø, Garnbret, Ondra, Schubert and Megos. **Music: Shuffle / In order**, a button after the track's name and **♪ Shuffle** in the ⋮ menu. **Hooray:** people clapping with a few whistles, no voices any more (they sounded creepy); a chime or none in Set up. **A note when a newer version is out**, on the start screen, from one small request to GitHub a day, with a switch in Set up. **Tutorials:** the Walkthrough has you tap Shuffle / In order and move the coach, and tells of the features it had left out (the editor's Feet only, Jugs on and Beta, Copy onto the mixed wall, the endless route's Go now, Slower and Faster, and more); the Tutorial names Sort, the menu behind a problem's name, the ⋮ menu, the Walkthrough and Help. |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

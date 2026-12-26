@@ -528,6 +528,15 @@ public class BoardView extends View {
         if (!climbStill) postInvalidateDelayed((live || climbAt >= 0) && climbT >= 1 && climbB.feet() == 2 ? 250 : 33);
     }
 
+    /** Where the board's panel is drawn inside this view, the kicker with it: its sides are what a coach climbs. False before the first draw. */
+    public boolean panel(RectF out) {
+        if (cell <= 0) return false;
+        float l = mixed() ? 0.7f : LABEL - 0.1f;
+        float r = mixed() ? mixLeft() + 11 + (Board.hasSide('B') ? gap() + 11 : 0) + mixRight() : LABEL + 11.1f;
+        out.set(panX + zoom * (ox + cell * l), panY + zoom * oy, panX + zoom * (ox + cell * r), panY + zoom * (oy + cell * (rows() + 0.6f + kickerHigh())));
+        return true;
+    }
+
     /** Where the board is drawn inside this view (beside it the view is empty). False before the first draw. */
     public boolean drawn(RectF out) {
         if (cell <= 0) return false;

@@ -216,6 +216,9 @@ final class Welcome {
         /** The button with the track's name: on to another one. */
         void next();
 
+        /** The button "Shuffle" / "In order": whether the tracks play by chance or one after the other. */
+        void order();
+
         /** The button "Climb with music": whether the music goes on after Begin. */
         void stay();
 
@@ -226,9 +229,32 @@ final class Welcome {
         void coach();
     }
 
-    private static java.lang.ref.WeakReference<TextView> muteButton, trackButton, stayButton, albumButton, coachButton;
+    private static java.lang.ref.WeakReference<TextView> muteButton, trackButton, stayButton, albumButton, coachButton, orderButton;
+    private static boolean orderNow;
+
+    /** Shows on its button whether the tracks play in order or shuffled. */
+    static void order(boolean inOrder) {
+        orderNow = inOrder;
+        TextView t = orderButton == null ? null : orderButton.get();
+        if (t == null) return;
+        t.setText(inOrder ? "\uD83D\uDD01 In order" : "\uD83D\uDD00 Shuffle");
+        t.setContentDescription(inOrder ? "The tracks play in order: tap to shuffle them" : "The tracks are shuffled: tap to play them in order");
+    }
+
     private static boolean twoLines = true;
     private static String albumNow = "", coachNow = "";
+
+    private static java.lang.ref.WeakReference<TextView> newerNote;
+    private static String newerNow = "";
+
+    /** Shows that a newer version of the app is out ("" when none is known): a note that opens the page it is downloaded from. */
+    static void newer(String version) {
+        newerNow = version == null ? "" : version;
+        TextView t = newerNote == null ? null : newerNote.get();
+        if (t == null) return;
+        t.setText("\u2191  Version " + newerNow + " is out \u00B7 tap to get it");
+        t.setVisibility(newerNow.isEmpty() ? View.GONE : View.VISIBLE);
+    }
 
     /** Shows which coach is chosen ("" for none) on its button. */
     static void coach(String name) {
@@ -322,6 +348,11 @@ final class Welcome {
         not.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         not.setGravity(Gravity.CENTER);
 
+        final TextView newer = button(a, "", 13.5f, 0xE62E7D32, 0xFFA5D6A7, Color.WHITE);
+        newer.setTag("newer");
+        newer.setOnClickListener(v -> open(a, Latest.PAGE));
+        newerNote = new java.lang.ref.WeakReference<>(newer);
+        newer(newerNow);
         final TextView tube = button(a, "\u25B6  Real World Climbing on YouTube", 16, 0x33FFFFFF, Color.WHITE, Color.WHITE);
         tube.setOnClickListener(v -> open(a, YOUTUBE));
         final TextView pi = link(a, "Pi LED code", "GitHub"), app = link(a, "Board Lights", "GitHub");
@@ -358,6 +389,12 @@ final class Welcome {
         muteButton = new java.lang.ref.WeakReference<>(mute);
         trackButton = new java.lang.ref.WeakReference<>(track);
         track.setOnClickListener(v -> sound.next());
+        // Whether the tracks come in the album's order or shuffled.
+        final TextView order = button(a, "", 12.5f, 0x33000000, 0x99FFFFFF, 0xFFE6E6E6);
+        order.setTag("order");
+        orderButton = new java.lang.ref.WeakReference<>(order);
+        order.setOnClickListener(v -> sound.order());
+        order(orderNow);
         // Whether the music goes on after Begin, while you climb.
         final TextView stay = button(a, "Climb with music: off", 12.5f, 0x33000000, 0x99FFFFFF, 0xFFBDBDBD);
         stay.setTag("stay");
@@ -373,7 +410,7 @@ final class Welcome {
         coach.setTag("coach");
         coachButton = new java.lang.ref.WeakReference<>(coach);
         coach.setOnClickListener(v -> sound.coach());
-        for (TextView t : new TextView[]{track, stay, album, coach}) {
+        for (TextView t : new TextView[]{track, order, stay, album, coach}) {
             t.setPadding(dp(a, 5), 0, dp(a, 5), 0);
             t.setMaxLines(1);
             t.setAutoSizeTextTypeUniformWithConfiguration(8, 13, 1, TypedValue.COMPLEX_UNIT_SP);
@@ -391,8 +428,8 @@ final class Welcome {
                 tune.removeAllViews();
                 tune2.removeAllViews();
                 twoLines = !wide;
-                View[] first = wide ? new View[]{mute, track, album, stay, coach} : new View[]{mute, track};
-                float[] share = {0, 1.25f, 1.2f, 1, 1};
+                View[] first = wide ? new View[]{mute, track, order, album, stay, coach} : new View[]{mute, track, order};
+                float[] share = {0, 1.25f, 0.62f, 1.2f, 1, 1};
                 for (int i = 0; i < first.length; i++) {
                     if (first[i].getParent() instanceof ViewGroup) ((ViewGroup) first[i].getParent()).removeView(first[i]);
                     // On a narrow screen the speaker's button is smaller, so the words beside it have room.
@@ -413,6 +450,7 @@ final class Welcome {
                 words(app, "Board Lights", "GitHub", wide);
                 if (wide) {
                     col.setPadding(dp(a, 14), dp(a, 6), dp(a, 14), dp(a, 6));
+                    col.addView(newer, under(a, 30, 0));
                     col.addView(videos, under(a, -1, 0));
                     col.addView(row(a, 42, pi, app, play, apple, club, shop), under(a, -1, 6));
                     col.addView(tune, under(a, 32, 6));
@@ -424,7 +462,16 @@ final class Welcome {
                 // together, so the column stays under the name on the picture.
                 col.setPadding(dp(a, 20), dp(a, 10), dp(a, 20), dp(a, 12));
                 col.addView(title);
-                col.addView(sub);
+                // On a tablet these words can come to lie on the letters of the picture: a dark ground keeps them readable.
+                GradientDrawable ground = new GradientDrawable();
+                ground.setColor(roomy ? 0xB0000000 : 0);
+                ground.setCornerRadius(dp(a, 8));
+                sub.setBackground(ground);
+                sub.setPadding(dp(a, 10), dp(a, roomy ? 2 : 0), dp(a, 10), dp(a, roomy ? 3 : 0));
+                LinearLayout.LayoutParams words = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                words.gravity = Gravity.CENTER_HORIZONTAL;
+                col.addView(sub, words);
+                col.addView(newer, under(a, 34, 6));
                 col.addView(row(a, 44, tube), under(a, -1, 10));
                 col.addView(videos, under(a, -1, 8));
                 col.addView(row(a, 36, pi, app), under(a, -1, 8));

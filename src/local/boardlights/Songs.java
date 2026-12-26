@@ -382,5 +382,13 @@ final class Songs {
             last = bag[at++];
             return last;
         }
+
+        /** The next track: by chance (as next()), or in order: the one after the track that has just played, round and round. */
+        int next(boolean inOrder) {
+            if (!inOrder) return next();
+            last = last < 0 ? 0 : (last + 1) % bag.length;
+            at = bag.length;        // back to chance later: with a new draw
+            return last;
+        }
     }
 }

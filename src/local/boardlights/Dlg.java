@@ -30,6 +30,8 @@ final class Dlg extends AlertDialog.Builder {
     }
 
     private static final List<Open> made = new ArrayList<>();
+    /** Run whenever a dialog is made: the screen shows something else now. */
+    static Runnable opened;
     private static CharSequence words;      // the walkthrough's step; null when none is running
 
     private final Context context;
@@ -48,6 +50,7 @@ final class Dlg extends AlertDialog.Builder {
 
     @Override
     public AlertDialog create() {
+        if (opened != null) opened.run();
         TextView banner = null;
         if (words != null) {
             // The walkthrough is on: its step goes above the dialog's own title.

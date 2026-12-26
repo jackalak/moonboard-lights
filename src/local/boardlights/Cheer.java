@@ -1,49 +1,34 @@
 package local.boardlights;
 
 /**
- * The cheer when a send is logged, all made here (no recording), in three kinds to choose from:
- * voices shouting "hoo-RAY!" on the notes of one chord, a bigger and breathier crowd, or a chime
- * running up a chord. Hands clap under each. A voice is the buzz of a throat, with its top taken
- * off and some breath in it, through three moving resonances, which is how a mouth shapes a
- * vowel: "oo", a short "r", then "ay". All of it is kept well below full loudness: a small
- * speaker has room for it. No Android in here.
+ * The cheer when a send is logged, all made here (no recording), in two kinds: people clapping,
+ * with a few whistles, or a chime running up a chord with hands clapping under it. There are no
+ * voices in it: a voice made by a machine sounds like nobody you would want to cheer you.
+ *
+ * Clapping is short bursts of noise, and what makes it a room of people is that no two clap
+ * alike: each has their own pace, their own pair of hands (cupped hands sound lower, flat ones
+ * higher) and is never quite in time with anybody. A whistle through the fingers is one clear
+ * tone that slides up and drops off. All of it is kept well below full loudness: a small speaker
+ * has room for it. No Android in here.
  */
 final class Cheer {
     static final int RATE = 44100;
 
     /** The kinds, as Set up names them. */
-    static final String[] KINDS = {"Voices in harmony", "A crowd", "A chime"};
-    static final int VOICES = 0, CROWD = 1, CHIME = 2;
+    static final String[] KINDS = {"Clapping and whistles", "A chime"};
+    static final int CLAPS = 0, CHIME = 1;
 
     /** How loud the loudest moment is, against full: about the same as the music's. */
     private static final float PEAK = 0.6f;
 
+    /** How long the clapping lasts. */
+    private static final float SECONDS = 2.1f;
+
     private Cheer() {
     }
 
-    // The shout, as points in time (seconds): the three resonances of the mouth (Hz), how loud,
-    // the pitch against the voice's own, and how much of it is breath.
-    private static final float[] T = {0.00f, 0.05f, 0.20f, 0.27f, 0.36f, 0.50f, 0.85f, 1.15f};
-    private static final float[] F1 = {320, 320, 330, 430, 560, 580, 400, 350};
-    private static final float[] F2 = {800, 800, 820, 1150, 1850, 1950, 2200, 2250};
-    private static final float[] F3 = {2300, 2300, 2300, 1600, 2500, 2650, 2900, 2950};
-    private static final float[] AMP = {0, 0.55f, 0.6f, 0.45f, 0.95f, 1, 0.8f, 0};
-    private static final float[] PITCH = {0.97f, 1, 1.02f, 1.08f, 1.4f, 1.5f, 1.45f, 1.25f};
-    private static final float[] BREATH = {1, 0.45f, 0.2f, 0.2f, 0.18f, 0.16f, 0.18f, 0.3f};
-
-    // The voices, low to high: the notes of one chord (A, E, A, C sharp, E).
-    private static final float[] NOTES = {110, 110, 110, 165, 165, 165, 220, 220, 220, 220, 220, 275, 275, 275, 275, 330, 330, 330};
-
     // The room: what comes back off the walls, as (seconds later, how loud), from the other side.
     private static final float[] ROOM = {0.013f, 0.22f, 0.019f, 0.2f, 0.029f, 0.16f, 0.037f, 0.13f, 0.047f, 0.1f, 0.061f, 0.08f};
-
-    private static float at(float[] v, float t) {
-        if (t <= T[0]) return v[0];
-        for (int i = 1; i < T.length; i++) {
-            if (t < T[i]) return v[i - 1] + (v[i] - v[i - 1]) * (t - T[i - 1]) / (T[i] - T[i - 1]);
-        }
-        return v[v.length - 1];
-    }
 
     private static int seed = 20261225;
 
@@ -84,67 +69,70 @@ final class Cheer {
         return (float) (1 - Math.exp(-2 * Math.PI * hz / RATE));
     }
 
-    /**
-     * The voices. Each comes in a little early or late, at its own speed, and no two of its cycles
-     * are quite alike: that is what makes many voices a crowd and not one machine.
-     * off: how far off its note a voice may be, in semitones; late: how late it may come in, in
-     * seconds; airy: how much more breath than usual; wide: how much wider the mouth's resonances.
-     */
-    private static void voices(float[] left, float[] right, int n, float[] notes, float off, float late, float airy, float wide) {
-        for (int v = 0; v < notes.length; v++) {
-            float f0 = notes[v] * (float) Math.pow(2, off * rnd() / 12);
-            float mouth = 1 + 0.15f * Math.min(1, Math.max(0, (notes[v] - 110) / 220)) + 0.03f * rnd();   // a smaller head rings higher
-            int start = (int) (rnd01() * late * RATE);
-            float slow = 0.92f + 0.2f * rnd01();
-            float lift = 0.96f + 0.08f * rnd01();       // how far this one goes up on the "ray"
-            float loud = 0.7f + 0.3f * rnd01();
-            float air = (0.9f + 0.4f * rnd01()) * airy;    // how much breath is in this voice
-            float tilt = pole(1000 + 500 * rnd01());    // how bright its buzz is
-            float vibHz = 4.8f + 1.6f * rnd01();
-            float pan = 0.85f * rnd();
-            float gl = (float) Math.sqrt(0.5 * (1 - pan)), gr = (float) Math.sqrt(0.5 * (1 + pan));
-            Band b1 = new Band(), b2 = new Band(), b3 = new Band();
-            double phase = rnd01(), vib = rnd01();
-            float drift = 0, amp = 0, breath = 0, hz = f0, soft = 0, cycle = 1, shimmer = 1;
-            for (int i = 0; start + i < n; i++) {
-                float t = i / (float) RATE / slow;
-                if (t > T[T.length - 1]) break;
-                if ((i & 15) == 0) {
-                    b1.tune(at(F1, t) * mouth, 120 * wide);
-                    b2.tune(at(F2, t) * mouth, 160 * wide);
-                    b3.tune(at(F3, t) * mouth, 240 * wide);
-                    amp = at(AMP, t) * loud;
-                    breath = Math.min(t < 0.05f ? 1 : 0.8f, at(BREATH, t) * air);
-                    drift += 0.02f * (rnd() - drift);
-                    vib += 16 * vibHz / RATE;
-                    if (vib >= 1) vib -= 1;
-                    // The pitch wavers more as the shout goes on.
-                    hz = f0 * (1 + (at(PITCH, t) - 1) * lift)
-                            * (1 + drift * 0.4f + 0.018f * Math.min(1, t) * (float) Math.sin(2 * Math.PI * vib));
+    /** People clapping: each at their own pace and with their own pair of hands, never quite in time with anybody. */
+    private static void applause(float[] left, float[] right, int n, int people, float from, float until) {
+        for (int p = 0; p < people; p++) {
+            float pace = 0.19f + 0.11f * rnd01();          // from clap to clap: three to five a second
+            float loud = 0.35f + 0.65f * rnd01();
+            float fall = (float) Math.exp(-1.0 / ((0.007f + 0.011f * rnd01()) * RATE));
+            float pan = 0.95f * rnd(), gl = (float) Math.sqrt(0.5 * (1 - pan)), gr = (float) Math.sqrt(0.5 * (1 + pan));
+            Band band = new Band();
+            band.tune(950 + 1700 * rnd01(), 650 + 500 * rnd01());      // cupped hands sound lower, flat ones higher
+            float when = from + 0.4f * rnd01(), stop = until - 0.35f * rnd01();
+            while (when < stop) {
+                float l = loud * (0.8f + 0.2f * rnd01()) * Math.min(1, (when - from + 0.03f) / 0.25f) * Math.min(1, (until - when) / 0.45f);
+                int at = (int) (when * RATE), rise = RATE / 1500;
+                float env = 1;
+                for (int i = 0; i < RATE / 10 && at + i < n && env > 0.001f; i++) {
+                    float s = band.run(rnd()) * env * l * Math.min(1, i / (float) rise);
+                    left[at + i] += s * gl;
+                    right[at + i] += s * gr;
+                    env *= fall;
                 }
-                double inc = hz * cycle / RATE;
-                phase += inc;
-                if (phase >= 1) {
-                    phase -= 1;
-                    cycle = 1 + 0.012f * rnd();
-                    shimmer = 1 + 0.08f * rnd();
-                }
-                // The buzz of the throat: a saw, its step taken out, then its top taken off.
-                float saw = (float) (2 * phase - 1);
-                if (phase < inc) {
-                    double x = phase / inc;
-                    saw -= (float) (x + x - x * x - 1);
-                } else if (phase > 1 - inc) {
-                    double x = (phase - 1) / inc;
-                    saw -= (float) (x * x + x + x + 1);
-                }
-                soft += tilt * (saw - soft);
-                float in = soft * shimmer * (1 - breath) + rnd() * breath * 5;
-                float s = (b1.run(in) - b2.run(in) * 0.75f + b3.run(in) * 0.35f + soft * 0.05f) * amp;
-                left[start + i] += s * gl;
-                right[start + i] += s * gr;
+                when += pace * (0.9f + 0.2f * rnd01());
             }
         }
+    }
+
+    /** A whistle through the fingers: one clear tone that slides up, holds and drops off, with a little air in it. */
+    private static void whistle(float[] left, float[] right, int n, float when, float from, float to, float len, float pan) {
+        float gl = (float) Math.sqrt(0.5 * (1 - pan)), gr = (float) Math.sqrt(0.5 * (1 + pan));
+        Band air = new Band();
+        double p = 0;
+        float flutter = 6.28f * rnd01();
+        int at = (int) (when * RATE), length = (int) (len * RATE);
+        for (int i = 0; i < length && at + i < n; i++) {
+            float u = i / (float) length, up = Math.min(1, u / 0.35f);
+            float hz = from + (to - from) * (up * up * (3 - 2 * up) - 0.08f * Math.max(0, (u - 0.8f) / 0.2f));
+            if ((i & 31) == 0) air.tune(hz, 500);
+            p += hz / RATE;
+            float env = Math.min(1, u / 0.06f) * Math.min(1, (1 - u) / 0.12f);
+            float tone = (float) Math.sin(2 * Math.PI * p) * (0.9f + 0.1f * (float) Math.sin(2 * Math.PI * 27 * i / RATE + flutter));
+            float s = (tone + air.run(rnd()) * 0.5f) * env;
+            left[at + i] += s * gl;
+            right[at + i] += s * gr;
+        }
+    }
+
+    /** Adds a part to the whole, as loud against the others as asked: measured where it sounds. */
+    private static void add(float[] left, float[] right, float[] pl, float[] pr, float level) {
+        double sum = 0;
+        int heard = 0;
+        for (int i = 0; i < pl.length; i++) {
+            if (Math.abs(pl[i]) > 1e-7f || Math.abs(pr[i]) > 1e-7f) {
+                sum += pl[i] * pl[i] + pr[i] * pr[i];
+                heard++;
+            }
+        }
+        if (heard > 0 && sum > 0) {
+            float g = level / (float) Math.sqrt(sum / (2.0 * heard));
+            for (int i = 0; i < pl.length; i++) {
+                left[i] += pl[i] * g;
+                right[i] += pr[i] * g;
+            }
+        }
+        java.util.Arrays.fill(pl, 0);
+        java.util.Arrays.fill(pr, 0);
     }
 
     /** Hands clapping, under the rest: short bursts of noise, each at its own pitch and place. */
@@ -191,21 +179,24 @@ final class Cheer {
 
     /** The whole cheer of that kind: left and right in turn. */
     static synchronized short[] render(int kind) {
-        seed = 20261225 + 7919 * kind;
-        final int n = (int) (1.75f * RATE);
+        // (The numbers the two kinds have always been made from: the clapping is the one that was chosen by ear.)
+        seed = 20261225 + 7919 * (kind == CHIME ? 2 : 1);
+        final int n = (int) ((kind == CHIME ? 1.75f : SECONDS) * RATE);
         float[] left = new float[n], right = new float[n];
         if (kind == CHIME) {
             chime(left, right, n);
             claps(left, right, n, 30, 0.55f, 0.35f);
-        } else if (kind == CROWD) {
-            // More people, no two on the same note, more breath than tone: a roar with the word in it.
-            float[] notes = new float[26];
-            for (int v = 0; v < notes.length; v++) notes[v] = 100 * (float) Math.pow(3.4, rnd01());
-            voices(left, right, n, notes, 1, 0.16f, 3.3f, 1.8f);
-            claps(left, right, n, 46, 1.2f, 0.15f);
         } else {
-            voices(left, right, n, NOTES, 0.3f, 0.11f, 1, 1);
-            claps(left, right, n, 40, 0.9f, 0.15f);
+            // Each part is made by itself and then set against the others by how loud it is.
+            float[] l = new float[n], r = new float[n];
+            applause(l, r, n, 24, 0.03f, SECONDS - 0.05f);
+            add(left, right, l, r, 1f);
+            whistle(l, r, n, 0.3f, 2000, 2950, 0.45f, -0.5f);
+            add(left, right, l, r, 0.22f);
+            whistle(l, r, n, 0.85f, 2350, 3250, 0.32f, 0.6f);
+            add(left, right, l, r, 0.18f);
+            whistle(l, r, n, 1.3f, 1900, 2700, 0.36f, 0.1f);
+            add(left, right, l, r, 0.14f);
         }
 
         // The room: a little of each side comes back from the other, a few times, soon after.

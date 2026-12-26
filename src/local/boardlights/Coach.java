@@ -43,8 +43,8 @@ final class Coach {
     String[][] own = new String[0][];
 
     // The body, in cm.
-    final float shin, thigh, leg, back, headRx, headRy, shoulder, hip, upperArm, foreArm, arm, ankle;
-    float neck;
+    final float shin, thigh, leg, headRx, headRy, shoulder, hip, upperArm, foreArm, arm, ankle;
+    float neck, back;
     final float wArm, wFore, wThigh, wCalf, chest, waist, hips;
 
     private Coach(String name, boolean woman, int cm, int kg, int muscle, int ape) {
@@ -60,7 +60,7 @@ final class Coach {
         thigh = 0.245f * h;
         leg = shin + thigh;
         back = 0.288f * h;
-        neck = 0.03f * h;
+        neck = 0.021f * h;
         // A little bigger than life, as in a cartoon: the face and the hair are what tell them apart.
         headRy = 0.086f * h;
         headRx = 0.071f * h;
@@ -102,6 +102,8 @@ final class Coach {
 
     /** A neck this much longer than most. */
     private Coach neck(float times) {
+        // The height stays: what the neck gains, the back gives.
+        back -= neck * (times - 1);
         neck *= times;
         return this;
     }
@@ -133,22 +135,26 @@ final class Coach {
                     .looks(FAIR, SHORT, 0xFFD6AE62, 0)
                     .wears(TEE, 0xFF1F1F23, SHORTS, 0xFF3B4048, 0xFFE8E8E8, 0xFF2D6CDF)
                     .says("Compact and very muscular",
-                            l("Kom igjen!"), l("One more set of pull-ups?")),
+                            l("Kom igjen!"), l("One more set of pull-ups?"), l("Heia, heia!"), l("Bra jobba!"),
+                            l("That looked strong!"), l("Ready? Three, two, one\u2026", "\u2026go!")),
             new Coach("Janja Garnbret", true, 164, 50, 3, 2)
                     .looks(FAIR, PONYTAIL, 0xFFD9B36E, 0)
                     .wears(TANK, 0xFF17A398, SHORTS, 0xFF1D1D22, 0xFFF2C12E, 0xFFE94F8A)
                     .says("Medium height, lean",
-                            l("Being light does not mean\u2026", "\u2026being strong."), l("Gremo!")),
+                            l("Being light does not mean\u2026", "\u2026being strong."), l("Gremo!"), l("Dajmo!"), l("Bravo, odli\u010Dno!"),
+                            l("Trust your feet."), l("One more try!")),
             new Coach("Adam Ondra", false, 186, 70, 2, 1)
                     .looks(FAIR, CURLY, 0xFF8B6337, GLASSES).neck(1.7f)
                     .wears(TEE, 0xFF2F7FD0, SHORTS, 0xFF1E2A44, 0xFFE9D21F, 0xFFF39C12)
                     .says("Tall and thin, long neck",
-                            l("Use your neck!"), l("Stretch more!"), l("Raaarrr!"), l("AAAAAAHHHHHH!"), l("Poj\u010F!")),
+                            l("Use your neck!"), l("Stretch more!"), l("Raaarrr!"), l("AAAAAAHHHHHH!"), l("Poj\u010F!"),
+                            l("Makej!"), l("Dob\u0159e!"), l("Scream if it helps!")),
             new Coach("Jakob Schubert", false, 176, 63, 3, 2)
                     .looks(FAIR, SHORT, 0xFF4B3424, STUBBLE | STRIPE)
                     .wears(TANK, 0xFFC8102E, SHORTS, 0xFF26262B, 0xFFF4F4F4, 0xFFC8102E)
                     .says("Medium height, wiry",
-                            l("Just enjoy what you are doing."), l("Auf geht's!")),
+                            l("Just enjoy what you are doing."), l("Auf geht's!"), l("Gemma!"), l("Stark!"),
+                            l("Stay calm\u2026", "\u2026then fight!")),
             new Coach("Paul Robinson", false, 178, 59, 2, 4)
                     .looks(FAIR, SHORT, 0xFF5A4030, STUBBLE | BEANIE)
                     .wears(TEE, 0xFF2F6B3C, TROUSERS, 0xFFB08D57, 0xFF3A2C22, 0xFF4B6584)
@@ -158,7 +164,8 @@ final class Coach {
                     .looks(FAIR, SHORT, 0xFFC39A5B, STUBBLE)
                     .wears(TEE, 0xFFE67E22, SHORTS, 0xFF2D4F8B, 0xFF222226, 0xFF27AE60)
                     .says("Lean, strong forearms",
-                            l("Allez!"), l("Komm schon!")),
+                            l("Allez!"), l("Komm schon!"), l("Weiter, weiter!"), l("Sauber!"),
+                            l("No excuses. Pull!"), l("That was the warm-up, right?")),
             new Coach("Brooke Raboutou", true, 158, 50, 3, 0)
                     .looks(LIGHT, BRAID, 0xFF4F3221, 0)
                     .wears(TANK, 0xFFAE4A93, SHORTS, 0xFF23304F, 0xFFEFEFEF, 0xFFF2C12E)
@@ -179,7 +186,9 @@ final class Coach {
                     .looks(LIGHT, SHORT, 0xFF19191C, 0)
                     .wears(TEE, 0xFF7FD6B9, TROUSERS, 0xFF45484F, 0xFFF0F0F0, 0xFFE94F37)
                     .says("Short, light and strong, likes to campus",
-                            l("Just campus!"), l("\uD654\uC774\uD305!"), l("\uAC00\uC790!"), l("\uB098\uC774\uC2A4!"),
+                            l("Just campus!"), l("No feet, no problem!"), l("One more time!"), l("Hold on, hold on!"),
+                            l("Nice, very nice!"), l("Fighting!"), l("Feet are optional."),
+                            l("\uD654\uC774\uD305!"), l("\uAC00\uC790!"), l("\uB098\uC774\uC2A4!"),
                             l("\uBC84\uD168!"), l("\uD560 \uC218 \uC788\uC5B4!"), l("\uD55C \uBC88 \uB354!")),
             new Coach("Ravioli Biceps", false, 178, 72, 4, 5)
                     .looks(LIGHT, HOOD, 0xFF2A2A2E, MASK | SHADES)
@@ -209,14 +218,13 @@ final class Coach {
     }
 
     /**
-     * When a coach speaks and what. A line comes 10 seconds to 3 minutes after the one before,
-     * 45 seconds on average, drawn by chance. A bubble stays 5 seconds; a line in several parts
-     * shows the next part 3 seconds after the one before.
+     * When a coach speaks and what. A line begins 10 to 60 seconds after the one before began,
+     * any moment in between as likely as another (35 seconds on average). A bubble stays
+     * 5 seconds; a line in several parts shows the next part 3 seconds after the one before,
+     * and the next line waits until such a long one has been gone for 2.5 seconds.
      */
     static final class Talk {
-        static final long FIRST = 10_000, LAST = 180_000, PART = 3_000, STAY = 5_000;
-        // The mean of 10 s plus a wait that dies away at this rate and is cut off at 3 minutes: 45 s.
-        private static final double RATE = 36_600;
+        static final long FIRST = 10_000, LAST = 60_000, PART = 3_000, STAY = 5_000, BREATH = 2_500;
         private final Random chance;
         private Coach who;
         private String[] line;
@@ -227,10 +235,9 @@ final class Coach {
             chance = new Random(seed);
         }
 
-        /** The wait before the next line, in milliseconds. */
+        /** From the beginning of a line to the beginning of the next, in milliseconds. */
         long gap() {
-            double span = LAST - FIRST, u = chance.nextDouble();
-            return FIRST + (long) (-RATE * Math.log(1 - u * (1 - Math.exp(-span / RATE))));
+            return FIRST + (long) (chance.nextDouble() * (LAST - FIRST));
         }
 
         /** Another coach (or none): the waiting starts again. */
@@ -253,7 +260,7 @@ final class Coach {
             last = pick;
             line = all.get(pick);
             lineAt = now;
-            next = now + (line.length - 1) * PART + STAY + gap();
+            next = now + Math.max(gap(), (line.length - 1) * PART + STAY + BREATH);
         }
 
         /** The words in the bubble at this moment, or null. */
@@ -373,51 +380,227 @@ final class Coach {
      * Standing on the floor at (0, 0), facing us.
      *
      * @param t    seconds, for the small movements
-     * @param mood 0 at ease, 1 speaking, 2 cheering (both arms up)
+     * @param mood EASE, SPEAK, CHEER (both arms up, hopping), STRETCH (arms over the head, bending to the sides),
+     *             SHAKE (one arm hangs and is shaken out), CARRIED (picked up by a finger: it dangles)
      * @param walk 0 standing still; else it walks, to the right if positive
      */
     Pose stand(float t, int mood, float walk) {
         Pose p = new Pose();
-        float step = walk == 0 ? 0 : (float) Math.sin(t * 9), bob = walk == 0 ? 0.35f * (float) Math.sin(t * 1.7f) : 1.2f * Math.abs(step);
+        if (walk != 0) mood = EASE;
+        float step = walk == 0 ? 0 : (float) Math.sin(t * 9), pace = walk == 0 ? 0 : (float) Math.cos(t * 9) * Math.signum(walk);
+        float bob = walk == 0 ? 0.35f * (float) Math.sin(t * 1.7f) : 1.2f * Math.abs(step);
         float lean = walk == 0 ? 0.015f * (float) Math.sin(t * 0.9f) : 0.07f * Math.signum(walk);
-        if (mood == 2) bob += 1.5f * Math.abs((float) Math.sin(t * 7));
+        float hop = 0, sway = 30;
+        if (mood == CHEER) {
+            // A hop on every beat.
+            float beat = (float) Math.sin(t * 7);
+            bob += 1.5f * Math.abs(beat);
+            hop = Math.max(0, beat) * 0.03f * cm;
+        } else if (mood == STRETCH) {
+            lean = 0.21f * (float) Math.sin(t * 1.5f);
+            sway = -24;         // the hips go the other way
+        } else if (mood == CARRIED) {
+            lean = 0.09f * (float) Math.sin(t * 5.5f);
+        }
         float stance = hip / 2 + 0.018f * cm, off = stance - hip / 2;
-        float hy = -(ankle + (float) Math.sqrt(leg * leg - off * off) * 0.999f) - bob, hx = lean * 30;
-        float sx = hx + (float) Math.sin(lean) * back, sy = hy - (float) Math.cos(lean) * back;
+        float hy = -(ankle + (float) Math.sqrt(leg * leg - off * off) * 0.999f) - bob - hop, hx = lean * sway;
+        float ux = (float) Math.sin(lean), uy = (float) Math.cos(lean);
+        float sx = hx + ux * back, sy = hy - uy * back;
         p.x[PL] = hx - hip / 2;
         p.x[PR] = hx + hip / 2;
         p.y[PL] = p.y[PR] = hy;
-        p.x[SL] = sx - shoulder / 2;
-        p.x[SR] = sx + shoulder / 2;
-        p.y[SL] = p.y[SR] = sy;
-        float liftL = walk == 0 ? 0 : Math.max(0, step) * 0.05f * cm, liftR = walk == 0 ? 0 : Math.max(0, -step) * 0.05f * cm;
-        limb(p, PL, KL, FL, hx - stance, -ankle - liftL, thigh, shin, -1, -0.2f);
-        limb(p, PR, KR, FR, hx + stance, -ankle - liftR, thigh, shin, 1, -0.2f);
+        // The shoulders lie across the back.
+        p.x[SL] = sx - uy * shoulder / 2;
+        p.y[SL] = sy - ux * shoulder / 2;
+        p.x[SR] = sx + uy * shoulder / 2;
+        p.y[SR] = sy + ux * shoulder / 2;
+        if (mood == CARRIED) {
+            // Off the floor: the legs hang and swing.
+            float kick = (float) Math.sin(t * 6);
+            limb(p, PL, KL, FL, hx - stance - 5 * kick, hy + leg * (0.93f - 0.05f * Math.max(0, kick)), thigh, shin, -1, -0.2f);
+            limb(p, PR, KR, FR, hx + stance - 5 * kick, hy + leg * (0.93f - 0.05f * Math.max(0, -kick)), thigh, shin, 1, -0.2f);
+        } else {
+            // A step: the foot in the air goes forward, the one on the floor stays behind as the body goes on.
+            float liftL = walk == 0 ? hop : Math.max(0, step) * 0.05f * cm, liftR = walk == 0 ? hop : Math.max(0, -step) * 0.05f * cm;
+            float stride = 0.05f * cm * pace, feet = mood == STRETCH ? 0 : hx;
+            limb(p, PL, KL, FL, feet - stance - stride, -ankle - liftL, thigh, shin, -1, -0.2f);
+            limb(p, PR, KR, FR, feet + stance + stride, -ankle - liftR, thigh, shin, 1, -0.2f);
+        }
         float out = wArm * 0.55f + 0.03f * cm, hang = arm * 0.988f;
-        float lx = p.x[SL] - out - 1.2f * (float) Math.sin(t * 1.3f), ly = sy + hang;
-        float rx = p.x[SR] + out + 1.2f * (float) Math.sin(t * 1.3f + 1), ry = sy + hang;
+        float lx = p.x[SL] - out - 1.2f * (float) Math.sin(t * 1.3f), ly = p.y[SL] + hang;
+        float rx = p.x[SR] + out + 1.2f * (float) Math.sin(t * 1.3f + 1), ry = p.y[SR] + hang;
+        float bendL = 0.25f, bendR = 0.25f;
         if (walk != 0) {
             lx += step * 5;
             rx += step * 5;
-        }
-        if (mood == 1) {
+        } else if (mood == SPEAK) {
             // One hand comes up and makes the point.
             rx = p.x[SR] + arm * 0.42f;
             ry = sy + arm * 0.12f - 3.5f * (float) Math.sin(t * 6.5f);
-        } else if (mood == 2) {
+            bendR = 0.9f;
+        } else if (mood == CHEER) {
             float pump = 3f * (float) Math.sin(t * 9);
             lx = p.x[SL] - arm * 0.42f;
             ly = sy - arm * 0.84f + pump;
             rx = p.x[SR] + arm * 0.42f;
             ry = sy - arm * 0.84f - pump;
+            bendL = bendR = 0.6f;
+        } else if (mood == STRETCH) {
+            // The hands meet over the head and go along with the back.
+            lx = sx + ux * arm * 0.92f - 2.5f;
+            rx = sx + ux * arm * 0.92f + 2.5f;
+            ly = ry = sy - uy * arm * 0.92f;
+            bendL = bendR = 0.6f;
+        } else if (mood == SHAKE) {
+            // One arm hangs and is shaken out, the other hand is on the hip; then the other way round.
+            boolean left = ((int) (t / 1.7f) & 1) == 0;
+            float wx = 2.4f * (float) Math.sin(t * 26), wy = 1.4f * (float) Math.sin(t * 33);
+            if (left) {
+                lx = p.x[SL] - out + wx;
+                ly = p.y[SL] + hang - 2 + wy;
+                rx = p.x[PR] + wArm * 0.5f;
+                ry = hy - back * 0.1f;
+                bendR = 0.1f;
+            } else {
+                rx = p.x[SR] + out + wx;
+                ry = p.y[SR] + hang - 2 + wy;
+                lx = p.x[PL] - wArm * 0.5f;
+                ly = hy - back * 0.1f;
+                bendL = 0.1f;
+            }
+        } else if (mood == CARRIED) {
+            float flail = 3f * (float) Math.sin(t * 11);
+            lx = p.x[SL] - arm * 0.8f;
+            ly = sy - arm * 0.3f + flail;
+            rx = p.x[SR] + arm * 0.8f;
+            ry = sy - arm * 0.3f - flail;
+            bendL = bendR = 0.6f;
         }
-        limb(p, SL, EL, HL, lx, ly, upperArm, foreArm, -1, mood == 2 ? 0.6f : 0.25f);
-        limb(p, SR, ER, HR, rx, ry, upperArm, foreArm, 1, mood == 2 ? 0.6f : mood == 1 ? 0.9f : 0.25f);
-        p.x[HEAD] = sx + (float) Math.sin(lean) * -(neck + headRy);
-        p.y[HEAD] = sy - (neck + headRy) + (mood == 0 ? 0 : 0.3f * (float) Math.sin(t * 5));
-        p.mouth = mood;
+        limb(p, SL, EL, HL, lx, ly, upperArm, foreArm, -1, bendL);
+        limb(p, SR, ER, HR, rx, ry, upperArm, foreArm, 1, bendR);
+        p.x[HEAD] = sx + ux * (neck + headRy) * (mood == STRETCH ? 1 : -1);
+        p.y[HEAD] = sy - (neck + headRy) + (mood == EASE || mood == STRETCH ? 0 : 0.3f * (float) Math.sin(t * 5));
+        p.mouth = mood == SPEAK ? 1 : mood == CHEER || mood == CARRIED ? 2 : 0;
         p.open = 0.5f + 0.5f * (float) Math.sin(t * 13);
-        p.swing = walk != 0 ? -2.5f * Math.signum(walk) : 0.8f * (float) Math.sin(t * 1.1f);
+        p.swing = walk != 0 ? -2.5f * Math.signum(walk) : mood == STRETCH ? -lean * 14 : 0.8f * (float) Math.sin(t * 1.1f);
+        return p;
+    }
+
+    /** What a coach that stands on the floor is doing (stand). */
+    static final int EASE = 0, SPEAK = 1, CHEER = 2, STRETCH = 3, SHAKE = 4, CARRIED = 5;
+
+    private static float lerp(float a, float b, float t) {
+        return a + (b - a) * t;
+    }
+
+    /** How long one move of a climb gone through in the air takes, and how long the last pose is held (s). */
+    static final float MIME_MOVE = 1.3f, MIME_END = 0.9f;
+    /** In the air the distances between a climb's holds are this much of what they are on the wall. */
+    private static final float MIME = 0.55f;
+
+    /** Where a hand is in the air for a hold of the climb, the body being where the middle (cx, cy) of the hands' holds is. */
+    private void air(float[] hold, float cx, float cy, float sx, float sy, int side, float[] out) {
+        float jx = sx + side * shoulder * 0.5f;
+        if (hold == null) {
+            // On nothing yet: it hangs.
+            out[0] = jx + side * (wArm * 0.55f + 0.03f * cm);
+            out[1] = sy + arm * 0.97f;
+            return;
+        }
+        float x = sx + side * arm * 0.3f + MIME * (hold[0] - cx), y = sy - arm * 0.6f + MIME * (hold[1] - cy);
+        // Never behind the head.
+        float clear = headRx * 1.25f;
+        if (y < sy && side * (x - sx) < clear) x = sx + side * clear;
+        float dx = x - jx, dy = y - sy, d = (float) Math.sqrt(dx * dx + dy * dy), most = arm * 0.96f;
+        if (d > most) {
+            x = jx + dx / d * most;
+            y = sy + dy / d * most;
+        }
+        out[0] = x;
+        out[1] = y;
+    }
+
+    /** The middle of two hands' holds; with one hand on, half a shoulder beside its hold. */
+    private static void middle(float[] l, float[] r, float half, float[] out) {
+        if (l != null && r != null) {
+            out[0] = (l[0] + r[0]) / 2;
+            out[1] = (l[1] + r[1]) / 2;
+        } else if (l != null) {
+            out[0] = l[0] + half;
+            out[1] = l[1];
+        } else if (r != null) {
+            out[0] = r[0] - half;
+            out[1] = r[1];
+        }
+    }
+
+    /**
+     * Standing in place with the back to us, the arms going through a climb's hand moves in the
+     * air: the hand of a move reaches for its hold, then the body "follows" and both hands come
+     * to lie as the two holds lie to one another.
+     *
+     * @param moves {hand (0 left, 1 right, 2 both), x, y} of every move in order, cm on the wall (y down)
+     * @param at    the move that is being made
+     * @param t     0 to 1 through it
+     * @param time  seconds, for the small movements
+     */
+    Pose mime(float[][] moves, int at, float t, float time) {
+        if (moves == null || moves.length == 0) return stand(time, EASE, 0);
+        Pose p = new Pose();
+        p.back = true;
+        at = Math.max(0, Math.min(moves.length - 1, at));
+        t = Math.max(0, Math.min(1, t));
+        float[] l0 = null, r0 = null;
+        for (int i = 0; i < at; i++) {
+            float[] g = moves[i];
+            int h = (int) g[0];
+            if (h != 1) l0 = new float[]{g[1] - (h == 2 ? 4 : 0), g[2]};
+            if (h != 0) r0 = new float[]{g[1] + (h == 2 ? 4 : 0), g[2]};
+        }
+        float[] g = moves[at];
+        int h = (int) g[0];
+        float[] l1 = h != 1 ? new float[]{g[1] - (h == 2 ? 4 : 0), g[2]} : l0, r1 = h != 0 ? new float[]{g[1] + (h == 2 ? 4 : 0), g[2]} : r0;
+        float[] c0 = {g[1], g[2]}, c1 = {g[1], g[2]};
+        middle(l0, r0, shoulder * 0.5f, c0);
+        middle(l1, r1, shoulder * 0.5f, c1);
+        float reach = ease(part(t, 0.05f, 0.5f)), follow = ease(part(t, 0.58f, 0.4f));
+        float cx = lerp(c0[0], c1[0], follow), cy = lerp(c0[1], c1[1], follow);
+        // The body goes along: up on the toes for a hold above, leaning the way the hand goes.
+        float wantX = Math.max(-1, Math.min(1, (g[1] - c0[0]) / 60f)), wantY = Math.max(0, Math.min(1, (c0[1] - g[2]) / 70f));
+        float go = (float) Math.sin(Math.PI * part(t, 0f, 0.95f));
+        float lean = 0.08f * wantX * go, lift = 0.022f * cm * wantY * go;
+        float stance = hip / 2 + 0.03f * cm, off = stance - hip / 2;
+        float hy = -(ankle + (float) Math.sqrt(leg * leg - off * off) * 0.999f) - lift - 0.35f * (float) Math.sin(time * 1.7f), hx = -lean * 20;
+        float ux = (float) Math.sin(lean), uy = (float) Math.cos(lean);
+        float sx = hx + ux * back, sy = hy - uy * back;
+        p.x[PL] = hx - hip / 2;
+        p.x[PR] = hx + hip / 2;
+        p.y[PL] = p.y[PR] = hy;
+        p.x[SL] = sx - uy * shoulder / 2;
+        p.y[SL] = sy - ux * shoulder / 2;
+        p.x[SR] = sx + uy * shoulder / 2;
+        p.y[SR] = sy + ux * shoulder / 2;
+        limb(p, PL, KL, FL, -stance, -ankle - lift, thigh, shin, -1, -0.2f);
+        limb(p, PR, KR, FR, stance, -ankle - lift, thigh, shin, 1, -0.2f);
+        float[] lt = new float[2], rt = new float[2], was = new float[2];
+        air(l1, cx, cy, sx, sy, -1, lt);
+        air(r1, cx, cy, sx, sy, 1, rt);
+        float arc = 7f * (float) Math.sin(Math.PI * reach);
+        if (h != 1 && reach < 1) {
+            air(l0, cx, cy, sx, sy, -1, was);
+            lt[0] = lerp(was[0], lt[0], reach) - arc * 0.5f;
+            lt[1] = lerp(was[1], lt[1], reach) - arc * 0.3f;
+        }
+        if (h != 0 && reach < 1) {
+            air(r0, cx, cy, sx, sy, 1, was);
+            rt[0] = lerp(was[0], rt[0], reach) + arc * 0.5f;
+            rt[1] = lerp(was[1], rt[1], reach) - arc * 0.3f;
+        }
+        limb(p, SL, EL, HL, lt[0], lt[1], upperArm, foreArm, -0.15f, 1f);
+        limb(p, SR, ER, HR, rt[0], rt[1], upperArm, foreArm, 0.15f, 1f);
+        p.x[HEAD] = sx + ux * (neck + headRy);
+        p.y[HEAD] = sy - uy * (neck + headRy);
+        p.swing = -lean * 20 + 0.8f * (float) Math.sin(time * 1.1f);
         return p;
     }
 
@@ -427,6 +610,10 @@ final class Coach {
     static final class Stance {
         /** {x, y} of the hold a hand or foot is on; null when it is on nothing. */
         float[] lh, rh, lf, rf;
+        /** The hold a hand that is on nothing takes next, when that is known: it is held up towards it. */
+        float[] la, ra;
+        /** The hold a hand that is on nothing held last: the arm stays straight towards it. */
+        float[] lo, ro;
         /** The kicker's foothold a foot is on (its number), or -1. */
         int lk = -1, rk = -1;
         /** The middle of the shoulders, and how the back leans (radians; hips to the right if positive). */
@@ -437,6 +624,8 @@ final class Coach {
             Stance s = new Stance();
             s.lh = lh;
             s.rh = rh;
+            s.la = la;
+            s.ra = ra;
             s.lf = lf;
             s.rf = rf;
             s.lk = lk;
@@ -609,9 +798,31 @@ final class Coach {
                     else s.lh = mid;
                 }
             }
+            // A move so big that both holds can't be held: it lets go of the one behind and hangs from the new one.
+            if (g.hand != 2 && s.lh != null && s.rh != null && dist(s.lh, s.rh[0], s.rh[1]) > (shoulder + 2 * arm) * REACH) {
+                if (g.hand == 0) s.rh = null;
+                else s.lh = null;
+            }
             feet(s, now, holds, kicker, Integer.MAX_VALUE);
             out.add(s);
             now = s;
+        }
+        // A hand that is on nothing remembers the hold it held last.
+        float[] lastL = null, lastR = null;
+        for (Stance s : out) {
+            if (s.lh != null) lastL = s.lh;
+            else s.lo = lastL;
+            if (s.rh != null) lastR = s.rh;
+            else s.ro = lastR;
+        }
+        // A hand that is on nothing is on its way to the hold it takes next.
+        float[] nextL = null, nextR = null;
+        for (int i = out.size() - 1; i >= 0; i--) {
+            Stance s = out.get(i);
+            if (s.lh == null) s.la = nextL;
+            else nextL = s.lh;
+            if (s.rh == null) s.ra = nextR;
+            else nextR = s.rh;
         }
         return out;
     }
@@ -778,18 +989,48 @@ final class Coach {
         return Math.max(0, Math.min(1, (t - from) / len));
     }
 
-    /** Where a foot hangs when it is on nothing. */
+    /** Where a foot is when it is on nothing: with the other foot on a hold it is held out to its own side for balance, else it hangs. */
     private void loose(Stance s, int side, float time, float[] out) {
         float dx = (float) Math.sin(s.lean), dy = (float) Math.cos(s.lean);
         float hx = s.sx + dx * back + side * hip * 0.5f, hy = s.sy + dy * back;
+        if ((side < 0 ? s.rf : s.lf) != null) {
+            out[0] = hx + side * leg * 0.52f + 3f * (float) Math.sin(time * 1.6f + side);
+            out[1] = hy + leg * 0.79f;
+            return;
+        }
         out[0] = hx + side * 3 + 4.5f * (float) Math.sin(time * 2.3f + side);
         out[1] = hy + leg * 0.955f;
     }
 
-    /** Where a hand hangs when it is on nothing. */
+    /**
+     * Where a hand is when it is on nothing. It does not hang: it is held up towards the hold it
+     * takes next, the arm not yet straight; with no such hold it is up beside the shoulder, ready.
+     */
     private void idle(Stance s, int side, float[] out) {
-        out[0] = s.sx + side * (shoulder * 0.5f + wArm * 0.6f + 3);
-        out[1] = s.sy + arm * 0.95f;
+        float jx = s.sx + side * shoulder * 0.5f, jy = s.sy;
+        float[] old = side < 0 ? s.lo : s.ro;
+        if (old != null) {
+            // It has just let go: the arm is still straight towards the hold it left.
+            float px = (float) Math.cos(s.lean), py = -(float) Math.sin(s.lean);
+            float ox = s.sx + px * shoulder * side * 0.5f, oy = s.sy + py * shoulder * side * 0.5f;
+            float dx = old[0] - ox, dy = old[1] - oy, d = (float) Math.sqrt(dx * dx + dy * dy), r = Math.min(d, arm * REACH);
+            if (d > 1) {
+                out[0] = ox + dx / d * r;
+                out[1] = oy + dy / d * r;
+                return;
+            }
+        }
+        float[] aim = side < 0 ? s.la : s.ra;
+        if (aim != null) {
+            float dx = aim[0] - jx, dy = aim[1] - jy, d = (float) Math.sqrt(dx * dx + dy * dy), r = Math.min(d * 0.8f, arm * 0.74f);
+            if (d > 1) {
+                out[0] = jx + dx / d * r;
+                out[1] = jy + dy / d * r;
+                return;
+            }
+        }
+        out[0] = jx + side * arm * 0.42f;
+        out[1] = jy - arm * 0.2f;
     }
 
     /**
@@ -804,9 +1045,29 @@ final class Coach {
         p.toes = true;
         float e = ease(t);
         float sx = a.sx + (b.sx - a.sx) * e, sy = a.sy + (b.sy - a.sy) * e, lean = a.lean + (b.lean - a.lean) * e;
+        // A really big move: the feet come off the wall for it and swing under the body, which
+        // hangs from the hand that stays (from nothing, when both hands go); after the catch the
+        // feet find their holds again.
+        boolean big = a != b && big(a, b);
+        Stance loose = null;
+        float trailX = 0, trailY = 0;
+        if (big) {
+            loose = new Stance();
+            loose.sx = sx;
+            loose.sy = sy;
+            loose.lean = lean;
+            float bx = b.sx - a.sx, by = b.sy - a.sy, d = (float) Math.sqrt(bx * bx + by * by);
+            if (d > 1) {
+                // The legs trail behind the way the body goes.
+                float swing = 0.09f * cm * (float) Math.sin(Math.PI * part(t, 0.16f, 0.84f));
+                trailX = bx / d * swing;
+                trailY = by / d * swing;
+            }
+        }
         float[][] limbs = new float[4][2];      // left hand, right hand, left foot, right foot
         boolean[] planted = new boolean[4];
-        float[] from = new float[2], to = new float[2];
+        float[][] late = new float[2][];
+        float[] from = new float[2], to = new float[2], free = new float[2];
         for (int k = 0; k < 4; k++) {
             float[] ha = k == 0 ? a.lh : k == 1 ? a.rh : k == 2 ? a.lf : a.rf, hb = k == 0 ? b.lh : k == 1 ? b.rh : k == 2 ? b.lf : b.rf;
             int side = k % 2 == 0 ? -1 : 1;
@@ -822,7 +1083,28 @@ final class Coach {
             } else if (hand) idle(b, side, to);
             else loose(b, side, time, to);
             boolean same = ha != null && hb != null && ha[0] == hb[0] && ha[1] == hb[1];
-            float m = same ? 1 : hand ? part(t, 0.42f, 0.5f) : part(t, k == 2 ? 0f : 0.14f, 0.36f);
+            if (big && !hand) {
+                loose(loose, side, time, free);
+                free[0] -= trailX;
+                free[1] -= trailY;
+                float up = ease(part(t, 0.14f, 0.2f)), down = ease(part(t, 0.8f, 0.2f));
+                float x = lerp(from[0], free[0], up), y = lerp(from[1], free[1], up);
+                limbs[k][0] = lerp(x, to[0], down);
+                limbs[k][1] = lerp(y, to[1], down);
+                planted[k] = (up <= 0 && ha != null) || (down >= 1 && hb != null);
+                continue;
+            }
+            if (hand && ha != null && hb == null) {
+                // A hand that must let go keeps its hold while its arm reaches it, straightening as the body
+                // goes; where it is then is worked out below, once the body is placed.
+                limbs[k][0] = ha[0];
+                limbs[k][1] = ha[1];
+                late[k] = ha;
+                continue;
+            }
+            // On a big move the hand that must let go holds on as long as it can: it leaves late, just before the catch.
+            float m = same ? 1 : !hand ? part(t, k == 2 ? 0f : 0.14f, 0.36f)
+                    : !big ? part(t, 0.42f, 0.5f) : hb == null ? part(t, 0.62f, 0.3f) : part(t, 0.3f, 0.5f);
             float me = ease(m);
             limbs[k][0] = from[0] + (to[0] - from[0]) * me;
             limbs[k][1] = from[1] + (to[1] - from[1]) * me - (same || ha == null && hb == null ? 0 : (hand ? 9 : 6) * (float) Math.sin(Math.PI * m));
@@ -844,6 +1126,41 @@ final class Coach {
                 }
             }
         }
+        for (int k = 0; k < 2; k++) {
+            if (late[k] == null) continue;
+            // Still in reach: the hand is on its hold, the arm straight or nearly. Out of reach: it has let go,
+            // and the arm stays straight towards the hold.
+            float px = (float) Math.cos(lean), py = -(float) Math.sin(lean), side = k == 0 ? -0.5f : 0.5f;
+            float jx = sx + px * shoulder * side, jy = sy + py * shoulder * side;
+            float lx = late[k][0] - jx, ly = late[k][1] - jy, d = (float) Math.sqrt(lx * lx + ly * ly), r = Math.min(d, arm * REACH);
+            if (d > 1) {
+                limbs[k][0] = jx + lx / d * r;
+                limbs[k][1] = jy + ly / d * r;
+            }
+        }
+        return frame(p, sx, sy, lean, limbs, time);
+    }
+
+    /** A move is "really big" when a hand goes this much of the coach's height from one hold to the next. */
+    static final float BIG_REACH = 0.7f;
+
+    /**
+     * Whether the move from one stance to the next is so big that the feet cut loose for it: a
+     * hand goes very far, or a hand has to let go of its hold because both can't be held.
+     */
+    boolean big(Stance a, Stance b) {
+        float far = 0;
+        boolean letGo = false;
+        for (int k = 0; k < 2; k++) {
+            float[] ha = k == 0 ? a.lh : a.rh, hb = k == 0 ? b.lh : b.rh;
+            if (ha != null && hb != null) far = Math.max(far, dist(ha, hb[0], hb[1]));
+            if (ha != null && hb == null) letGo = true;
+        }
+        return letGo || far >= BIG_REACH * cm;
+    }
+
+    /** The joints of a figure on the wall: from where the middle of the shoulders is, how the back leans, and where the hands and feet are. */
+    private Pose frame(Pose p, float sx, float sy, float lean, float[][] limbs, float time) {
         float dx = (float) Math.sin(lean), dy = (float) Math.cos(lean), px = dy, py = -dx;
         float hx = sx + dx * back, hy = sy + dy * back;
         p.x[SL] = sx - px * shoulder / 2;
@@ -854,14 +1171,65 @@ final class Coach {
         p.y[PL] = hy - py * hip / 2;
         p.x[PR] = hx + px * hip / 2;
         p.y[PR] = hy + py * hip / 2;
-        limb(p, SL, EL, HL, limbs[0][0], limbs[0][1], upperArm, foreArm, -0.8f, 0.6f);
-        limb(p, SR, ER, HR, limbs[1][0], limbs[1][1], upperArm, foreArm, 0.8f, 0.6f);
+        // On a steep wall the elbow hangs: of the two ways an arm can bend it takes the lower one. With the
+        // hand on a hold below the shoulder that keeps the elbow under the shoulder and close to the body,
+        // and the arm straightens downwards as the body goes up past the hold.
+        limb(p, SL, EL, HL, limbs[0][0], limbs[0][1], upperArm, foreArm, -0.15f, 1f);
+        limb(p, SR, ER, HR, limbs[1][0], limbs[1][1], upperArm, foreArm, 0.15f, 1f);
         limb(p, PL, KL, FL, limbs[2][0], limbs[2][1], thigh, shin, -1f, -0.3f);
         limb(p, PR, KR, FR, limbs[3][0], limbs[3][1], thigh, shin, 1f, -0.3f);
         p.x[HEAD] = sx - dx * (neck + headRy) * 0.9f;
         p.y[HEAD] = sy - dy * (neck + headRy) * 0.9f;
         p.swing = -dx * 14 + 1.5f * (float) Math.sin(time * 2.1f);
         return p;
+    }
+
+    /** How far the body goes up the side of the board with each reach of a hand (cm). */
+    float sideStep() {
+        return 0.14f * cm;
+    }
+
+    /** How far beside the board's edge the middle of the body is when it climbs the side (cm). */
+    float sideOut() {
+        return 0.3f * shoulder;
+    }
+
+    /**
+     * Climbing the side of the board, seen from behind: the board's edge is the line x = 0, the
+     * floor is y = 0. Hands and feet are on the edge; a hand and the foot of the other side go
+     * up together, two steps at a time, and the body goes up all the while.
+     *
+     * @param rise how far the body has gone up (cm)
+     * @param out  1 with the body to the right of the edge, -1 to the left
+     * @param wave 0 climbing; else 0 to 1 through a wave of the outer hand, hanging on the other
+     */
+    Pose side(float rise, int out, float wave, float time) {
+        Pose p = new Pose();
+        p.back = true;
+        p.toes = true;
+        float s = sideStep(), u = Math.max(0, rise) / s;
+        int n = (int) u;
+        float f = u - n;
+        float w = wave <= 0 ? 0 : ease(Math.min(1, Math.min(wave * 7, (1 - wave) * 7)));
+        float lean = out * (0.1f + 0.1f * w);
+        float sx = out * sideOut(), sy = -(ankle + leg * 0.93f + Math.max(0, rise)) - (float) Math.cos(lean) * back;
+        float[][] limbs = new float[4][2];
+        for (int k = 0; k < 4; k++) {
+            boolean hand = k < 2, left = k % 2 == 0, even = hand == left;
+            int done = even ? (n + 1) / 2 : n / 2;         // the reaches it has made
+            boolean moving = (n % 2 == 0) == even;
+            float m = !moving ? 0 : ease(hand ? part(f, 0f, 0.6f) : part(f, 0.35f, 0.65f));
+            float up = s * (2 * done + (even ? 0 : 1)) + (moving ? 2 * s * m : 0);
+            limbs[k][0] = (left ? -1 : 1) * (hand ? 2.5f : 6f) + (moving ? out * 7f * (float) Math.sin(Math.PI * m) : 0);
+            limbs[k][1] = -((hand ? ankle + leg * 0.93f + back + arm * 0.36f : ankle) + up);
+        }
+        if (w > 0) {
+            // At the top: it hangs on the inner hand and waves with the outer one.
+            int k = out > 0 ? 1 : 0;
+            limbs[k][0] = lerp(limbs[k][0], sx + out * (shoulder * 0.5f + arm * 0.6f) + 7f * (float) Math.sin(wave * Math.PI * 9), w);
+            limbs[k][1] = lerp(limbs[k][1], sy - arm * 0.62f, w);
+        }
+        return frame(p, sx, sy, lean, limbs, time);
     }
 
     // ------------------------------------------------------------------ drawing
@@ -947,6 +1315,33 @@ final class Coach {
         p.shape(xy, n / 2, color);
     }
 
+    /** Both arms, from the shoulders to the hands. */
+    private void arms(Pen p, float[] X, float[] Y, float s, int sleeve, boolean back) {
+        for (int k = 0; k < 2; k++) {
+            int sh = k == 0 ? SL : SR, el = k == 0 ? EL : ER, ha = k == 0 ? HL : HR;
+            float wa = wArm * s, wf = wFore * s;
+            boolean covered = topStyle == HOODIE;
+            p.dot(X[sh], Y[sh], wa * 0.66f, sleeve);
+            quad(p, X[sh], Y[sh], X[el], Y[el], wa * (covered ? 1.15f : 1), wa * 0.84f * (covered ? 1.15f : 1), covered ? top : skin, q);
+            quad(p, X[el], Y[el], X[ha], Y[ha], wf * (covered ? 1.2f : 1), wf * 0.68f * (covered ? 1.25f : 1), covered ? top : skin, q);
+            if (topStyle == TEE) {
+                float mx = X[sh] + (X[el] - X[sh]) * 0.45f, my = Y[sh] + (Y[el] - Y[sh]) * 0.45f;
+                quad(p, X[sh], Y[sh], mx, my, wa * 1.22f, wa * 1.14f, sleeve, q, false);
+            }
+            if (has(TATTOOS) && !covered) {
+                // Ink: a sleeve of it, darker than the skin, on both parts of the arm.
+                int ink = 0x8A2F3B4A;
+                float ux = X[sh] + (X[el] - X[sh]) * 0.3f, uy = Y[sh] + (Y[el] - Y[sh]) * 0.3f;
+                quad(p, ux, uy, X[sh] + (X[el] - X[sh]) * 0.92f, Y[sh] + (Y[el] - Y[sh]) * 0.92f, wa * 0.92f, wa * 0.8f, ink, q, false);
+                float lx = X[el] + (X[ha] - X[el]) * 0.12f, ly = Y[el] + (Y[ha] - Y[el]) * 0.12f;
+                quad(p, lx, ly, X[el] + (X[ha] - X[el]) * 0.72f, Y[el] + (Y[ha] - Y[el]) * 0.72f, wf * 0.9f, wf * 0.72f, ink, q, false);
+            }
+            float hr = 0.024f * cm * s;
+            p.dot(X[ha], Y[ha], hr, covered ? skin : skin);
+            if (back) p.dot(X[ha], Y[ha], hr * 0.62f, 0xD8FFFFFF);          // chalk
+        }
+    }
+
     /**
      * Draws the figure.
      *
@@ -1006,6 +1401,10 @@ final class Coach {
             }
         }
 
+        // On the wall the arms reach in front of the climber: seen from behind, the body hides
+        // the part of an arm that crosses it.
+        if (back) arms(p, X, Y, s, sleeve, true);
+
         // The body.
         int body = topStyle == BARE || topStyle == TANK ? skin : top;
         band(p, scx, scy, bx, by, len, -0.045f, 1.0f, 0.86f, 1, body, s);
@@ -1064,30 +1463,8 @@ final class Coach {
             oval(p, mx, my - 0.03f * cm * s, 0.034f * cm * s, 0.014f * cm * s, shade(accent, 1.45f), xy);
         }
 
-        // Arms.
-        for (int k = 0; k < 2; k++) {
-            int sh = k == 0 ? SL : SR, el = k == 0 ? EL : ER, ha = k == 0 ? HL : HR;
-            float wa = wArm * s, wf = wFore * s;
-            boolean covered = topStyle == HOODIE;
-            p.dot(X[sh], Y[sh], wa * 0.66f, sleeve);
-            quad(p, X[sh], Y[sh], X[el], Y[el], wa * (covered ? 1.15f : 1), wa * 0.84f * (covered ? 1.15f : 1), covered ? top : skin, q);
-            quad(p, X[el], Y[el], X[ha], Y[ha], wf * (covered ? 1.2f : 1), wf * 0.68f * (covered ? 1.25f : 1), covered ? top : skin, q);
-            if (topStyle == TEE) {
-                float mx = X[sh] + (X[el] - X[sh]) * 0.45f, my = Y[sh] + (Y[el] - Y[sh]) * 0.45f;
-                quad(p, X[sh], Y[sh], mx, my, wa * 1.22f, wa * 1.14f, sleeve, q, false);
-            }
-            if (has(TATTOOS) && !covered) {
-                // Ink: a sleeve of it, darker than the skin, on both parts of the arm.
-                int ink = 0x8A2F3B4A;
-                float ux = X[sh] + (X[el] - X[sh]) * 0.3f, uy = Y[sh] + (Y[el] - Y[sh]) * 0.3f;
-                quad(p, ux, uy, X[sh] + (X[el] - X[sh]) * 0.92f, Y[sh] + (Y[el] - Y[sh]) * 0.92f, wa * 0.92f, wa * 0.8f, ink, q, false);
-                float lx = X[el] + (X[ha] - X[el]) * 0.12f, ly = Y[el] + (Y[ha] - Y[el]) * 0.12f;
-                quad(p, lx, ly, X[el] + (X[ha] - X[el]) * 0.72f, Y[el] + (Y[ha] - Y[el]) * 0.72f, wf * 0.9f, wf * 0.72f, ink, q, false);
-            }
-            float hr = 0.024f * cm * s;
-            p.dot(X[ha], Y[ha], hr, covered ? skin : skin);
-            if (back) p.dot(X[ha], Y[ha], hr * 0.62f, 0xD8FFFFFF);          // chalk
-        }
+        // Arms: over the body when it faces us.
+        if (!back) arms(p, X, Y, s, sleeve, false);
 
         // A woman's long hair comes forward over the shoulder.
         if (!back && hairStyle == PONYTAIL) quad(p, hx + rx * 0.55f, hy - ry * 0.3f, hx + rx * 1.05f + q0.swing * s, hy + ry * 3.0f, rx * 0.95f, rx * 0.3f, shade(hair, 0.9f), q);
