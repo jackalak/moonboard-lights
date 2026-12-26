@@ -294,7 +294,13 @@ public class MainActivity extends Activity {
             public void coach() {
                 pickCoach();
             }
+
+            @Override
+            public void wall() {
+                pickBoard();
+            }
         });
+        Welcome.wall(wallName());
         addContentView(welcome, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         placeCoach();
         newerNote();
@@ -765,6 +771,7 @@ public class MainActivity extends Activity {
         Welcome.release(v);
         placeCoach();
         syncMusic();
+        askForBox();
     }
 
     private static int clamp(int v, int count) {
@@ -811,7 +818,7 @@ public class MainActivity extends Activity {
     // Testing aid: draws the screen into a picture file as it would look on a screen of
     // w x h dp, so every layout can be checked on one device (even with its screen locked):
     //   am start -n local.boardlights/.Test --es shot phone --ei w 360 --ei h 760
-    //       [--es board gym:mini2025] [--es do problem|edit|ai|message] [--ei wait 2500]
+    //       [--ez menu true: then a tap on the Menu button] [--es board gym:mini2025] [--es do problem|edit|ai|message] [--ei wait 2500]
     // The picture goes to the app's folder under Android/data on the shared storage.
     private int testW, testH;
     private boolean testing;        // the filters chosen for a test aren't remembered
@@ -937,6 +944,20 @@ public class MainActivity extends Activity {
                 else if (act.equals("tour") || act.equals("hometour")) {
                     startTour();
                     if (tour != null && in.getIntExtra("step", -1) > 0) tour.jump(in.getIntExtra("step", -1));
+                    // --ez skip true: all the way through with Next, and the log says on which screen each step was.
+                    if (in.getBooleanExtra("skip", false)) main.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (tour == null) {
+                                android.util.Log.i("BoardLights", "test tour over, on the " + (welcome != null ? "start screen" : "app's screen"));
+                                return;
+                            }
+                            boolean start = welcome != null;
+                            String step = tour.pressNext();
+                            android.util.Log.i("BoardLights", "test tour on the " + (start ? "start screen" : "app's screen") + " " + step.substring(0, Math.min(90, step.length())).replace('\n', ' '));
+                            main.postDelayed(this, 1500);
+                        }
+                    }, 1500);
                 }
                 else if (act.equals("setup")) showSetup();
                 else if (act.equals("queue")) showQueue();
@@ -1070,6 +1091,19 @@ public class MainActivity extends Activity {
                     }
                 }
                 drawScreen(null);
+                if (in.getBooleanExtra("menu", false)) {
+                    // Then a tap on ☰ Menu; a question it asks is answered with "Don't save" or "Stop it".
+                    main.postDelayed(() -> {
+                        boardButton.performClick();
+                        main.postDelayed(() -> {
+                            boolean asked = Dlg.any();
+                            if (asked) Dlg.press(editing ? AlertDialog.BUTTON_NEUTRAL : AlertDialog.BUTTON_POSITIVE);
+                            main.postDelayed(() -> android.util.Log.i("BoardLights", "test menu after " + act + ": asked " + asked + ", at the menu "
+                                    + (plain() && circuit == null && betaMoves == null && !Dlg.any()) + ", tools shown " + (actionRow.getVisibility() == View.VISIBLE)
+                                    + ", climbs " + shown.size()), 500);
+                        }, 500);
+                    }, Math.max(800, wait - 1500));
+                }
                 main.postDelayed(() -> {
                     if (in.getBooleanExtra("save", false) && editing) saveDraft();
                     if (in.getBooleanExtra("guess", false) && editing) guessGrade();
@@ -1320,9 +1354,9 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.rgb(245, 245, 247));
 
-        // The board in use, one dot per LED box, and the menu.
-        boardButton = pill("", false, v -> leaveDraft(this::pickBoard));
-        boardButton.setTypeface(Typeface.DEFAULT_BOLD);
+        // The way back to the tools, one dot per LED box, and the ⋮ menu.
+        // Back to the tools and the list of climbs from anywhere. It names the wall; choosing another is on the start screen.
+        boardButton = pill("", false, v -> toMenu());
         boardButton.setSingleLine(true);
         boardButton.setEllipsize(android.text.TextUtils.TruncateAt.END);
         chips = new LinearLayout(this);
@@ -1331,7 +1365,7 @@ public class MainActivity extends Activity {
         chipB = chip("B");
         chipG = chip("\u2022");
         TextView menu = pill("\u22EE", false, this::showMenu);
-        menu.setContentDescription("Menu");
+        menu.setContentDescription("More: logbook, backup, settings and help");
         menuPill = menu;
         menu.setTypeface(Typeface.DEFAULT_BOLD);
         pillHome = pill(phone || compact ? "\u2302" : "\u2302 Home", false, v -> {
@@ -1824,10 +1858,93 @@ public class MainActivity extends Activity {
     }
 
     private void showBoardName() {
-        boardButton.setText((Board.gym ? Board.setupName(setup) : (screenW < 340 ? "" : "Home \u00B7 ") + homeLabel(setup)) + "  \u25BE");
+        SpannableStringBuilder s = new SpannableStringBuilder();
+        append(s, "\u2630 Menu", new StyleSpan(Typeface.BOLD));
+        String wall = Board.gym ? Board.setupName(setup) : homeLabel(setup);
+        if (screenW >= 340) append(s, "  " + wall, new RelativeSizeSpan(0.85f), new ForegroundColorSpan(Color.rgb(95, 95, 100)));
+        boardButton.setText(s);
+        boardButton.setContentDescription("Menu: back to the tools and the list of climbs. The wall is " + wall + "; choose another on the start screen");
+        Welcome.wall(wallName());
     }
 
-    /** The home wall's boards, then every MoonBoard type for climbing somewhere else. */
+    /** The wall in use, as the start screen's button names it. */
+    private String wallName() {
+        return Board.gym ? Board.setupName(setup) : "Home \u00B7 " + homeLabel(setup);
+    }
+
+    private boolean menuAsked;      // ☰ Menu was tapped: the tools stay in sight on a phone on its side, timers or not
+    private int menuTaps;           // for the walkthrough
+
+    /** ☰ Menu: out of whatever is open or running, back to the tools with the list of climbs under them. */
+    private void toMenu() {
+        hideKeyboard();
+        leaveAll(() -> {
+            elim = null;
+            stopLightTest();
+            closeBeta();
+            if (!fList.isEmpty()) showList("");
+            menuAsked = true;
+            menuTaps++;
+            if (pages || !twoPane) toList();
+            else arrangeBody();
+            showModes();
+        });
+    }
+
+    /** Leaves the editor and ends what is running on the board, asking first where something would be lost, and then goes on. */
+    private void leaveAll(final Runnable then) {
+        leaveDraft(() -> leaveRunning(then));
+    }
+
+    private void leaveRunning(final Runnable then) {
+        if (picking != 0) {
+            leavePicking(() -> leaveRunning(then));
+        } else if (play != null) {
+            play.leave(() -> leaveRunning(then));
+        } else if (circuit != null) {
+            new Dlg(this)
+                    .setMessage("Stop the circuit? Starting it again begins at the first problem.")
+                    .setPositiveButton("Stop it", (d, w) -> {
+                        stopCircuit();
+                        then.run();
+                    })
+                    .setNegativeButton("Keep going", null)
+                    .show();
+        } else {
+            then.run();
+        }
+    }
+
+    /** Ends a game on the board, an ∞ Climb or the picking of holds, asking first where something would be lost. */
+    private void leavePicking(final Runnable then) {
+        final Runnable end = () -> {
+            endPick(false);
+            then.run();
+        };
+        if (picking == 3) {
+            addOnAskQuit(then);
+        } else if (picking == 5) {
+            routeAskQuit(then);
+        } else if (picking == 4 && endStage < 4) {
+            endlessAskStop(then);
+        } else if (picking == 6 && raceStage == 2) {
+            new Dlg(this)
+                    .setMessage("Stop the endurance duel?")
+                    .setPositiveButton("Stop it", (d, w) -> end.run())
+                    .setNegativeButton("Keep climbing", null)
+                    .show();
+        } else if (picking == 7 && pointHolds.size() >= 6) {
+            new Dlg(this)
+                    .setMessage("Leave the pointer? Its " + pointHolds.size() + " moves are lost unless you save them.")
+                    .setPositiveButton("Leave", (d, w) -> end.run())
+                    .setNegativeButton("Stay", null)
+                    .show();
+        } else {
+            end.run();
+        }
+    }
+
+    /** On the start screen: the home wall's boards, then every MoonBoard type for climbing somewhere else. */
     private void pickBoard() {
         final List<String> labels = new ArrayList<>();
         final List<String> keys = new ArrayList<>();
@@ -1853,18 +1970,23 @@ public class MainActivity extends Activity {
         int now = -1;
         for (int i = 0; i < keys.size(); i++) if (keys.get(i).equals(setup) && gyms.get(i) == Board.gym) now = i;
         new Dlg(this)
-                .setTitle("Which board are you on?")
-                .setNeutralButton("Boards you have\u2026", (d, w) -> pickBoardsOwned())
+                .setTitle("Which wall are you on?")
+                .setNeutralButton("Boards you have\u2026", (d, w) -> {
+                    ownedFromPick = true;
+                    pickBoardsOwned();
+                })
                 .setSingleChoiceItems(labels.toArray(new String[0]), now, (d, w) -> {
                     d.dismiss();
-                    // Asked here too: the board may have finished loading behind this dialog, with
-                    // a problem that wasn't saved.
-                    leaveDraft(() -> switchBoard(keys.get(w), gyms.get(w)));
+                    if (keys.get(w).equals(setup) && gyms.get(w) == Board.gym) return;
+                    // Behind the start screen a problem may be open that isn't saved, or a game may be running.
+                    leaveAll(() -> switchBoard(keys.get(w), gyms.get(w)));
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
     }
 
+    private boolean ownedFromPick;      // "Boards you have" was opened from the choice of the wall: back to that
+    private boolean boxWanted;          // a wall away from home was chosen on the start screen: ask for its LED box once that closes
     private boolean reloadBoard;        // the wall's layout changed: load the board on screen again
 
     private void switchBoard(String key, boolean gym) {
@@ -1909,12 +2031,20 @@ public class MainActivity extends Activity {
                 else l.disconnect();
             }
             startBluetooth();
-            if (gym && welcome == null && !touring && prefs.getString("dev_G", null) == null
-                    && hasBluetoothPermissions() && linkG.isBluetoothOn()) {
-                pickGymBox(false);
-            }
+            boxWanted = gym;
+            if (welcome == null) askForBox();
         }
         showLinkStatus();
+    }
+
+    /** A MoonBoard away from home with no LED box chosen for it yet: which one is it? */
+    private void askForBox() {
+        if (!boxWanted) return;
+        boxWanted = false;
+        if (Board.gym && !touring && guide == null && prefs.getString("dev_G", null) == null
+                && hasBluetoothPermissions() && linkG.isBluetoothOn()) {
+            pickGymBox(false);
+        }
     }
 
     // -------------------------------------------------------------------- filters
@@ -2450,8 +2580,10 @@ public class MainActivity extends Activity {
     }
 
     private void showHelp() {
-        String t = "\u2022 Tap the board name (top left) to choose your board. " + (piInUse() ? "\"Home wall\" is our two boards; "
+        String t = "\u2022 Choose your wall on the start screen (\u2302 Home), with the button Wall. " + (piInUse() ? "\"Home wall\" is our two boards; "
                 + "the others are for any MoonBoard anywhere: pick its type, then its LED box.\n\n" : "Pick your MoonBoard's type, then its LED box.\n\n")
+                + "\u2022 \u2630 Menu (top left) brings you back from anywhere, a problem, the AI, a game or an \u221E Climb, to the buttons for all "
+                + "of these, with the list of climbs under them. It asks first if something isn't saved or a game is running.\n\n"
                 + "\u2022 Tap a problem to see it and light it up. \u25C0 \u25B6 step through the list.\n\n"
                 + "\u2022 \u2713 logs a send; \u2661 keeps a favourite. Filters can hide what you've sent.\n\n"
                 + "\u2022 + New: tap holds to set your own problem. Each tap changes a hold: start, hand, "
@@ -2604,26 +2736,8 @@ public class MainActivity extends Activity {
             closeWelcome();
         } else if (messageText != null) {
             stopMessage(true);
-        } else if (picking == 3) {
-            addOnAskQuit();
-        } else if (picking == 5) {
-            routeAskQuit();
-        } else if (picking == 4 && endStage < 4) {
-            endlessAskStop();
-        } else if (picking == 6 && raceStage == 2) {
-            new Dlg(this)
-                    .setMessage("Stop the endurance duel?")
-                    .setPositiveButton("Stop it", (d, w) -> endPick(false))
-                    .setNegativeButton("Keep climbing", null)
-                    .show();
-        } else if (picking == 7 && pointHolds.size() >= 6) {
-            new Dlg(this)
-                    .setMessage("Leave the pointer? Its " + pointHolds.size() + " moves are lost unless you save them.")
-                    .setPositiveButton("Leave", (d, w) -> endPick(false))
-                    .setNegativeButton("Stay", null)
-                    .show();
         } else if (picking != 0) {
-            endPick(false);
+            leavePicking(() -> { });
         } else if (betaEdit != null) {
             betaLeaveEdit();
         } else if (betaMoves != null) {
@@ -2654,6 +2768,7 @@ public class MainActivity extends Activity {
     private String bodyKind = "";
 
     private void arrangeBody() {
+        if (editing || picking != 0) menuAsked = false;
         // Another screen (the list, a problem, the editor): a coach that was put somewhere is back at its usual place.
         String kind = (pages ? (showingProblem ? "P" : "L") : listOnly ? "L" : "B") + (editing ? "E" : "") + (twoPane ? "2" : "");
         if (!kind.equals(bodyKind)) {
@@ -2676,7 +2791,7 @@ public class MainActivity extends Activity {
         boolean onlyBoard = phone && (showingProblem || editing);
         // A phone showing the problem gives the search and the action buttons' room to the board.
         boolean hideTools = onlyBoard || (compact && editing && !wideShort)
-                || (wideShort && modeBox != null && modeBox.getChildCount() > 0);
+                || (wideShort && !menuAsked && modeBox != null && modeBox.getChildCount() > 0);
         boolean pick = picking != 0;
         if (searchRow != search) searchRow.setVisibility(hideTools ? View.GONE : View.VISIBLE);
         actionRow.setVisibility(hideTools ? View.GONE : View.VISIBLE);
@@ -3341,6 +3456,7 @@ public class MainActivity extends Activity {
     // ----------------------------------------------------------------- selection
 
     private void select(Problem p) {
+        menuAsked = false;
         if (elim != null && p != elim.shown) elim = null;      // another problem: the eliminate game is over
         if (picking == 5 && routeDirty && !routeHolds.isEmpty()) {
             toast("Save your \u221E climb first, or \u2715");
@@ -4428,10 +4544,12 @@ public class MainActivity extends Activity {
         final List<String> all = new ArrayList<>();
         if (Board.isDefaultLayout()) all.add(AI_MIX);
         all.addAll(java.util.Arrays.asList(Board.HOME_SETUPS));
+        // On the wall chosen on the start screen. Only a mixed wall that isn't ours leaves a choice: one of its boards.
+        final boolean choose = isMixed() && !Board.isDefaultLayout();
         for (String t : all) {
             boolean mixT = t.startsWith("mix");
             boolean here = !Board.gym && (mixT ? isMixed() : t.equals(setup));
-            if (!here && !boardOn(mixT ? Board.MIXED : t, false)) continue;
+            if (!here && (!choose || !boardOn(mixT ? Board.MIXED : t, false))) continue;
             tKeys.add(t);
             tLabels.add(mixT ? "Mixed wall \u00B7 both boards" : homeLabel(t));
         }
@@ -4443,9 +4561,12 @@ public class MainActivity extends Activity {
         if (!Board.gym) {
             int at = isMixed() ? tKeys.indexOf(AI_MIX) : tKeys.indexOf(setup);
             target.setSelection(Math.max(0, at));
-            p.addView(label(isMixed() && !Board.isDefaultLayout() ? "Build it on (one board at a time on this wall)" : "Build it on"));
-            p.addView(target);
+            if (choose) {
+                p.addView(label("Build it on (one board at a time on this wall)"));
+                p.addView(target);
+            }
         }
+        if (!choose) p.addView(label("On " + (isMixed() ? "the mixed wall" : Board.gym ? Board.setupName(setup) : homeLabel(setup)) + ", your wall"));
         // The setter learned from benchmarks of 5+ to 7A.
         // With jugs of our own on the wall there is one step under the list: a problem made mostly of them.
         final int lowOff = jugSpots() > 0 ? 1 : 0;
@@ -4652,7 +4773,7 @@ public class MainActivity extends Activity {
                 + "hold lights every few seconds and an old one goes out. It goes up the wall (straight up, on a diagonal, or "
                 + "some of each), across the top row two columns a move until one hand is at the far side, down on the "
                 + "biggest holds with small moves until your hands are on rows 4 to 6, and up again another way.\n"
-                + "On " + (isMixed() ? "the mixed wall" : Board.setupName(setup)) + ", the board on screen.");
+                + "On " + (isMixed() ? "the mixed wall" : Board.setupName(setup)) + ", your wall.");
         what.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         what.setPadding(dp(6), dp(4), dp(6), dp(6));
         p.addView(what);
@@ -5231,15 +5352,23 @@ public class MainActivity extends Activity {
     }
 
     private void endlessAskStop() {
+        endlessAskStop(() -> { });
+    }
+
+    private void endlessAskStop(final Runnable then) {
         if (picking != 4) return;
         // Not ended by a slip of the finger in the middle of a long one.
         if (endStage < 2 || endCount < 12) {
             endPick(false);
+            then.run();
             return;
         }
         new Dlg(this)
                 .setMessage("Stop the endless route?")
-                .setPositiveButton("Stop it", (d, w) -> endPick(false))
+                .setPositiveButton("Stop it", (d, w) -> {
+                    endPick(false);
+                    then.run();
+                })
                 .setNegativeButton("Keep going", null)
                 .show();
     }
@@ -5965,7 +6094,7 @@ public class MainActivity extends Activity {
         updateToolRow();
         fitModes();
         if (wideShort && !editing && actionRow != null) {
-            int v = modeBox.getChildCount() > 0 ? View.GONE : View.VISIBLE;
+            int v = modeBox.getChildCount() > 0 && !menuAsked ? View.GONE : View.VISIBLE;
             if (searchRow != search) searchRow.setVisibility(v);
             actionRow.setVisibility(v);
         }
@@ -7989,9 +8118,14 @@ public class MainActivity extends Activity {
     }
 
     private void routeAskQuit() {
+        routeAskQuit(() -> { });
+    }
+
+    private void routeAskQuit(final Runnable then) {
         if (!routeDirty || routeHolds.isEmpty()) {
             routeDrop();
             endPick(false);
+            then.run();
             return;
         }
         new Dlg(this)
@@ -8000,6 +8134,7 @@ public class MainActivity extends Activity {
                 .setNeutralButton("Throw it away", (d, w) -> {
                     routeDrop();
                     endPick(false);
+                    then.run();
                 })
                 .setNegativeButton("Keep setting", null)
                 .show();
@@ -8500,13 +8635,21 @@ public class MainActivity extends Activity {
 
     /** Leaving loses the game: ask once there is something to lose. */
     private void addOnAskQuit() {
+        addOnAskQuit(() -> { });
+    }
+
+    private void addOnAskQuit(final Runnable then) {
         if (addOnHolds.size() < 2) {
             addOnQuit();
+            then.run();
             return;
         }
         new Dlg(this)
                 .setMessage("End the add-on game? Its " + addOnHolds.size() + " holds are lost unless you save it.")
-                .setPositiveButton("End it", (d, w) -> addOnQuit())
+                .setPositiveButton("End it", (d, w) -> {
+                    addOnQuit();
+                    then.run();
+                })
                 .setNegativeButton("Keep playing", null)
                 .show();
     }
@@ -8796,6 +8939,24 @@ public class MainActivity extends Activity {
         /** True: opening the editor or the AI setter doesn't end the game (that is how a problem for it gets made). */
         boolean keeps() {
             return false;
+        }
+
+        /** Out of it and on to something else; a game with a score asks first. */
+        void leave(Runnable then) {
+            quitPlay();
+            then.run();
+        }
+
+        /** The question before a game with a score ends. */
+        final void askLeave(String question, final Runnable then) {
+            new Dlg(MainActivity.this)
+                    .setMessage(question)
+                    .setPositiveButton("End it", (d, x) -> {
+                        quitPlay();
+                        then.run();
+                    })
+                    .setNegativeButton("Keep playing", null)
+                    .show();
         }
 
         /** Its timers off, the wall as it was. */
@@ -10083,11 +10244,12 @@ public class MainActivity extends Activity {
                     .setTitle("Duel \u00B7 round " + (round + 1) + " of " + rounds)
                     .setMessage(table())
                     .setPositiveButton("Close", null)
-                    .show(), "\u2715", (Runnable) () -> new Dlg(MainActivity.this)
-                    .setMessage("End the duel? " + totals())
-                    .setPositiveButton("End it", (d, x) -> quitPlay())
-                    .setNegativeButton("Keep playing", null)
-                    .show()));
+                    .show(), "\u2715", (Runnable) () -> leave(() -> { })));
+        }
+
+        @Override
+        void leave(Runnable then) {
+            askLeave("End the duel? " + totals(), then);
         }
 
         @Override
@@ -10262,13 +10424,14 @@ public class MainActivity extends Activity {
         }
 
         @Override
+        void leave(Runnable then) {
+            askLeave("End the game? " + letters(), then);
+        }
+
+        @Override
         void bar() {
             String setter = g.names.get(g.setter);
-            Runnable quit = () -> new Dlg(MainActivity.this)
-                    .setMessage("End the game? " + letters())
-                    .setPositiveButton("End it", (d, x) -> quitPlay())
-                    .setNegativeButton("Keep playing", null)
-                    .show();
+            Runnable quit = () -> leave(() -> { });
             Runnable back = () -> {
                 g.undo();
                 after();
@@ -11359,9 +11522,11 @@ public class MainActivity extends Activity {
                     officialOnly(true);
                 })
                 .setOnDismissListener(d -> {
-                    boolean own = officialPending;
-                    officialPending = false;
-                    if (welcome != null && !own) showSetup();
+                    boolean own = officialPending, back = ownedFromPick;
+                    officialPending = ownedFromPick = false;
+                    if (own) return;
+                    if (back) pickBoard();
+                    else if (welcome != null) showSetup();
                 })
                 .show();
     }
@@ -11572,6 +11737,7 @@ public class MainActivity extends Activity {
     private List<Guide.Step> gSteps;
     private List<String> gParts;
     private Guide.Check gWhen;
+    private int gPlace;         // the screen the steps being written are about
     // What a step noted when it came up, to tell what the user changed since.
     private Problem gWas, gMade;
     private int gInt;
@@ -11579,6 +11745,7 @@ public class MainActivity extends Activity {
     private void part(String name) {
         gParts.add(name);
         gWhen = null;
+        gPlace = Guide.APP;
     }
 
     /** A step that is read: Next goes on. */
@@ -11602,6 +11769,7 @@ public class MainActivity extends Activity {
         s.target = target;
         s.done = done;
         s.when = gWhen;
+        s.place = gPlace;
         gSteps.add(s);
         return s;
     }
@@ -11673,7 +11841,7 @@ public class MainActivity extends Activity {
                         : "First back to the list: tap " + backName() + ".",
                 () -> welcome != null ? onStart("begin") : editing ? inEditor("\u2039 List") : picking != 0 || play != null ? inBar("\u2715")
                         : !fList.isEmpty() ? inBar("All problems") : backView(),
-                this::plain).auto(this::makePlain);
+                this::plain).auto(this::makePlain).skip(this::toMenu);
     }
 
     private boolean narrowed() {
@@ -11682,10 +11850,12 @@ public class MainActivity extends Activity {
 
     /** A step that gets some problems into the list; left out when it has some. */
     private void needSome() {
-        ask(() -> narrowed() ? "The list is empty as it is filtered. Tap *Filters*, then *Clear*, and empty the search box."
-                        : "The list for this board is empty" + (isMixed() ? ": the mixed wall has only the problems you set or save on it" : "")
-                        + ". Tap the board's name, top left, and choose a board that has problems.",
-                () -> narrowed() ? filterButton : boardButton, () -> !shown.isEmpty() && !Dlg.any() && !loading).auto(() -> { });
+        ask(() -> welcome != null ? (shown.isEmpty() ? "Tap *Wall* and choose one that has problems." : "Now tap *Begin*.")
+                        : narrowed() ? "The list is empty as it is filtered. Tap *Filters*, then *Clear*, and empty the search box."
+                        : "The list for this wall is empty" + (isMixed() ? ": the mixed wall has only the problems you set or save on it" : "")
+                        + ". Tap *\u2302* (Home), then *Wall*, and choose one that has problems.",
+                () -> welcome != null ? onStart(shown.isEmpty() ? "wall" : "begin") : narrowed() ? filterButton : pillHome,
+                () -> welcome == null && !shown.isEmpty() && !Dlg.any() && !loading).auto(() -> { });
     }
 
     private boolean atProblem() {
@@ -11694,15 +11864,17 @@ public class MainActivity extends Activity {
 
     /** A step that gets a problem open on screen; left out when one is. */
     private void needProblem() {
-        ask(() -> welcome != null ? "First into the app: tap *Begin*."
+        ask(() -> welcome != null ? (shown.isEmpty() && !narrowed() && !loading ? "This wall has no problems yet: tap *Wall* and choose one that has some."
+                        : "First into the app: tap *Begin*.")
                         : editing ? "First leave the editor: tap *\u2039 List* (and *Don't save*, unless you want to keep it)."
                         : picking != 0 ? "First end what is running: tap *\u2715* in the bar."
                         : shown.isEmpty() ? (narrowed() ? "The list is empty as it is filtered. Tap *Filters*, then *Clear*, and empty the "
-                        + "search box. Then tap a problem." : "The list for this board is empty. Tap the board's name, top left, choose a "
-                        + "board that has problems, and tap one.")
+                        + "search box. Then tap a problem." : "The list for this wall is empty. Tap *\u2302* (Home), then *Wall*, and choose one "
+                        + "that has problems.")
                         : "First open a problem: tap one in the list.",
-                () -> welcome != null ? onStart("begin") : editing ? inEditor("\u2039 List") : picking != 0 ? inBar("\u2715")
-                        : shown.isEmpty() ? (narrowed() ? filterButton : boardButton) : listRow(),
+                () -> welcome != null ? onStart(shown.isEmpty() && !narrowed() && !loading ? "wall" : "begin")
+                        : editing ? inEditor("\u2039 List") : picking != 0 ? inBar("\u2715")
+                        : shown.isEmpty() ? (narrowed() ? filterButton : pillHome) : listRow(),
                 this::atProblem).auto(() -> {
                     if (welcome != null) {
                         welcomed = true;
@@ -11711,7 +11883,9 @@ public class MainActivity extends Activity {
                     if (editing) stopEditing();
                     if (picking != 0) endPick(false);
                     if (!shown.isEmpty()) select(shown.get(0));
-                });
+                }).skip(() -> leaveAll(() -> {
+                    if (!shown.isEmpty()) select(current != null && shown.contains(current) ? current : shown.get(0));
+                }));
     }
 
     /** Something a test does a moment later, once a dialog has had time to open. */
@@ -11727,12 +11901,14 @@ public class MainActivity extends Activity {
         final int ok = AlertDialog.BUTTON_POSITIVE, no = AlertDialog.BUTTON_NEGATIVE;
 
         part("The start screen");
+        gPlace = Guide.ANY;
         tell("This is the long walkthrough: it goes through the whole app, and *you* do the tapping. Each step says what to tap and puts an "
                 + "orange ring around it. When you have done it, the next step comes by itself.\n\n*Skip* passes a step, *Stop* ends the "
                 + "walkthrough, *\u21C5* moves this card out of the way, and a tap on the part's name (\u25BE) jumps to another part.");
         tell("What you do here is real: the lights light and what you save is saved. Where a step has you make something, a later step "
                 + "has you take it out again.");
         ask("Go to the start screen: tap *\u2302* (Home) in the top row.", () -> pillHome, () -> welcome != null).auto(this::showWelcome);
+        gPlace = Guide.START;
         tell("The start screen plays music that the app makes itself. *\uD83D\uDD0A* mutes it, and the app remembers that. "
                 + "A tap on the track's name, beside the speaker, goes on to another one.", () -> onStart("mute"));
         ask("The button after the track's name says how the tracks follow each other: *Shuffle* draws them by chance, new every "
@@ -11766,16 +11942,23 @@ public class MainActivity extends Activity {
         tell("*Set up* is where you say which boards you have, how your wall is built and which buttons you want. *? Tutorial* is the "
                 + "one-minute tour that taps for you. The small buttons open the climbing videos, the two projects on GitHub, and "
                 + "MoonBoard's own app, shop and community.", () -> onStart("setup"));
+        ask("*Wall* is the wall you are climbing on. This is the one place where you choose it. Tap it.", () -> onStart("wall"),
+                () -> Dlg.open("Which wall"));
+        ask("These are the boards ticked under Set up. Choose the one you are standing at, or tap *Cancel* to stay on this one.",
+                null, () -> !Dlg.open("Which wall") && !loading).auto(() -> Dlg.press(no));
         ask("Now into the app: tap *Begin*.", () -> onStart("begin"), () -> welcome == null).auto(() -> {
             welcomed = true;
             closeWelcome();
         });
 
-        part("Your board and its lights");
+        part("The Menu button, and the lights");
         needList();
-        ask("Top left is the board you are on. Tap it.", () -> boardButton, () -> Dlg.open("Which board"));
-        ask("These are the boards ticked under Set up. Choose the one you are standing at, or tap *Cancel* to stay on this one.",
-                null, () -> !Dlg.open("Which board") && !loading).auto(() -> Dlg.press(no));
+        tell("This is the main screen: the buttons for everything the app does (your own problem, *AI problem*, *\u221E Climb*, *Games* and "
+                + "more), and the list of climbs under them.", () -> actionRow);
+        needProblem();
+        ask("*\u2630 Menu*, top left, with your wall's name on it, brings you back to those buttons and the list from anywhere: from a "
+                + "problem, the AI, a game or an *\u221E Climb*. It asks first if something isn't saved. Tap it.", () -> boardButton,
+                () -> menuTaps != gInt && !Dlg.any()).enter(() -> gInt = menuTaps).auto(this::toMenu).skip(this::toMenu);
         tell("These marks are the Bluetooth link to each board's lights; their colour changes when a board is connected. The app looks "
                 + "for the boards and connects by itself, with no pairing. A tap on a mark connects again, looks for the boards afresh "
                 + "or disconnects.", () -> chips);
@@ -11873,7 +12056,7 @@ public class MainActivity extends Activity {
                 .enter(() -> gInt = current != null && isFav(current) ? 1 : 0);
         ask("Tap it once more to put it back as it was. (Or *Skip*.)", () -> seenOf(favButtons),
                 () -> current != null && isFav(current) != (gInt == 1)).enter(() -> gInt = current != null && isFav(current) ? 1 : 0);
-        ask("Your logbook: tap *\u22EE* (the menu), then *My logbook*.", () -> menuPill, () -> Dlg.open("My logbook"))
+        ask("Your logbook: tap *\u22EE*, top right, then *My logbook*.", () -> menuPill, () -> Dlg.open("My logbook"))
                 .auto(this::showLogbook);
         ask("It counts your sends by grade, with the latest below. *Show my sends* puts them in the list. Close it with *OK*.",
                 null, () -> !Dlg.open("My logbook")).auto(() -> Dlg.press(ok));
@@ -12077,7 +12260,7 @@ public class MainActivity extends Activity {
         needList();
         ask("*Lights off* turns every light off and stops the timers. Tap it.", () -> onScreen("Lights off"), () -> offAsked != gInt)
                 .enter(() -> gInt = offAsked).when(() -> tool("off"));
-        ask("Open the menu: tap *\u22EE*.", () -> menuPill, () -> menuOpened != gInt).enter(() -> gInt = menuOpened);
+        ask("Open the *\u22EE* menu, top right: tap it.", () -> menuPill, () -> menuOpened != gInt).enter(() -> gInt = menuOpened);
         ask("From the top: whether a problem lights as soon as you tap it; connecting the boards; letting other phones use the "
                 + "board too; which hold sets are on the wall; the standard MoonBoard colours (on a wall with nothing beside its lights) or, on a gym "
                 + "board, the light above each hold as well; the logbook; a check for new problems; the backup; problems to and "
@@ -12090,8 +12273,11 @@ public class MainActivity extends Activity {
 
         part("Set up");
         needList();
+        gPlace = Guide.ANY;
         ask("Set up is on the start screen. Tap *\u2302* (Home).", () -> pillHome, () -> welcome != null).auto(this::showWelcome);
+        gPlace = Guide.START;
         ask("Tap *\u2699 Set up*.", () -> onStart("setup"), () -> Dlg.open("Set up"));
+        gPlace = Guide.ANY;
         ask("Tap *Boards you have*.", null, () -> Dlg.open("Boards you have")).auto(() -> Dlg.tap("Boards you have"));
         ask("Tick the boards you really climb on: the others leave the board list. (Leave *Official boards only* alone unless you "
                 + "mean it: it unticks your home wall.) Tap *Cancel*, or *Done* if you changed something.", null,
@@ -12114,6 +12300,7 @@ public class MainActivity extends Activity {
         });
 
         part("Backup, sharing and help");
+        gPlace = Guide.ANY;
         tell("*\u22EE*, then *Backup\u2026*: give your name and the address of a computer of yours that keeps a copy of your problems, "
                 + "sends, favourites, lists and beta. The app then backs up by itself whenever that computer is in reach, and other "
                 + "devices with the same backup share them.");
@@ -12153,6 +12340,16 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void arrive(Guide.Step s) {
+                guideArrive(s);
+            }
+
+            @Override
+            public boolean fits(Guide.Step s) {
+                return guideFits(s);
+            }
+
+            @Override
             public void finished(int chapter) {
                 prefs.edit().putInt("guideDone", prefs.getInt("guideDone", 0) | 1 << chapter)
                         .putInt("guideAt", Math.min(chapter + 1, gParts.size() - 1)).apply();
@@ -12173,6 +12370,16 @@ public class MainActivity extends Activity {
         });
         addContentView(guide, new ViewGroup.LayoutParams(-1, -1));
         guide.go(part);
+    }
+
+    /** The walkthrough is about the start screen or about the app: whichever it is comes up, so it never talks of a screen that isn't there. */
+    private void guideArrive(Guide.Step s) {
+        if (s.place == Guide.START && welcome == null) showWelcome();
+        else if (s.place == Guide.APP && welcome != null) enter();
+    }
+
+    private boolean guideFits(Guide.Step s) {
+        return s.place == Guide.ANY || (s.place == Guide.START) == (welcome != null);
     }
 
     private void stopGuide() {
@@ -12207,6 +12414,16 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void arrive(Guide.Step s) {
+                guideArrive(s);
+            }
+
+            @Override
+            public boolean fits(Guide.Step s) {
+                return guideFits(s);
+            }
+
+            @Override
             public void finished(int chapter) {
                 android.util.Log.i("BoardLights", "guide part " + (chapter + 1) + " gone through: " + gParts.get(chapter));
             }
@@ -12219,6 +12436,7 @@ public class MainActivity extends Activity {
             }
         });
         addContentView(guide, new ViewGroup.LayoutParams(-1, -1));
+        guide.skipping = in.getBooleanExtra("skip", false);
         guide.run(part, stop, picture);
     }
 
@@ -12274,15 +12492,18 @@ public class MainActivity extends Activity {
                     + "a problem's moves, and on the wall it climbs a problem's beta and the endless \u221E Climb, hold by hold. "
                     + "Touch and hold the coach to move it.",
                     () -> welcome == null ? null : welcome.findViewWithTag("coach"), null));
+            s.add(new Tour.Step("\"Wall\" is the wall you are climbing on. Here is where you choose it.",
+                    () -> welcome == null ? null : welcome.findViewWithTag("wall"), null));
             s.add(new Tour.Step("Begin opens your wall.", () -> welcome == null ? null : welcome.findViewWithTag("begin"), this::enter));
         } else {
             s.add(new Tour.Step("A one-minute tour: the pointer shows each thing and taps it for you. Tap Next to go on, or Skip.",
                     null, null));
         }
         s.add(new Tour.Step(Board.gym || !piInUse()
-                ? "Your board. Tap it to change board. The dot beside it shows whether the light box is connected: tap it to connect."
-                : "Your board. Tap it to change board. The dots beside it show whether each light box is connected: "
-                + "tap them to connect.", () -> boardButton, () -> {
+                ? "\u2630 Menu, with your wall's name: from anywhere it brings you back to this screen, the tools with the list of climbs under them. "
+                + "The dot beside it shows whether the light box is connected: tap it to connect."
+                : "\u2630 Menu, with your wall's name: from anywhere it brings you back to this screen, the tools with the list of climbs under them. "
+                + "The dots beside it show whether each light box is connected: tap them to connect.", () -> boardButton, () -> {
                     if (pages && showingProblem && !editing) toList();
                 }));
         s.add(new Tour.Step("Find a problem: search by name, put the list in another order with Sort, or open Filters for grade, angle, benchmarks, your sends, "
@@ -12322,9 +12543,9 @@ public class MainActivity extends Activity {
         if (!with.isEmpty()) {
             s.add(new Tour.Step("For the open problem: " + android.text.TextUtils.join(", ", with) + ".", () -> toolRow, null));
         }
-        s.add(new Tour.Step("\u22EE is the menu: connecting the boards, your logbook, the backup, sharing climbs with someone "
+        s.add(new Tour.Step("\u22EE has the rest: connecting the boards, your logbook, the backup, sharing climbs with someone "
                 + "nearby, Set up, the long Walkthrough, and Help, which has the whole app in writing.", () -> menuPill, null));
-        s.add(new Tour.Step("\u2302 Home goes back to the start screen, for Set up, the music and its albums, your climbing "
+        s.add(new Tour.Step("\u2302 Home goes back to the start screen, to choose another wall, and for Set up, the music and its albums, your climbing "
                 + "coach and this tour. That's it. Have a good session!",
                 () -> pillHome, null));
         tour = new Tour(this, s, () -> {

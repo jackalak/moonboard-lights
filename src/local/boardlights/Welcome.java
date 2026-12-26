@@ -166,6 +166,7 @@ final class Welcome {
     /** Buttons side by side, all as wide as each other. */
     private static LinearLayout row(Activity a, int height, View... buttons) {
         LinearLayout row = new LinearLayout(a);
+        row.setBaselineAligned(false);      // buttons with one line and with two stand level
         for (int i = 0; i < buttons.length; i++) {
             if (buttons[i].getParent() instanceof ViewGroup) ((ViewGroup) buttons[i].getParent()).removeView(buttons[i]);
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(a, height), 1);
@@ -227,6 +228,21 @@ final class Welcome {
 
         /** The button "Choose your climbing coach". */
         void coach();
+
+        /** The button "Wall": which wall you are climbing on. */
+        void wall();
+    }
+
+    private static java.lang.ref.WeakReference<TextView> wallButton;
+    private static String wallNow = "";
+
+    /** Shows on its button which wall is chosen. */
+    static void wall(String name) {
+        wallNow = name;
+        TextView t = wallButton == null ? null : wallButton.get();
+        if (t == null) return;
+        words(t, "Wall  \u25BE", name, true);
+        t.setContentDescription("Your wall is " + name + ": tap to choose another");
     }
 
     private static java.lang.ref.WeakReference<TextView> muteButton, trackButton, stayButton, albumButton, coachButton, orderButton;
@@ -410,6 +426,13 @@ final class Welcome {
         coach.setTag("coach");
         coachButton = new java.lang.ref.WeakReference<>(coach);
         coach.setOnClickListener(v -> sound.coach());
+        // Which wall: this is the one place where it is chosen.
+        final TextView wall = button(a, "", 16, 0x33F2A33A, ORANGE, Color.WHITE);
+        wall.setTag("wall");
+        wallButton = new java.lang.ref.WeakReference<>(wall);
+        wall.setOnClickListener(v -> sound.wall());
+        fit(a, wall);
+        wall(wallNow);
         for (TextView t : new TextView[]{track, order, stay, album, coach}) {
             t.setPadding(dp(a, 5), 0, dp(a, 5), 0);
             t.setMaxLines(1);
@@ -448,13 +471,21 @@ final class Welcome {
                 musicWords();
                 words(pi, "Pi LED code", "GitHub", wide);
                 words(app, "Board Lights", "GitHub", wide);
+                tube.setMaxLines(1);
+                tube.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+                tube.setText("\u25B6  Real World Climbing on YouTube");
                 if (wide) {
                     col.setPadding(dp(a, 14), dp(a, 6), dp(a, 14), dp(a, 6));
                     col.addView(newer, under(a, 30, 0));
                     col.addView(videos, under(a, -1, 0));
                     col.addView(row(a, 42, pi, app, play, apple, club, shop), under(a, -1, 6));
                     col.addView(tune, under(a, 32, 6));
-                    col.addView(row(a, 48, row(a, 48, set, learn, walk), tube, go), under(a, -1, 6));
+                    words(tube, "\u25B6  Real World Climbing", "on YouTube", true);
+                    tube.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                    LinearLayout low = row(a, 48, row(a, 48, set, learn, walk), tube, wall, go);
+                    float[] part = {1.4f, 0.95f, 0.95f, 0.8f};      // three buttons in the first
+                    for (int i = 0; i < part.length; i++) ((LinearLayout.LayoutParams) low.getChildAt(i).getLayoutParams()).weight = part[i];
+                    col.addView(low, under(a, -1, 6));
                     col.addView(not, under(a, -1, 5));
                     return;
                 }
@@ -482,7 +513,7 @@ final class Welcome {
                 col.addView(tune2, under(a, 40, 6));
                 col.addView(row(a, 36, coach), under(a, -1, 6));
                 col.addView(row(a, roomy ? 48 : 44, set, learn, walk), under(a, -1, 8));
-                col.addView(row(a, 56, go), under(a, -1, 8));
+                col.addView(row(a, 56, wall, go), under(a, -1, 8));
                 col.addView(not, under(a, -1, 7));
             }
 

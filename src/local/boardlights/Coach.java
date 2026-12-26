@@ -376,6 +376,36 @@ final class Coach {
         p.y[end] = ik[3];
     }
 
+    /** How far a knee turns out to its side against how far it points into the wall (or at us, standing). */
+    private static final float KNEE_OUT = 0.62f, KNEE_UP = -0.12f;
+
+    /**
+     * A leg from its hip to the foot at (tx, ty), or straight towards it where it does not reach. A
+     * knee does not bend flat in the picture as an elbow nearly does: on a steep wall most of the bend points
+     * into the wall, and from behind the thigh and the shin look shorter for it. So the leg is bent in
+     * space, the knee pointing into the wall and a little to its own side, and drawn as it is seen:
+     * the knee stays between the hip and the foot, close under the body.
+     */
+    private void leg(Pose p, int side, float tx, float ty) {
+        int from = side < 0 ? PL : PR, mid = side < 0 ? KL : KR, end = side < 0 ? FL : FR;
+        float ax = p.x[from], ay = p.y[from], dx = tx - ax, dy = ty - ay, d = (float) Math.sqrt(dx * dx + dy * dy);
+        if (d < 0.001f) {
+            dx = 0;
+            dy = d = 0.001f;
+        }
+        float ux = dx / d, uy = dy / d, r = Math.min(d, leg - 0.01f);
+        float h = (float) Math.sqrt(Math.max(0, thigh * thigh - r * r / 4));
+        // The way the knee points, square to the line from the hip to the foot: across, down, and (1) into the wall.
+        // Of a foot set high the knee comes up beside the body.
+        float up = KNEE_UP - 0.6f * ease(Math.max(0, Math.min(1, (0.3f - dy / leg) / 0.35f)));
+        float vx = side * KNEE_OUT, dot = vx * ux + up * uy;
+        float wx = vx - dot * ux, wy = up - dot * uy, n = (float) Math.sqrt(wx * wx + wy * wy + 1);
+        p.x[mid] = ax + ux * r / 2 + wx / n * h;
+        p.y[mid] = ay + uy * r / 2 + wy / n * h;
+        p.x[end] = ax + ux * r;
+        p.y[end] = ay + uy * r;
+    }
+
     /**
      * Standing on the floor at (0, 0), facing us.
      *
@@ -417,14 +447,14 @@ final class Coach {
         if (mood == CARRIED) {
             // Off the floor: the legs hang and swing.
             float kick = (float) Math.sin(t * 6);
-            limb(p, PL, KL, FL, hx - stance - 5 * kick, hy + leg * (0.93f - 0.05f * Math.max(0, kick)), thigh, shin, -1, -0.2f);
-            limb(p, PR, KR, FR, hx + stance - 5 * kick, hy + leg * (0.93f - 0.05f * Math.max(0, -kick)), thigh, shin, 1, -0.2f);
+            leg(p, -1, hx - stance - 5 * kick, hy + leg * (0.93f - 0.05f * Math.max(0, kick)));
+            leg(p, 1, hx + stance - 5 * kick, hy + leg * (0.93f - 0.05f * Math.max(0, -kick)));
         } else {
             // A step: the foot in the air goes forward, the one on the floor stays behind as the body goes on.
             float liftL = walk == 0 ? hop : Math.max(0, step) * 0.05f * cm, liftR = walk == 0 ? hop : Math.max(0, -step) * 0.05f * cm;
             float stride = 0.05f * cm * pace, feet = mood == STRETCH ? 0 : hx;
-            limb(p, PL, KL, FL, feet - stance - stride, -ankle - liftL, thigh, shin, -1, -0.2f);
-            limb(p, PR, KR, FR, feet + stance + stride, -ankle - liftR, thigh, shin, 1, -0.2f);
+            leg(p, -1, feet - stance - stride, -ankle - liftL);
+            leg(p, 1, feet + stance + stride, -ankle - liftR);
         }
         float out = wArm * 0.55f + 0.03f * cm, hang = arm * 0.988f;
         float lx = p.x[SL] - out - 1.2f * (float) Math.sin(t * 1.3f), ly = p.y[SL] + hang;
@@ -580,8 +610,8 @@ final class Coach {
         p.y[SL] = sy - ux * shoulder / 2;
         p.x[SR] = sx + uy * shoulder / 2;
         p.y[SR] = sy + ux * shoulder / 2;
-        limb(p, PL, KL, FL, -stance, -ankle - lift, thigh, shin, -1, -0.2f);
-        limb(p, PR, KR, FR, stance, -ankle - lift, thigh, shin, 1, -0.2f);
+        leg(p, -1, -stance, -ankle - lift);
+        leg(p, 1, stance, -ankle - lift);
         float[] lt = new float[2], rt = new float[2], was = new float[2];
         air(l1, cx, cy, sx, sy, -1, lt);
         air(r1, cx, cy, sx, sy, 1, rt);
@@ -619,6 +649,11 @@ final class Coach {
         /** The middle of the shoulders, and how the back leans (radians; hips to the right if positive). */
         float sx, sy, lean;
         float cost;
+        /** Where the floor is, when the kicker says so: a leg that hangs does not go through it. */
+        float floor = Float.MAX_VALUE;
+        /** The stance on the way here from "whence": the hand has moved and the feet have not yet, or, going down, the other way round. */
+        Stance via, whence;
+        boolean feetFirst;
 
         Stance copy() {
             Stance s = new Stance();
@@ -634,6 +669,7 @@ final class Coach {
             s.sy = sy;
             s.lean = lean;
             s.cost = cost;
+            s.floor = floor;
             return s;
         }
 
@@ -650,12 +686,27 @@ final class Coach {
     /** How far a hand or foot can be from its shoulder or hip and still be on its hold. */
     private static final float REACH = 0.985f;
 
+    /** For a natural knee a foot is at least this much of the leg's length under its hip, and this far from it. */
+    private static final float UNDER = 0.22f, NEAR = 0.4f;
+
+    /** So much higher (of the leg's length) a foot may be when the body leans over to its other side for it. */
+    private static final float LIFT = 0.3f;
+
+    /** How much higher than usual a foot (0 left, 1 right) may stand with this lean: the shoulders go to its other side, and its hip comes up. */
+    private static float lifted(float lean, int k) {
+        return LIFT * Math.max(0, Math.min(1, (k == 0 ? -lean : lean) / 0.5f));
+    }
+
+    /** Nearer to its hip than this much of the leg's length, a foot folds the leg up. */
+    private static final float CRAMPED = 0.62f;
+
     /** How good a place for the body this is with the hands and feet where they are: less is better. */
-    private float cost(Stance s, float sx, float sy, float lean) {
+    private float cost(Stance s, float sx, float sy, float lean, boolean strict) {
         float dx = (float) Math.sin(lean), dy = (float) Math.cos(lean), px = dy, py = -dx;
         float hx = sx + dx * back, hy = sy + dy * back;
-        float c = 0, top = Float.MAX_VALUE, handX = 0, footX = 0;
+        float c = 0, top = Float.MAX_VALUE, handX = 0, footX = 0, left = Float.MAX_VALUE, right = -Float.MAX_VALUE;
         int hands = 0, feet = 0;
+        boolean highFoot = false;
         for (int k = 0; k < 2; k++) {
             float[] h = k == 0 ? s.lh : s.rh;
             if (h == null) continue;
@@ -664,12 +715,17 @@ final class Coach {
             if (over > 0) c += 400 * over * over;
             // Arms held bent cost strength: the body hangs as low as they let it.
             float bent = arm * 0.92f - d;
-            if (bent > 0) c += 0.03f * bent * bent;
+            if (bent > 0) c += 0.045f * bent * bent;
             top = Math.min(top, h[1]);
+            left = Math.min(left, h[0]);
+            right = Math.max(right, h[0]);
             handX += h[0];
             hands++;
         }
         if (hands == 0) return Float.MAX_VALUE;
+        // The shoulders are not far out to the side of both hands.
+        float past = Math.max(left - sx, sx - right) - shoulder * 0.5f;
+        if (past > 0) c += 0.06f * past * past;
         handX /= hands;
         for (int k = 0; k < 2; k++) {
             float[] f = k == 0 ? s.lf : s.rf;
@@ -677,11 +733,26 @@ final class Coach {
             float side = k == 0 ? -0.5f : 0.5f;
             float d = dist(f, hx + px * hip * side, hy + py * hip * side), over = d - leg * REACH;
             if (over > 0) c += 400 * over * over;
-            float cramped = leg * 0.5f - d;
-            if (cramped > 0) c += 0.12f * cramped * cramped;
-            // The hips stay above the feet.
-            float low = hy - (f[1] - leg * 0.2f);
-            if (low > 0) c += 0.5f * low * low;
+            // Not folded up: the legs carry the body, a good way above its feet, as far as the arms can bend for it.
+            float cramped = leg * CRAMPED - d;
+            if (cramped > 0) c += 0.09f * cramped * cramped;
+            float low = hy - (f[1] - leg * 0.3f);
+            if (low > 0) c += 0.14f * low * low;
+            // A leg does not go across under the other hip.
+            float across = (hx - f[0]) * (k == 0 ? -1 : 1) - hip * 0.5f;
+            if (across > 0) c += 0.05f * across * across;
+            float jy = hy + py * hip * side;
+            // Leaning over to the other side for a high foot.
+            if (lean * side > 0 && f[1] - jy < leg * (UNDER + 0.1f)) highFoot = true;
+            if (strict) {
+                // The knee in a natural place (see natural()), whatever the arms have to do for it.
+                float jx = hx + px * hip * side, off = Math.max(0, leg * (UNDER + 0.02f - lifted(lean, k)) - (f[1] - jy));
+                c += 60 * off * off;
+                off = Math.max(0, leg * (NEAR + 0.02f) - d);
+                c += 60 * off * off;
+                off = Math.max(0, -(f[0] - jx) * (k == 0 ? -1 : 1) - (d < leg * 0.8f ? 0.14f : 0.38f) * leg);
+                c += 60 * off * off;
+            }
             footX += f[0];
             feet++;
         }
@@ -690,14 +761,58 @@ final class Coach {
         float under = feet > 0 ? 0.55f * footX / feet + 0.45f * handX : handX;
         c += 0.012f * (hx - under) * (hx - under);
         float deg = (float) Math.toDegrees(lean);
-        c += 0.02f * deg * deg;
-        float high = top + 6 - sy;
-        if (high > 0) c += 0.8f * high * high;
+        c += (highFoot ? 0.03f : 0.07f) * deg * deg;
+        // Far over to one side it looks thrown about: that is only for a high foot.
+        float tilted = Math.abs(deg) - (highFoot ? 30 : 14);
+        if (tilted > 0) c += (highFoot ? 4 : 0.6f) * tilted * tilted;
+        // The shoulders hang under the upper hand.
+        float high = top + arm * 0.3f - sy;
+        if (high > 0) c += 0.35f * high * high;
         return c;
     }
 
-    /** Puts the body where it hangs best from these hands and feet. */
+    /**
+     * Whether a foot (0 left, 1 right) can stand on its hold with the knee in a natural place, the body where it
+     * is: the hold well under the hip (up to beside it when the body leans over to the other side), not so near that the
+     * leg folds up, and not across under the other leg, unless the leg is nearly straight. Where it can't, the foot does
+     * not take the hold: that leg hangs.
+     */
+    boolean natural(Stance s, int k) {
+        return knee(s, k) == 0;
+    }
+
+    /** What the place of a knee counts: nothing where it is natural, HIGH_STEP for a foot set high under the body (only taken when no foot would be on otherwise). */
+    private float knee(Stance s, int k) {
+        float[] f = k == 0 ? s.lf : s.rf;
+        if (f == null) return 0;
+        float dx = (float) Math.sin(s.lean), dy = (float) Math.cos(s.lean), side = k == 0 ? -1 : 1;
+        float jx = s.sx + dx * back + dy * hip * 0.5f * side, jy = s.sy + dy * back - dx * hip * 0.5f * side;
+        float out = (f[0] - jx) * side, under = f[1] - jy, d = (float) Math.sqrt(out * out + under * under);
+        if (d > leg || out <= -(d < leg * 0.8f ? 0.16f : 0.4f) * leg) return UNNATURAL;
+        float lift = lifted(s.lean, k);
+        if (d >= leg * NEAR && under >= leg * (UNDER - lift)) return 0;
+        return d >= leg * 0.3f && under >= leg * Math.max(-0.08f, 0.1f - lift) ? HIGH_STEP : UNNATURAL;
+    }
+
+    private static float missing(Stance t) {
+        return t.feet() == 0 ? NO_FEET : t.feet() == 1 ? ONE_FOOT : 0;
+    }
+
+    /** How much worse a stance is for the feet it has on: every foot that is off counts, and one with its knee in an unnatural place more than that. */
+    private float footing(Stance t) {
+        float c = missing(t);
+        for (int k = 0; k < 2; k++) c += knee(t, k);
+        return c;
+    }
+
+    /** Puts the body where it hangs best from these hands and feet; if a knee is in an unnatural place there, where both are natural, if it can. */
     void settle(Stance s) {
+        settle(s, false);
+        if (natural(s, 0) && natural(s, 1)) return;
+        settle(s, true);
+    }
+
+    private void settle(Stance s, boolean strict) {
         float lo = Float.MAX_VALUE, hi = -Float.MAX_VALUE, top = Float.MAX_VALUE;
         for (int k = 0; k < 2; k++) {
             float[] h = k == 0 ? s.lh : s.rh;
@@ -711,7 +826,7 @@ final class Coach {
         for (float x = lo - arm; x <= hi + arm; x += 6) {
             for (float y = top - 6; y <= top + arm + 12; y += 6) {
                 for (float l = -0.5f; l <= 0.501f; l += 0.125f) {
-                    float c = cost(s, x, y, l);
+                    float c = cost(s, x, y, l, strict);
                     if (c < best) {
                         best = c;
                         bx = x;
@@ -728,7 +843,7 @@ final class Coach {
                 for (int j = -2; j <= 2; j++) {
                     for (int k = -1; k <= 1; k++) {
                         float x = cx + i * step, y = cy + j * step, l = cl + k * turn;
-                        float c = cost(s, x, y, l);
+                        float c = cost(s, x, y, l, strict);
                         if (c < best) {
                             best = c;
                             bx = x;
@@ -761,7 +876,7 @@ final class Coach {
         }
     }
 
-    private static final float NO_FEET = 900, ONE_FOOT = 330, KEPT = 110;
+    private static final float NO_FEET = 900, ONE_FOOT = 190, KEPT = 70, UNNATURAL = 1000, HIGH_STEP = 320;
 
     /**
      * The stances of a climb: one after every move of the beta. The beta says where the hands
@@ -824,7 +939,42 @@ final class Coach {
             if (s.rh == null) s.ra = nextR;
             else nextR = s.rh;
         }
+        for (int i = 1; i < out.size(); i++) via(out.get(i - 1), out.get(i));
         return out;
+    }
+
+    private static boolean same(float[] a, float[] b) {
+        return a == b || a != null && b != null && a[0] == b[0] && a[1] == b[1];
+    }
+
+    /**
+     * The stance a move goes through. Going up or across, the hand goes first: the feet stay on their
+     * holds, the legs push the body up straight, and only when the hand has caught do the
+     * feet step up. Going down the feet go first. A foot whose hold is out of reach on the way comes off there.
+     */
+    private Stance via(Stance a, Stance b) {
+        if (b.whence == a && b.via != null) return b.via;
+        boolean down = b.sy > a.sy + 0.05f * cm;
+        Stance feet = down ? b : a, best = null;
+        float least = Float.MAX_VALUE;
+        for (int k = 0; k < 4; k++) {
+            if ((k & 1) != 0 && feet.lf == null || (k & 2) != 0 && feet.rf == null) continue;
+            Stance t = new Stance();
+            t.lh = down ? a.lh : b.lh;
+            t.rh = down ? a.rh : b.rh;
+            if ((k & 1) == 0) t.lf = feet.lf;
+            if ((k & 2) == 0) t.rf = feet.rf;
+            settle(t);
+            float score = t.cost + footing(t);
+            if (best == null || score < least) {
+                least = score;
+                best = t;
+            }
+        }
+        b.feetFirst = down;
+        b.via = best;
+        b.whence = a;
+        return best;
     }
 
     /** On a climb that goes on, the feet choose among this many holds at most (every pair of them is tried). */
@@ -857,6 +1007,22 @@ final class Coach {
             from = stay.toArray(new float[0][]);
         }
         feet(s, before == null ? new Stance() : before, from, kicker, LIVE_SPOTS);
+        if (keep && before != null && s.feet() == 0 && (before.lk >= 0 || before.rk >= 0) && (kicker == null || kicker.length == 0)) {
+            // Nothing that is lit can be stood on: then the feet don't leave the kicker for nothing.
+            List<float[]> stay = new ArrayList<>();
+            int[] stood = new int[2];
+            for (int k = 0; k < 2; k++) {
+                int at = k == 0 ? before.lk : before.rk;
+                float[] f = k == 0 ? before.lf : before.rf;
+                if (f == null || at < 0) continue;
+                stood[stay.size()] = at;
+                stay.add(f);
+            }
+            feet(s, before, null, stay.toArray(new float[0][]), LIVE_SPOTS);
+            if (s.lk >= 0) s.lk = stood[s.lk];
+            if (s.rk >= 0) s.rk = stood[s.rk];
+        }
+        if (before != null) via(before, s);
         return s;
     }
 
@@ -873,6 +1039,12 @@ final class Coach {
      * @param most of the holds in reach, how many are tried at most
      */
     private void feet(Stance s, Stance before, float[][] holds, float[][] kicker, int most) {
+        s.floor = before.floor;
+        if (kicker != null && kicker.length > 0) {
+            // The kicker stands on the floor.
+            s.floor = -Float.MAX_VALUE;
+            for (float[] f : kicker) s.floor = Math.max(s.floor, f[1] + 6);
+        }
         float low = -Float.MAX_VALUE, top = Float.MAX_VALUE, handX = 0;
         int hands = 0;
         for (int k = 0; k < 2; k++) {
@@ -946,10 +1118,14 @@ final class Coach {
                 t.rf = b;
                 t.lk = ka;
                 t.rk = kb;
-                settle(t);
-                float score = t.cost + (a == null && b == null ? NO_FEET : a == null || b == null ? ONE_FOOT : 0);
-                if (a != null && a == before.lf) score -= KEPT;
-                if (b != null && b == before.rf) score -= KEPT;
+                float kept = (a != null && a == before.lf ? KEPT : 0) + (b != null && b == before.rf ? KEPT : 0);
+                settle(t, false);
+                if (!natural(t, 0) || !natural(t, 1)) {
+                    // Pulled up until both knees are natural it hangs worse than this: only worth a try if this could win.
+                    if (t.cost + missing(t) - kept >= bestScore) continue;
+                    settle(t, true);
+                }
+                float score = t.cost + footing(t) - kept;
                 float hy = t.sy + (float) Math.cos(t.lean) * back;
                 for (int k = 0; k < 2; k++) {
                     float[] f = k == 0 ? a : b;
@@ -989,17 +1165,32 @@ final class Coach {
         return Math.max(0, Math.min(1, (t - from) / len));
     }
 
-    /** Where a foot is when it is on nothing: with the other foot on a hold it is held out to its own side for balance, else it hangs. */
-    private void loose(Stance s, int side, float time, float[] out) {
-        float dx = (float) Math.sin(s.lean), dy = (float) Math.cos(s.lean);
-        float hx = s.sx + dx * back + side * hip * 0.5f, hy = s.sy + dy * back;
-        if ((side < 0 ? s.rf : s.lf) != null) {
-            out[0] = hx + side * leg * 0.52f + 3f * (float) Math.sin(time * 1.6f + side);
-            out[1] = hy + leg * 0.79f;
-            return;
+    /** Where a foot is when it is on nothing: the leg hangs straight down from its hip, swinging a little; near the floor the foot is on it. */
+    private void loose(float sx, float sy, float lean, float floor, int side, float time, float[] out) {
+        float dx = (float) Math.sin(lean), dy = (float) Math.cos(lean);
+        out[0] = sx + dx * back + dy * hip * 0.5f * side + 2.5f * (float) Math.sin(time * 1.9f + side);
+        out[1] = Math.min(floor, sy + dy * back - dx * hip * 0.5f * side + leg * 0.985f);
+    }
+
+    /** A leg that swings about its hip from one place of the foot to another; m goes from 0 to 1. */
+    private void swing(float[] from, float[] to, float m, float sx, float sy, float lean, int side, float[] out) {
+        float dx = (float) Math.sin(lean), dy = (float) Math.cos(lean);
+        float jx = sx + dx * back + dy * hip * 0.5f * side, jy = sy + dy * back - dx * hip * 0.5f * side;
+        float ax = from[0] - jx, ay = from[1] - jy, bx = to[0] - jx, by = to[1] - jy;
+        float w = lerp((float) Math.atan2(ax, ay), (float) Math.atan2(bx, by), m);      // 0 is straight down
+        float r = lerp((float) Math.sqrt(ax * ax + ay * ay), (float) Math.sqrt(bx * bx + by * by), m);
+        out[0] = jx + (float) Math.sin(w) * r;
+        out[1] = jy + (float) Math.cos(w) * r;
+    }
+
+    /** The part of the way from one stance to the next after which a foot that lets go is off its hold: as soon as the leg doesn't reach it any more. */
+    private float comesOff(Stance s, Stance e, float[] hold, int side) {
+        for (float u = 0; u < 0.45f; u += 0.05f) {
+            float m = ease(u), lean = lerp(s.lean, e.lean, m), dx = (float) Math.sin(lean), dy = (float) Math.cos(lean);
+            float jx = lerp(s.sx, e.sx, m) + dx * back + dy * hip * 0.5f * side, jy = lerp(s.sy, e.sy, m) + dy * back - dx * hip * 0.5f * side;
+            if (dist(hold, jx, jy) > leg * REACH) return u;
         }
-        out[0] = hx + side * 3 + 4.5f * (float) Math.sin(time * 2.3f + side);
-        out[1] = hy + leg * 0.955f;
+        return 0.45f;
     }
 
     /**
@@ -1036,65 +1227,100 @@ final class Coach {
     /**
      * The figure on the wall, on the way from one stance to the next.
      *
-     * @param t    0 in the first stance, 1 in the second. The feet go first, then the hand.
+     * @param t    0 in the first stance, 1 in the second. Going up the hand goes first, the legs pushing, and the
+     *             feet step up after it; going down the feet go first.
      * @param time seconds, for the swing of a foot that hangs
      */
     Pose pose(Stance a, Stance b, float t, float time) {
         Pose p = new Pose();
         p.back = true;
         p.toes = true;
-        float e = ease(t);
-        float sx = a.sx + (b.sx - a.sx) * e, sy = a.sy + (b.sy - a.sy) * e, lean = a.lean + (b.lean - a.lean) * e;
-        // A really big move: the feet come off the wall for it and swing under the body, which
-        // hangs from the hand that stays (from nothing, when both hands go); after the catch the
+        // A really big move: the legs push until they are straight, then the feet come off the wall and swing under the
+        // body, which hangs from the hand that stays (from nothing, when both hands go); after the catch the
         // feet find their holds again.
         boolean big = a != b && big(a, b);
-        Stance loose = null;
+        // Else the move has two halves: the hand's and the feet's. Where only one of them moves it has all the time.
+        Stance mid = a == b || big ? null : via(a, b);
+        boolean down = mid != null && b.feetFirst;
+        boolean handsStay = same(a.lh, b.lh) && same(a.rh, b.rh), feetStay = same(a.lf, b.lf) && same(a.rf, b.rf);
+        float half = mid == null || (down ? handsStay : feetStay) ? 1 : (down ? feetStay : handsStay) ? 0 : down ? 0.48f : 0.55f;
+        float first = half <= 0 ? 1 : Math.min(1, t / half), second = half >= 1 ? 0 : part(t, half, 1 - half);
+        Stance s0 = a, s1 = b;
+        float e = ease(t);
+        if (mid != null && half > 0 && half < 1) {
+            if (t < half) {
+                s1 = mid;
+                e = ease(first);
+            } else {
+                s0 = mid;
+                e = ease(second);
+            }
+        }
+        float sx = lerp(s0.sx, s1.sx, e), sy = lerp(s0.sy, s1.sy, e), lean = lerp(s0.lean, s1.lean, e);
+        float handT = down ? half <= 0 ? t : second : half <= 0 ? 1 : first;
+        // The feet: from the holds they have in one stance (or none) to those of the next, by way of the stance between.
+        float footT = s0 == mid ? second : s1 == mid ? first : t;
         float trailX = 0, trailY = 0;
         if (big) {
-            loose = new Stance();
-            loose.sx = sx;
-            loose.sy = sy;
-            loose.lean = lean;
             float bx = b.sx - a.sx, by = b.sy - a.sy, d = (float) Math.sqrt(bx * bx + by * by);
             if (d > 1) {
                 // The legs trail behind the way the body goes.
-                float swing = 0.09f * cm * (float) Math.sin(Math.PI * part(t, 0.16f, 0.84f));
+                float swing = 0.09f * cm * (float) Math.sin(Math.PI * part(t, 0.3f, 0.7f));
                 trailX = bx / d * swing;
                 trailY = by / d * swing;
             }
         }
         float[][] limbs = new float[4][2];      // left hand, right hand, left foot, right foot
         boolean[] planted = new boolean[4];
+        float[] holds = {1, 1, 1, 1};           // how much a hand or foot that is planted still holds the body: it lets go over a moment
+        float[][] anchor = new float[4][];      // the hold it does that from
+        float[] gone = new float[4];            // how far each foot is on its way
         float[][] late = new float[2][];
         float[] from = new float[2], to = new float[2], free = new float[2];
         for (int k = 0; k < 4; k++) {
             float[] ha = k == 0 ? a.lh : k == 1 ? a.rh : k == 2 ? a.lf : a.rf, hb = k == 0 ? b.lh : k == 1 ? b.rh : k == 2 ? b.lf : b.rf;
             int side = k % 2 == 0 ? -1 : 1;
-            boolean hand = k < 2;
+            boolean hand = k < 2, stays = ha != null && hb != null && same(ha, hb);
+            if (!hand) {
+                // The feet are placed below, once the body is. Here: whether a foot holds the body.
+                float m;
+                if (big) {
+                    m = stays ? 1 : t < 0.34f ? 0 : t >= 1 ? 1 : 0.5f;
+                } else {
+                    ha = k == 2 ? s0.lf : s0.rf;
+                    hb = k == 2 ? s1.lf : s1.rf;
+                    if (ha != null && hb == null) {
+                        // It lets go: the leg swings down from there.
+                        float off = comesOff(s0, s1, ha, side);
+                        m = part(footT, off, 1 - off);
+                    } else {
+                        // From hanging to a hold: the body goes up first, or the hold would still be beside the hip.
+                        m = same(ha, hb) ? 1 : ha == null ? part(footT, k == 2 ? 0.25f : 0.4f, 0.6f) : part(footT, k == 2 ? 0f : 0.38f, 0.62f);
+                    }
+                }
+                gone[k] = m;
+                float[] at = m <= 0 ? ha : m >= 1 ? hb : null;
+                if (stays && big && t > 0.34f && t < 1) at = null;
+                if (at != null) {
+                    limbs[k][0] = at[0];
+                    limbs[k][1] = at[1];
+                    planted[k] = !(big && t > 0.05f && t < 1);
+                } else if (!big && ha != null && hb != null && m < 0.4f) {
+                    planted[k] = true;
+                    holds[k] = 1 - (float) Math.pow(ease(m / 0.4f), 1 / 6.0);
+                    anchor[k] = ha;
+                }
+                continue;
+            }
             if (ha != null) {
                 from[0] = ha[0];
                 from[1] = ha[1];
-            } else if (hand) idle(a, side, from);
-            else loose(a, side, time, from);
+            } else idle(a, side, from);
             if (hb != null) {
                 to[0] = hb[0];
                 to[1] = hb[1];
-            } else if (hand) idle(b, side, to);
-            else loose(b, side, time, to);
-            boolean same = ha != null && hb != null && ha[0] == hb[0] && ha[1] == hb[1];
-            if (big && !hand) {
-                loose(loose, side, time, free);
-                free[0] -= trailX;
-                free[1] -= trailY;
-                float up = ease(part(t, 0.14f, 0.2f)), down = ease(part(t, 0.8f, 0.2f));
-                float x = lerp(from[0], free[0], up), y = lerp(from[1], free[1], up);
-                limbs[k][0] = lerp(x, to[0], down);
-                limbs[k][1] = lerp(y, to[1], down);
-                planted[k] = (up <= 0 && ha != null) || (down >= 1 && hb != null);
-                continue;
-            }
-            if (hand && ha != null && hb == null) {
+            } else idle(b, side, to);
+            if (ha != null && hb == null) {
                 // A hand that must let go keeps its hold while its arm reaches it, straightening as the body
                 // goes; where it is then is worked out below, once the body is placed.
                 limbs[k][0] = ha[0];
@@ -1102,13 +1328,16 @@ final class Coach {
                 late[k] = ha;
                 continue;
             }
-            // On a big move the hand that must let go holds on as long as it can: it leaves late, just before the catch.
-            float m = same ? 1 : !hand ? part(t, k == 2 ? 0f : 0.14f, 0.36f)
-                    : !big ? part(t, 0.42f, 0.5f) : hb == null ? part(t, 0.62f, 0.3f) : part(t, 0.3f, 0.5f);
+            float m = stays ? 1 : big ? part(t, 0.3f, 0.5f) : part(handT, 0.3f, 0.66f);
             float me = ease(m);
             limbs[k][0] = from[0] + (to[0] - from[0]) * me;
-            limbs[k][1] = from[1] + (to[1] - from[1]) * me - (same || ha == null && hb == null ? 0 : (hand ? 9 : 6) * (float) Math.sin(Math.PI * m));
-            planted[k] = same || (m >= 1 && hb != null) || (m <= 0 && ha != null);
+            limbs[k][1] = from[1] + (to[1] - from[1]) * me - (stays || ha == null && hb == null ? 0 : 9 * (float) Math.sin(Math.PI * m));
+            planted[k] = stays || (m >= 1 && hb != null) || (m <= 0 && ha != null);
+            if (!planted[k] && ha != null && m < 0.3f) {
+                planted[k] = true;
+                holds[k] = 1 - (float) Math.pow(ease(m / 0.3f), 1 / 6.0);
+                anchor[k] = ha;
+            }
         }
         // Between two stances the body may be where a hand or foot that is on its hold can't follow: it gives way.
         for (int round = 0; round < 6; round++) {
@@ -1118,27 +1347,60 @@ final class Coach {
                 boolean hand = k < 2;
                 float side = k % 2 == 0 ? -0.5f : 0.5f, w = hand ? shoulder : hip, len = (hand ? arm : leg) * 0.995f;
                 float jx = sx + (hand ? 0 : dx * back) + px * w * side, jy = sy + (hand ? 0 : dy * back) + py * w * side;
-                float lx = limbs[k][0] - jx, ly = limbs[k][1] - jy, d = (float) Math.sqrt(lx * lx + ly * ly);
+                float[] on = anchor[k] != null ? anchor[k] : limbs[k];
+                float lx = on[0] - jx, ly = on[1] - jy, d = (float) Math.sqrt(lx * lx + ly * ly);
                 if (d > len) {
-                    float pull = (d - len) / d * (hand ? 1f : 0.6f);
+                    float pull = (d - len) / d * holds[k] * (hand ? 1 : 0.6f);
                     sx += lx * pull;
                     sy += ly * pull;
                 }
             }
         }
         for (int k = 0; k < 2; k++) {
-            if (late[k] == null) continue;
             // Still in reach: the hand is on its hold, the arm straight or nearly. Out of reach: it has let go,
             // and the arm stays straight towards the hold.
-            float px = (float) Math.cos(lean), py = -(float) Math.sin(lean), side = k == 0 ? -0.5f : 0.5f;
-            float jx = sx + px * shoulder * side, jy = sy + py * shoulder * side;
-            float lx = late[k][0] - jx, ly = late[k][1] - jy, d = (float) Math.sqrt(lx * lx + ly * ly), r = Math.min(d, arm * REACH);
-            if (d > 1) {
-                limbs[k][0] = jx + lx / d * r;
-                limbs[k][1] = jy + ly / d * r;
+            if (late[k] != null) towards(late[k], sx, sy, lean, k, limbs[k]);
+        }
+        for (int k = 2; k < 4; k++) {
+            Stance f0 = big ? a : s0, f1 = big ? b : s1;
+            float[] ha = k == 2 ? f0.lf : f0.rf, hb = k == 2 ? f1.lf : f1.rf;
+            int side = k == 2 ? -1 : 1;
+            loose(sx, sy, lean, b.floor, side, time, free);
+            // The hold it leaves: the foot stays on it, or, out of reach, comes off with the leg still straight towards it.
+            if (ha != null) towards(ha, sx, sy, lean, k, from);
+            else loose(sx, sy, lean, b.floor, side, time, from);
+            if (hb != null) towards(hb, sx, sy, lean, k, to);
+            else loose(sx, sy, lean, b.floor, side, time, to);
+            if (big) {
+                float up = ease(part(t, 0.34f, 0.26f)), land = ease(part(t, 0.8f, 0.2f));
+                swing(from, free, up, sx, sy, lean, side, from);
+                from[0] -= trailX * up;
+                from[1] -= trailY * up;
+                limbs[k][0] = lerp(from[0], to[0], land);
+                limbs[k][1] = lerp(from[1], to[1], land);
+                continue;
             }
+            float me = ease(gone[k]);
+            if (hb == null) {
+                swing(from, to, me, sx, sy, lean, side, limbs[k]);
+                continue;
+            }
+            limbs[k][0] = lerp(from[0], to[0], me);
+            limbs[k][1] = lerp(from[1], to[1], me) - (same(ha, hb) ? 0 : 6 * (float) Math.sin(Math.PI * gone[k]));
         }
         return frame(p, sx, sy, lean, limbs, time);
+    }
+
+    /** Where a hand (0, 1) or foot (2, 3) is that goes for a hold: on it, or as near as the straight limb comes from where the body is. */
+    private void towards(float[] hold, float sx, float sy, float lean, int k, float[] out) {
+        float dx = (float) Math.sin(lean), dy = (float) Math.cos(lean), side = k % 2 == 0 ? -0.5f : 0.5f, w = k < 2 ? shoulder : hip;
+        float jx = sx + (k < 2 ? 0 : dx * back) + dy * w * side, jy = sy + (k < 2 ? 0 : dy * back) - dx * w * side;
+        float lx = hold[0] - jx, ly = hold[1] - jy, d = (float) Math.sqrt(lx * lx + ly * ly), r = (k < 2 ? arm * REACH : leg * 0.997f);
+        out[0] = hold[0];
+        out[1] = hold[1];
+        if (d <= r) return;
+        out[0] = jx + lx / d * r;
+        out[1] = jy + ly / d * r;
     }
 
     /** A move is "really big" when a hand goes this much of the coach's height from one hold to the next. */
@@ -1176,8 +1438,8 @@ final class Coach {
         // and the arm straightens downwards as the body goes up past the hold.
         limb(p, SL, EL, HL, limbs[0][0], limbs[0][1], upperArm, foreArm, -0.15f, 1f);
         limb(p, SR, ER, HR, limbs[1][0], limbs[1][1], upperArm, foreArm, 0.15f, 1f);
-        limb(p, PL, KL, FL, limbs[2][0], limbs[2][1], thigh, shin, -1f, -0.3f);
-        limb(p, PR, KR, FR, limbs[3][0], limbs[3][1], thigh, shin, 1f, -0.3f);
+        leg(p, -1, limbs[2][0], limbs[2][1]);
+        leg(p, 1, limbs[3][0], limbs[3][1]);
         p.x[HEAD] = sx - dx * (neck + headRy) * 0.9f;
         p.y[HEAD] = sy - dy * (neck + headRy) * 0.9f;
         p.swing = -dx * 14 + 1.5f * (float) Math.sin(time * 2.1f);

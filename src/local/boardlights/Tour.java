@@ -205,7 +205,9 @@ final class Tour extends FrameLayout {
             // The tap: the finger dips.
             pointer.animate().cancel();
             pointer.animate().scaleX(0.75f).scaleY(0.75f).setDuration(140).withEndAction(() ->
-                    pointer.animate().scaleX(1).scaleY(1).setDuration(140).withEndAction(go).start()).start();
+                    pointer.animate().scaleX(1).scaleY(1).setDuration(140).start()).start();
+            // Not as the animation's end: one that is cancelled (the screen is laid out anew) never ends, and Next would be dead.
+            postDelayed(go, 290);
         } else {
             go.run();
         }
@@ -214,6 +216,13 @@ final class Tour extends FrameLayout {
     /** For a test's picture: straight to a step, without what the steps before it do. */
     void jump(int i) {
         show(Math.max(0, Math.min(steps.size() - 1, i)));
+    }
+
+    /** For a test: Next is pressed. Gives the step it was pressed on and what it says. */
+    String pressNext() {
+        String was = (at + 1) + " of " + steps.size() + (hasHole ? ", its target in sight" : ", no target") + ": " + text.getText();
+        next.performClick();
+        return was;
     }
 
     /** Out of the tour, from anywhere. */

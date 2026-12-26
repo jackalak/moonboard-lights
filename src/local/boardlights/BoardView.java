@@ -450,6 +450,9 @@ public class BoardView extends View {
         return true;
     }
 
+    /** How long one move takes when it is shown by itself: the hand goes, then the feet follow. */
+    private static final float MOVE_MS = 1600f;
+
     /** Which two stances the coach is between at this moment, and how far. */
     private void climbFrame() {
         climbA = climbB = null;
@@ -458,7 +461,7 @@ public class BoardView extends View {
         if (live) {
             // From where it was to where the newest hold took it.
             if (liveB == null) return;
-            float t = climbStill ? 1 : Math.min(1f, (now - climbSince) / 1300f);
+            float t = climbStill ? 1 : Math.min(1f, (now - climbSince) / MOVE_MS);
             if (t >= 1 && !liveNext.isEmpty()) {
                 liveA = liveB;
                 liveB = liveNext.poll();
@@ -475,7 +478,7 @@ public class BoardView extends View {
         if (climbAt >= 0) {
             climbB = climb.get(Math.min(climbAt, n - 1));
             climbA = climbFrom >= 0 ? climb.get(Math.min(climbFrom, n - 1)) : climbB;
-            climbT = climbStill ? 1 : Math.min(1f, (now - climbSince) / 1300f);
+            climbT = climbStill ? 1 : Math.min(1f, (now - climbSince) / MOVE_MS);
             return;
         }
         int first = Math.min(climbFirst, n - 1), moves = n - 1 - first;
@@ -485,7 +488,7 @@ public class BoardView extends View {
             return;
         }
         // The whole problem: a moment on the start, every move, a while on the last hold, and again.
-        final float begin = 1.2f, move = 1.5f, hold = 0.55f, end = 2.4f;
+        final float begin = 1.2f, move = 1.9f, hold = 0.4f, end = 2.4f;
         float tt = climbStill ? begin + (moves / 2) * (move + hold) + move * 0.5f : ((now - climbSince) / 1000f) % (begin + moves * (move + hold) + end);
         if (tt < begin) {
             climbA = climbB = climb.get(first);

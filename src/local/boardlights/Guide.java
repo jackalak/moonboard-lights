@@ -52,9 +52,18 @@ final class Guide extends FrameLayout {
         /** A part was gone through to its end. */
         void finished(int chapter);
 
+        /** A step comes up: the app goes to the screen it is about (Step.place), if it isn't there. */
+        void arrive(Step s);
+
+        /** Whether the app is on the screen the step is about. */
+        boolean fits(Step s);
+
         /** It is over: stopped, or the last step was done. */
         void over(boolean all);
     }
+
+    /** The screens a step can be about: whichever is up, the start screen, or the app behind it. */
+    static final int ANY = 0, START = 1, APP = 2;
 
     static final class Step {
         int chapter;
@@ -66,6 +75,8 @@ final class Guide extends FrameLayout {
         Runnable after;         // run once the user has done it
         Runnable auto;          // what a test does in the user's place; without one a test taps the target
         boolean must;           // not passed over when it is found done on arrival
+        int place;              // the screen it is about: ANY, START or APP
+        Runnable skip;          // what Skip does in the user's place, where the steps after it need it done
 
         Step enter(Runnable r) {
             enter = r;
@@ -79,6 +90,11 @@ final class Guide extends FrameLayout {
 
         Step auto(Runnable r) {
             auto = r;
+            return this;
+        }
+
+        Step skip(Runnable r) {
+            skip = r;
             return this;
         }
 
@@ -194,7 +210,10 @@ final class Guide extends FrameLayout {
         row.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
         go = button("Next \u25B8", true);
         go.setOnClickListener(v -> {
-            if (!over && at >= 0 && doneAt == 0) show(at + 1);
+            if (over || at < 0 || doneAt != 0) return;
+            Step s = steps.get(at);
+            if (s.done != null && s.skip != null && !ok(s.done)) run(s.skip, "skip");
+            if (!over) show(at + 1);
         });
         row.addView(go);
         card.addView(row);
@@ -278,6 +297,8 @@ final class Guide extends FrameLayout {
         return at;
     }
 
+    boolean skipping;               // a test: every step is passed over with the card's own button
+
     private void show(int i) {
         if (over) return;
         main.removeCallbacks(tick);
@@ -297,6 +318,8 @@ final class Guide extends FrameLayout {
             if (at >= 0 && at < steps.size() && s.chapter != steps.get(at).chapter && i > at) events.finished(steps.get(at).chapter);
             at = i;
             doneAt = 0;
+            events.arrive(s);
+            if (over) return;
             if (s.enter != null) run(s.enter, "enter");
             if (over) return;
             if (s.done != null && !s.must && ok(s.done)) {
@@ -423,6 +446,10 @@ final class Guide extends FrameLayout {
                     ranOk++;
                     note("done");
                 }
+            } else if (s.place == START && s.chapter == 0 && !events.fits(s)) {
+                // Begin was tapped before this part was through: on with the next one, in the app.
+                go(1);
+                return;
             } else if (auto) {
                 autoStep(s, now);
                 if (over || steps.get(at) != s) return;
@@ -436,6 +463,14 @@ final class Guide extends FrameLayout {
     private void autoStep(Step s, long now) {
         View v = find(s);
         boolean seen = seen(v);
+        if (skipping) {
+            // A user who only ever taps Next and Skip: the app has to be on the right screen all the same.
+            if (events.fits(s)) ranOk++;
+            else ranBad++;
+            note((events.fits(s) ? "skipped" : "WRONG SCREEN") + (s.target != null && !seen ? ", its target is not in sight" : ""));
+            go.performClick();
+            return;
+        }
         if (s.done == null) {
             note(s.target == null ? "read" : seen ? "read, its target is there" : "read, TARGET MISSING");
             if (s.target != null && !seen) ranBad++;
