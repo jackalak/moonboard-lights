@@ -58,11 +58,9 @@ Android 10 (API 29) or newer.
 
 ## Install the app
 
-1. **Download the APK** on the phone or tablet:
-   - **From GitHub:** open the **[latest release](https://github.com/jackalak/moonboard-lights/releases/latest)**
-     and tap the `.apk` file under *Assets*.
-   - **At the wall:** join the D-Link Wi-Fi, open <http://192.168.0.10> in Chrome and tap
-     **Download the app**. The page there stays at version 4.15; the newest one is on GitHub.
+1. **Download the APK** on the phone or tablet: open the
+   **[latest release](https://github.com/jackalak/moonboard-lights/releases/latest)** and tap the
+   `.apk` file under *Assets*.
 2. **Open the downloaded file.** Use Chrome or the Files app, not a link inside Messenger or
    another app's built-in browser (those often won't download APKs).
 3. **Allow the install.** Android asks to allow installs from that app (Chrome or Files): tap
@@ -1345,14 +1343,13 @@ On Linux `desktop/board-lights.sh` does the same; on Windows double-click
 that is always on.
 
 ```bash
-python3 tools/backup_server.py --data ~/boardlights-backup --apk BoardLights.apk
+python3 tools/backup_server.py --data ~/boardlights-backup
 ```
 
 - It listens on port 8765. The app finds it on the home network by itself.
 - It also keeps the **queue** and what's lit, your **lists**, and the **videos**. Videos and the
   queue go in a second folder, `<data>-media` (or `--media <folder>`), so they stay out of the
   online copy: videos are large.
-- `--apk` also offers that file for download at `http://<the computer>:8765/BoardLights.apk`.
 - **Online copy:** if the data folder is a git repository with a remote, changes are committed and
   pushed once things have been quiet for a minute (five minutes at most), and tried again later if
   that fails. A private GitHub repository is free:
