@@ -332,7 +332,21 @@ public class MainActivity extends Activity {
         }
         if (coachLayer == null) {
             coachLayer = new CoachLayer(this);
-            coachLayer.wall(xy -> board != null && board.climberHead(xy));
+            final int[] at = new int[2];
+            coachLayer.wall(new CoachLayer.Wall() {
+                @Override
+                public boolean climb(android.graphics.Canvas canvas, int x, int y, float[] head) {
+                    if (board == null) return false;
+                    board.climbLayer(coachLayer);
+                    board.getLocationInWindow(at);
+                    return board.climbOver(canvas, at[0] - x, at[1] - y, head);
+                }
+
+                @Override
+                public int pause() {
+                    return board == null ? 80 : board.climbPause();
+                }
+            });
             coachLayer.climb(this::coachMoves);
             coachLayer.grabbed(this::letGoOfTouch);
             // A dialog (the filters, a menu's choice) is another view: the coach goes back to its usual place.
@@ -340,8 +354,9 @@ public class MainActivity extends Activity {
                 if (coachLayer != null) coachLayer.home();
             };
         }
+        coachLayer.away(welcome != null);       // no coach on the start screen
         coachLayer.coach(c, !testing);
-        coachLayer.scene(welcome != null ? welcome : root);
+        coachLayer.scene(root);
         if (root == null) return;
         // On top of the screen, under the walkthrough's card.
         if (coachLayer.getParent() instanceof ViewGroup) ((ViewGroup) coachLayer.getParent()).removeView(coachLayer);
@@ -494,7 +509,7 @@ public class MainActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(8), dp(4), dp(8), dp(4));
         TextView note = new TextView(this);
-        note.setText("Your coach stands on the screen where there is room and says something every 10 to 60 seconds. It cheers when "
+        note.setText("Once you are in the app (not on the start screen), your coach stands where there is room and says something every 10 to 60 seconds. It cheers when "
                 + "you log a send, stretches, shakes out, walks about, climbs up the side of the board, and goes through the hand "
                 + "moves of the problem that is up, standing with its back to you. It gets on the wall to climb: the moves of a "
                 + "problem when you open its Beta, and an \u221E Climb hold by hold as the lights change. The hands go where the "
@@ -2604,7 +2619,7 @@ public class MainActivity extends Activity {
                 + (tool("queue") ? "\u2022 Queue: what is on the wall now and who is up next, shared by every phone at the wall.\n\n" : "")
                 + "\u2022 \u221E Climb: an endless route. Two holds light to get on; after 20 seconds they flash, and from then on a new hold "
                 + "lights every few seconds (3 to 20, yours to set), for 5 to 30 minutes or with no limit. It goes up (straight, on a "
-                + "diagonal, or some of each), across the top row two columns a move until one hand is at the far side, down on the "
+                + "diagonal, or some of each), across the top row four columns a move until one hand is at the far side, down on the "
                 + "biggest holds until your hands are on rows 4 to 6, and up again another way. The last six holds stay lit: a way up keeps all its holds lit until there are "
                 + "six, and from then on the oldest goes out as a new one lights. With hands and feet the board on screen says which "
                 + "are for the hands (L, R) and which for the feet (ft); the ones with no letter are the holds left behind. Going "
@@ -2643,10 +2658,10 @@ public class MainActivity extends Activity {
                 + "tap on the track's name goes to another one, the button beside it (Shuffle / In order) plays the tracks shuffled or one after the other, Change album has sixteen more albums of 24 tracks, each in another kind "
                 + "of electronic music (the one you choose is what plays from then on), and Climb with music keeps it playing after "
                 + "Begin (the \u22EE menu then has Next track, Change album, Shuffle and Music off). A logged send gets a hooray: people clapping, with a few whistles. Set up has a chime instead, or none.\n\n"
-                + "\u2022 Choose your climbing coach, on the start screen, puts a cartoon coach on the screen: it stands where there is "
+                + "\u2022 Choose your climbing coach, on the start screen, puts a cartoon coach in the app (not on the start screen itself): it stands where there is "
                 + "room, says something now and then, cheers a send, and when you open Beta it gets on the wall and climbs the moves, "
                 + "hands where the beta (the app's or your own) says, feet where its own legs reach. It climbs an \u221E Climb too, "
-                + "moving to every new hold as it lights. Each is drawn to its height and "
+                + "moving to every new hold as it lights. The climbing coach is in front of everything else on the screen. Each is drawn to its height and "
                 + "build, so a short one cuts loose where a tall one keeps the feet on; on a really big move every coach's feet "
                 + "come off, and it hangs from one hand for a moment. On the ground it speaks every 10 to 60 seconds, cheers, "
                 + "stretches, walks about, climbs the side of the board, and goes through the hand moves of the problem that is up. "
@@ -4771,7 +4786,7 @@ public class MainActivity extends Activity {
         TextView what = new TextView(this);
         what.setText("Two holds light up to get on. After 20 seconds they flash and the next two light; from then on a new "
                 + "hold lights every few seconds and an old one goes out. It goes up the wall (straight up, on a diagonal, or "
-                + "some of each), across the top row two columns a move until one hand is at the far side, down on the "
+                + "some of each), across the top row four columns a move until one hand is at the far side, down on the "
                 + "biggest holds with small moves until your hands are on rows 4 to 6, and up again another way.\n"
                 + "On " + (isMixed() ? "the mixed wall" : Board.setupName(setup)) + ", your wall.");
         what.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
@@ -11927,15 +11942,11 @@ public class MainActivity extends Activity {
         ask("Tap *Choose your climbing coach*.", () -> onStart("coach"), () -> Dlg.open("Choose your climbing coach"));
         ask("Twelve cartoon coaches, each drawn to its own height and build, and *No coach*. Tap the one you want, then *Done*.",
                 null, () -> !Dlg.open("Choose your climbing coach")).auto(() -> Dlg.press(ok));
-        tell("Your coach stands where there is room on the screen, says something now and then, and cheers when you log a send. "
+        tell("You will see your coach once you are in the app: it stands where there is room on the screen, says something now and then, and cheers when you log a send. "
                 + "On the wall it climbs: the moves of a problem's *Beta*, and an *\u221E Climb* hold by hold as the lights change. "
                 + "A tall coach bends more; a short one cuts its feet loose where it cannot reach. On the ground it also "
                 + "stretches, walks about, climbs the side of the board, and goes through the hand moves of the problem that is up. "
                 + "*No coach* in that list takes it off the screen again.").when(() -> coach() != null);
-        ask("You can put your coach where you like. *Touch and hold* it until it lifts, drag it to another place and let go. It "
-                + "stays there until the screen shows something else; after five minutes it walks to the board, climbs its side "
-                + "and comes back.", null, () -> coachLayer != null && coachLayer.moved())
-                .when(() -> coach() != null && coachLayer != null).auto(() -> coachLayer.carryTo(0.3f, 0.45f));
         tell("When a newer version of the app is out, a green note on this screen says so, and a tap on it opens the page it is "
                 + "downloaded from. For that the app asks GitHub for the latest version when this screen opens, at most once a "
                 + "day; *Set up* has the switch *Tell me when a newer version is out*.");
@@ -11955,6 +11966,10 @@ public class MainActivity extends Activity {
         needList();
         tell("This is the main screen: the buttons for everything the app does (your own problem, *AI problem*, *\u221E Climb*, *Games* and "
                 + "more), and the list of climbs under them.", () -> actionRow);
+        ask("There is your coach. You can put it where you like: *touch and hold* it until it lifts, drag it to another place and let go. It "
+                + "stays there until the screen shows something else; after five minutes it walks to the board, climbs its side "
+                + "and comes back.", null, () -> coachLayer != null && coachLayer.moved())
+                .when(() -> coach() != null && coachLayer != null).auto(() -> coachLayer.carryTo(0.3f, 0.45f));
         needProblem();
         ask("*\u2630 Menu*, top left, with your wall's name on it, brings you back to those buttons and the list from anywhere: from a "
                 + "problem, the AI, a game or an *\u221E Climb*. It asks first if something isn't saved. Tap it.", () -> boardButton,
@@ -12488,7 +12503,7 @@ public class MainActivity extends Activity {
             s.add(new Tour.Step("The start screen plays music the app makes itself. The speaker mutes it, Shuffle / In order beside the track's name says how the tracks follow each other, \"Change album\" has "
                     + "17 albums, each in another kind of electronic music, and \"Climb with music\" keeps it playing while you climb.",
                     () -> welcome == null ? null : welcome.findViewWithTag("album"), null));
-            s.add(new Tour.Step("\"Choose your climbing coach\" puts a cartoon coach on the screen. It cheers you on, goes through "
+            s.add(new Tour.Step("\"Choose your climbing coach\" puts a cartoon coach on the screen once you are in the app. It cheers you on, goes through "
                     + "a problem's moves, and on the wall it climbs a problem's beta and the endless \u221E Climb, hold by hold. "
                     + "Touch and hold the coach to move it.",
                     () -> welcome == null ? null : welcome.findViewWithTag("coach"), null));

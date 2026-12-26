@@ -121,7 +121,7 @@ screen it is about, and since 4.24 the app goes there by itself when you are els
 **Change album**, **Climb with music** and **Choose your climbing coach** yourself in part 1, and
 the parts on sends, the beta, the endless route and the ⋮ menu say what the coach and the music
 do there; the last part mentions the browser and desktop versions. Since 4.23 you also tap
-**Shuffle / In order** and move your coach by hand, and it tells of the note about a newer
+**Shuffle / In order** and move your coach by hand (since 4.25 after **Begin**, as the start screen has no coach), and it tells of the note about a newer
 version, **Copy onto the mixed wall**, the editor's **Feet only**, **Jugs on** and **Beta**, the
 endless route's **Go now**, **Slower** and **Faster**, the wider rest timer, the beta editor's
 buttons, **½ speed** for a video, renaming a list, and the colours in the ⋮ menu. The parts:
@@ -306,7 +306,9 @@ Everest · K2 · Kangchenjunga · Lhotse · Makalu · Cho Oyu · Dhaulagiri · M
 </details>
 
 **Coaches.** **Choose your climbing coach** on the start screen puts a cartoon coach on the
-screen; **No coach** takes it away again (that is how the app starts).
+screen; **No coach** takes it away again (that is how the app starts). The start screen itself has
+no coach and no speech bubbles on it (since 4.25): the coach is there, and greets you, once you are
+in the app.
 
 | Coach | Drawn as | Coach | Drawn as |
 |---|---|---|---|
@@ -344,8 +346,13 @@ screen; **No coach** takes it away again (that is how the app starts).
   campuses). Since 4.24 a hold counts only if the knee is in a natural place there. That depends
   on its size: on the same 200 test climbs the shortest coach has both feet on for 68 moves in
   100 and none for 4.6, the tallest both for 84 and none for 0.4. The kicker is drawn under the
-  board while a coach climbs, with "ft" on the footholds in use. The beta's numbers stay on top
-  of the figure.
+  board while a coach climbs, with "ft" on the footholds in use.
+- **In front of everything** (since 4.25). On a beta and on an endless climb the coach is drawn
+  over the whole screen, not inside the board's picture: when it leans past the edge it covers
+  the row numbers, the legend and the buttons beside the board, where before it went behind them
+  and was cut off. It is solid, so it also covers the beta's numbers and the L, R and ft marks
+  while it is over them. Taps go through it to what is under it. Zoomed in, it is cut off where
+  the board's view ends, as the board is.
 - **On an endless climb** (since 4.22). Start an **∞ Climb** and the coach climbs it with you:
   every time a new hold lights, it moves to it, one hand or foot at a time (a move takes
   1.6 seconds, so it is there well before the next hold). With the feet shown, its
@@ -357,7 +364,8 @@ screen; **No coach** takes it away again (that is how the app starts).
   the test routes (twelve coaches, five walls, both angles, 172,800 stances) every hand and
   foot was on a hold it may use: with the feet shown both feet were on for 80 stances in 100,
   one for 17 and none for 3, with any feet both every time (4.23). With the natural knees of 4.24
-  it is both for 66, one for 34 and none for 0.6, and with any feet still both every time. Working a stance out takes 0.02 to
+  it is both for 66, one for 34 and
+  none for 0.6, with the longer moves across the top of 4.25 63, 36 and 0.7, and with any feet still both every time. Working a stance out takes 0.02 to
   0.23 s on the 2017 tablet with the feet shown, on its own thread. The Endurance duel, with two routes at once,
   has no coach on it.
 - **How it moves on the wall** (since 4.23). It is seen from behind, so an arm that reaches across
@@ -935,7 +943,12 @@ them the ones you left last, six in all:
   - Across the top the hands are on the top row and the feet get holds of their own well
     below (since 4.18): once both hands are on the top row two low foot holds light, about six
     rows under it (five to eight and a half), then lead hand, other hand, a foot hold further
-    along, and again. A hand goes on two columns at a time, not one.
+    along, and again. A hand goes on **four columns** at a time (since 4.25; two before), so the
+    hands are side by side, then five columns (1 m) apart, and side by side again. It is less
+    where they start further apart, at a gap in the top row and at the far side. That is about 3
+    hand holds from one side to the other on a single board, where it was 5, and 7 on the mixed
+    wall, where it was 13. Where the feet would be left behind, a foot hold lights between the
+    two hand moves as well, and one under you when you get to the far side.
   - Going down the feet lead: the new hold is a foot hold under your feet, your higher hand
     comes down onto the hold your upper foot was on (the other hand, if that would cross your
     arms), and the hold that hand was on goes out. Off the top row one foot and one hand step
@@ -1503,6 +1516,7 @@ clears the board.
 | `release-1.27` | 4.22 (code 50) | **The coach climbs the endless climbs.** On an **∞ Climb** the coach is on the picture and moves to every new hold as it lights: hands on the hand holds, feet on the holds lit for the feet, or with any feet wherever its legs reach; on a climb of your own the two newest holds are its hands. **The Tutorial and the Walkthrough show what 4.21 added.** The Tutorial points out the music's buttons, the albums and the coach. In the Walkthrough you now tap Change album, Climb with music and Choose your climbing coach yourself, and its parts on sends, the beta, the endless route, the ⋮ menu and the end say what the coach and the music do there and mention the browser and desktop versions. |
 | `release-1.28` | 4.23 (code 51) | **Coaches that move like climbers.** On the wall the coach is seen from behind, so an arm that crosses its body is now hidden by the body; elbows hang under the shoulder and an arm straightens on its hold; a hand keeps its hold while the other reaches and lets go last, with the arm still straight; on a really big move the feet cut loose and swing; with only one foothold in reach the other leg is held out for balance. Every coach stands exactly its height against the board. **More life on the ground:** it speaks every 10 to 60 seconds, cheers, stretches, shakes out, climbs up the side of the board and waves, and goes through the hand moves of the open problem. **Touch and hold** carries it to a place you choose; five minutes later it takes a trip up the board's side and comes back; a change of view sends it back to its own place. English lines for Hoseok Lee, and lines in their own language for Midtbø, Garnbret, Ondra, Schubert and Megos. **Music: Shuffle / In order**, a button after the track's name and **♪ Shuffle** in the ⋮ menu. **Hooray:** people clapping with a few whistles, no voices any more (they sounded creepy); a chime or none in Set up. **A note when a newer version is out**, on the start screen, from one small request to GitHub a day, with a switch in Set up. **Tutorials:** the Walkthrough has you tap Shuffle / In order and move the coach, and tells of the features it had left out (the editor's Feet only, Jugs on and Beta, Copy onto the mixed wall, the endless route's Go now, Slower and Faster, and more); the Tutorial names Sort, the menu behind a problem's name, the ⋮ menu, the Walkthrough and Help. |
 | `release-1.29` | 4.24 (code 52) | **The coach's knees.** The legs bend as a climber's do on a steep wall, the knees close under the body; the hand goes first and the feet step up after it. A foot takes a hold only where the knee is in a natural place; for a high foothold the coach leans over to its other side, and where that doesn't do, the leg swings down smoothly and hangs straight (a flag). **☰ Menu** is now the button at the top left: from an AI problem, a game, the endless climb or a problem it goes back to all the tools, with the list of climbs under them; it asks first where something would be lost. **The wall is chosen on the start screen**, with the Wall button beside Begin, and the AI setter builds on the wall you are on. **Walkthrough:** it could go on with its steps while the start screen stayed up (after Skip, or Begin tapped early); now the app goes to the screen each step is about |
+| `release-1.30` | 4.25 (code 53) | **The climbing coach is in front of everything:** on a beta and on an endless climb it covers the row numbers, legend and buttons it leans over, where before it went behind them. **No coach and no speech bubbles on the start screen;** the coach comes, and greets you, with **Begin**. **∞ Climb:** across the top a hand goes four columns a move, twice as far as before, so it takes about 3 hand holds instead of 5 on one board and 7 instead of 13 on the mixed wall |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases

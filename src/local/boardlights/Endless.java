@@ -25,8 +25,9 @@ import java.util.Random;
  * under the new place lights first and the hand moves after it.</li>
  * <li>Across the top the hands are on the top row and the feet on holds of their own well
  * under them, about six rows down (FEET_UNDER): first two low foot holds light, then lead hand,
- * other hand, a foot hold further along, and again. A hand goes on two columns at a time
- * (ACROSS_STEP).</li>
+ * other hand, a foot hold further along, and again. A hand goes on four columns at a time
+ * (ACROSS_STEP), so a foot hold lights between the two hand moves as well where the climber
+ * would otherwise leave the feet behind (sooner on the easier grades).</li>
  * <li>Going down the feet lead: the new hold is a foot hold under the feet, the upper foot hold
  * becomes the hold of the higher hand, and the highest hand hold goes out. A foot hold under
  * row 4 is never taken by a hand. When the feet are at the bottom and the hands on rows 4 to 6,
@@ -74,8 +75,8 @@ class Endless {
     static final float HAND_FLOOR = 3.4f, HAND_STOP = 6.1f;
     /** Across the top the foot holds are this many rows under the top row: about, at least, at most. */
     static final float FEET_UNDER = 6.5f, FEET_UNDER_MIN = 5f, FEET_UNDER_MAX = 8.5f;
-    /** ... and a hand goes this many columns on at a move. */
-    static final float ACROSS_STEP = 2f;
+    /** ... and a hand goes this many columns on at a move (two, up to 4.24), the hands never further apart than this. */
+    static final float ACROSS_STEP = 4f, ACROSS_SPAN = 5.3f;
 
     /** The easiest grade of the usual setter: 5+ at 25 degrees, 6A+ at 40. */
     static int base(int angle) {
@@ -590,7 +591,7 @@ class Endless {
         phase = ACROSS;
         kicker = false;
         plan = null;
-        footEarly = false;
+        footFor = -1;
         // To the side that is furthest away.
         dir = (hands[0].x + hands[1].x) / 2 <= (minX + maxX) / 2 ? 1 : -1;
         atEdge = false;
@@ -598,6 +599,7 @@ class Endless {
         stuck = 0;
         settle = 0;
         walked = false;
+        arrived = false;
     }
 
     /** The way up that has just reached the top, graded as a problem: two start holds, the rest, the top one. */
@@ -827,7 +829,7 @@ class Endless {
         final int lead = dir > 0 ? 1 : 0, trail = 1 - lead;
         final float band = top - 2.6f;
         // One hand at the far side is enough: down from here.
-        if (atEdge) return null;
+        if (atEdge) return arrive();
         // A hand that is still under the top row comes up first.
         if (hands[trail].y < band || hands[lead].y < band) {
             int m = hands[trail].y < band ? trail : lead;
@@ -851,18 +853,12 @@ class Endless {
         }
         for (int tries = 0; tries < 3; tries++) {
             if (seq == 0) {
-                if (atEdge) return null;                        // there: down from here
-                if (feetShown && !footEarly && feetBehind()) {
-                    // The feet would be left behind by the next reach: a hold for them first.
-                    Step fs = acrossFootStep();
-                    if (fs != null) {
-                        footEarly = true;
-                        return fs;
-                    }
-                }
+                if (atEdge) return arrive();                    // there: down from here
+                Step fs = acrossFootFirst();
+                if (fs != null) return fs;
                 if (dir * (hands[lead].x - hands[trail].x) > 2.4f) {
                     // The other hand is a long way behind (as it is off the way up): it comes along
-                    // first, so that the leading hand can reach on two columns.
+                    // first, so that the leading hand can reach on the whole way.
                     Maker.Spot t = acrossHand(trail, lead);
                     if (t != null) return acrossStep(trail, t, lead);
                 }
@@ -875,14 +871,16 @@ class Endless {
                 // Nothing in reach: the other hand comes closer first. Twice over: no further that way.
                 if (++stuck >= 2) atEdge = true;
             } else if (seq == 1) {
+                Step fs = acrossFootFirst();
+                if (fs != null) return fs;
                 Maker.Spot s = acrossHand(trail, lead);
                 seq = feetShown ? 2 : 0;
                 if (s != null) return acrossStep(trail, s, lead);
             } else {
                 seq = 0;
                 // (Not when the feet went ahead of the hands this time round.)
-                boolean early = footEarly;
-                footEarly = false;
+                boolean early = footFor >= 0;
+                footFor = -1;
                 Step fs = early ? null : acrossFootStep();
                 if (fs != null) return fs;
             }
@@ -890,11 +888,27 @@ class Endless {
         return null;
     }
 
-    /** Whether the next reach along the top would leave no foot hold under the climber (sooner on the easier grades). */
-    private boolean feetBehind() {
-        float next = (hands[0].x + hands[1].x) / 2 + dir * 1.2f;
-        for (Maker.Spot f : feet) if (f.y <= top - 2.9f && Math.abs(f.x - next) <= footTol) return false;
-        return true;
+    /** A hold for the feet before the hand move that is due, when that would leave none under the climber (sooner on the easier grades); null when the hand can go. */
+    private Step acrossFootFirst() {
+        if (!feetShown || footFor == seq) return null;
+        // Where the climber is after the move: the middle between the hands goes half as far as the hand.
+        if (footUnder((hands[0].x + hands[1].x) / 2 + dir * ACROSS_STEP / 2, Math.min(footTol, 2f) + 0.4f)) return null;
+        Step fs = acrossFootStep();
+        if (fs != null) footFor = seq;
+        return fs;
+    }
+
+    /** At the far side: a hold for the feet under the climber, if they are still on their way there; then null: down from here. */
+    private Step arrive() {
+        if (!feetShown || arrived) return null;
+        arrived = true;
+        return footUnder((hands[0].x + hands[1].x) / 2 + dir * 0.5f, 1.3f) ? null : acrossFootStep();
+    }
+
+    /** Whether a foot hold of the traverse is no further than this to the side of a place. */
+    private boolean footUnder(float x, float side) {
+        for (Maker.Spot f : feet) if (f.y <= top - 2.9f && Math.abs(f.x - x) <= side) return true;
+        return false;
     }
 
     /** Whether a foot hold is one of the low ones that carry the traverse. */
@@ -934,7 +948,9 @@ class Endless {
     }
 
     private int handOf, stuck, settle, landing;
-    private boolean footEarly, walked;
+    private boolean walked, arrived;
+    /** The hand move of the traverse (seq) that a foot hold has lit ahead of, this time round; -1 for none. */
+    private int footFor = -1;
 
     private Step acrossStep(int m, Maker.Spot s, int lead) {
         Step st = hand(m, s, ACROSS, false);
@@ -944,18 +960,22 @@ class Endless {
 
     /**
      * A hold on the top row for a hand: the leading hand reaches on, the other comes along behind
-     * it, each two columns at a move (so the hands are side by side, then three apart, and again).
-     * One column, or three, only where the row has nothing at two: a gap, or the far side.
+     * it, each four columns at a move (so the hands are side by side, then five apart, and again).
+     * Less where the hands were further apart to begin with, where the row has a gap, or at the
+     * far side.
      */
     private Maker.Spot acrossHand(final int m, final int lead) {
         final Maker.Spot from = hands[m], stay = hands[1 - m];
         handOf = m;
+        // As far as a hand goes: up to the far side and no further from the other hand than ACROSS_SPAN; the other comes up beside the leading one.
+        final float gap = dir * (hands[lead].x - hands[1 - lead].x);
+        final float want = Math.max(1f, Math.min(ACROSS_STEP, m == lead ? Math.min(ACROSS_SPAN - gap, dir * ((dir > 0 ? maxX : minX) - from.x)) : gap - 1f));
         return choose((c, e, relax) -> {
             // The top row; a row or two under it where the top has nothing in reach.
             if (c.y < top - (relax == 0 ? 1.6f : relax < 3 ? 2.6f : 4.2f)) return Float.NaN;
             float span = dist(c, stay);
             // Along a row of holds the hands can be further apart than on the way down.
-            if (span > Math.max(cap(false, relax), 4.3f) || crosses(m, c, stay)) return Float.NaN;
+            if (span > Math.max(cap(false, relax), ACROSS_SPAN) || crosses(m, c, stay)) return Float.NaN;
             // Never level with the feet.
             for (Maker.Spot f : feet) if (c.y < f.y + 1f) return Float.NaN;
             // Always onward; a hand that comes up from under the top row may come straight up.
@@ -965,8 +985,8 @@ class Endless {
             if (m == lead ? ahead < 0.4f : ahead > -0.4f) return Float.NaN;
             float k = 0.9f * e + 0.4f * grip(c, stay) + 0.3f * (top - c.y);
             if (under) return k + 0.3f * sq(span / 3f) - (m == lead ? 0.3f : 0.15f) * Math.min(adv, 2.5f);
-            if (relax < 2 && adv < ACROSS_STEP - 0.6f) return Float.NaN;
-            return k + 0.6f * Math.abs(adv - ACROSS_STEP);
+            if (relax < 2 && adv < want - (relax == 0 ? 0.6f : 1.1f)) return Float.NaN;
+            return k + 0.6f * Math.abs(adv - want);
         }, 0.08f);
     }
 
@@ -976,7 +996,8 @@ class Endless {
      */
     private Maker.Spot acrossFoot() {
         final float cx = (hands[0].x + hands[1].x) / 2, lowHand = Math.min(hands[0].y, hands[1].y);
-        final float want = cx + dir * (lowFeet() == 0 ? -0.3f : 1f);
+        // (Setting off: one foot hold under the climber, one a little further on. After that they go on with the hands.)
+        final float want = cx + dir * (lowFeet() == 0 ? -0.3f : lowFeet() == 1 ? 1f : arrived ? 0.5f : 1.5f);
         return choose((c, e, relax) -> {
             float under = top - c.y;
             if (c.y > lowHand - 1.5f) return Float.NaN;

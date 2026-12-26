@@ -193,11 +193,10 @@ public class BoardView extends View {
     private long climbSince;
     private final long climbBorn = android.os.SystemClock.uptimeMillis();
     private final CoachLayer.CanvasPen climbPen = new CoachLayer.CanvasPen();
-    private Coach.Stance climbA, climbB;
+    private Coach.Stance climbA, climbB, climbDrawn;
     private float climbT;
-    private final float[] climbHead = new float[2];
-    private boolean climbHeadKnown;
-    private long climbHeadAt;
+    /** The layer over the whole screen: it draws the climbing coach, above everything (climbOver). */
+    private View over;
     /** For a test's picture: nothing moves, a step is shown as it ends. */
     static boolean climbStill;
     // On an endless climb the route comes hold by hold, and so do the coach's stances (climbLive).
@@ -233,7 +232,6 @@ public class BoardView extends View {
         liveChain = null;
         liveKey = "";
         climbA = climbB = null;
-        climbHeadKnown = false;
         climbAt = climbFrom = -1;
         if (c == null || tokens == null || tokens.isEmpty() || problem == null) {
             if (was) invalidate();
@@ -439,15 +437,50 @@ public class BoardView extends View {
         invalidate();
     }
 
-    /** Where the climbing coach's head is, in the window (for its speech bubble); false when nobody climbs. */
-    public boolean climberHead(float[] xy) {
-        // Only while the climber is being drawn: a board that is behind another screen draws nothing.
-        if (climber == null || !climbHeadKnown || android.os.SystemClock.uptimeMillis() - climbHeadAt > 1200) return false;
-        int[] at = new int[2];
-        getLocationInWindow(at);
-        xy[0] = at[0] + climbHead[0];
-        xy[1] = at[1] + climbHead[1];
+    /** The layer that draws the climbing coach (it calls climbOver): told whenever the board changes, so that the two move together. */
+    void climbLayer(View v) {
+        over = v;
+    }
+
+    @Override
+    public void invalidate() {
+        super.invalidate();
+        if (over != null) over.invalidate();
+    }
+
+    /**
+     * Draws the climbing coach on the layer over the whole screen: a coach that leans past the
+     * board's edge covers what is beside it. False when nobody climbs, or the board is not to be seen.
+     *
+     * @param x    where this view is on that layer
+     * @param head filled in: the top of the coach's head on that layer, for its speech bubble
+     */
+    boolean climbOver(Canvas canvas, float x, float y, float[] head) {
+        // (A test draws the screen without showing it.)
+        if (climber == null || cell <= 0 || (climbStill ? getParent() == null : !isShown())) return false;
+        climbFrame();
+        if (climbB == null) return false;
+        // The kicker shows which holds the feet are on: the board follows when the coach gets to another stance.
+        if (climbB != climbDrawn) super.invalidate();
+        Coach.Pose p = climber.pose(climbA, climbB, climbT, climbStill ? 0.4f : (android.os.SystemClock.uptimeMillis() - climbBorn) / 1000f);
+        float s = cell / Coach.HOLE;
+        canvas.save();
+        canvas.translate(x, y);
+        // Zoomed in, only a part of the wall is in the view: the rest of the coach stays outside, as the wall does.
+        if (zoom > 1.01f) canvas.clipRect(0, 0, getWidth(), getHeight());
+        canvas.translate(panX, panY);
+        canvas.scale(zoom, zoom);
+        climbPen.canvas = canvas;
+        climber.draw(climbPen, p, ox, oy, s);
+        canvas.restore();
+        head[0] = x + panX + zoom * (ox + p.x[Coach.HEAD] * s);
+        head[1] = y + panY + zoom * (oy + (p.y[Coach.HEAD] - climber.headRy * 1.4f) * s);
         return true;
+    }
+
+    /** How long the picture climbOver drew stays as it is, in ms: longer for a coach that hangs still. */
+    int climbPause() {
+        return climbB != null && (live || climbAt >= 0) && climbT >= 1 && climbB.feet() == 2 ? 250 : 33;
     }
 
     /** How long one move takes when it is shown by itself: the hand goes, then the feet follow. */
@@ -505,30 +538,6 @@ public class BoardView extends View {
         climbA = climb.get(first + at);
         climbB = climb.get(first + at + 1);
         climbT = Math.min(1f, (tt - at * (move + hold)) / move);
-    }
-
-    private void drawClimber(Canvas canvas) {
-        if (climbB == null) return;
-        long now = android.os.SystemClock.uptimeMillis();
-        Coach.Pose p = climber.pose(climbA, climbB, climbT, climbStill ? 0.4f : (now - climbBorn) / 1000f);
-        float s = cell / Coach.HOLE, l = Float.MAX_VALUE, t = Float.MAX_VALUE, r = -Float.MAX_VALUE, b = -Float.MAX_VALUE;
-        for (int i = 0; i < Coach.JOINTS; i++) {
-            l = Math.min(l, p.x[i]);
-            r = Math.max(r, p.x[i]);
-            t = Math.min(t, p.y[i]);
-            b = Math.max(b, p.y[i]);
-        }
-        float pad = 45 * s;
-        // A little of the board shows through, so the holds under the coach can still be found.
-        int layer = canvas.saveLayerAlpha(ox + l * s - pad, oy + t * s - pad, ox + r * s + pad, oy + b * s + pad, 228);
-        climbPen.canvas = canvas;
-        climber.draw(climbPen, p, ox, oy, s);
-        canvas.restoreToCount(layer);
-        climbHead[0] = panX + zoom * (ox + p.x[Coach.HEAD] * s);
-        climbHead[1] = panY + zoom * (oy + (p.y[Coach.HEAD] - climber.headRy * 1.4f) * s);
-        climbHeadKnown = true;
-        climbHeadAt = now;
-        if (!climbStill) postInvalidateDelayed((live || climbAt >= 0) && climbT >= 1 && climbB.feet() == 2 ? 250 : 33);
     }
 
     /** Where the board's panel is drawn inside this view, the kicker with it: its sides are what a coach climbs. False before the first draw. */
@@ -914,6 +923,7 @@ public class BoardView extends View {
             return;
         }
         climbFrame();
+        climbDrawn = climbB;
         if (kickerShown || climber != null) drawKicker(canvas, sets, rows);
         drawSpots(canvas, sets, rows);
         if (problem != null && !dark) {
@@ -921,7 +931,6 @@ public class BoardView extends View {
             drawHolds(canvas, problem.moves, 1);
             drawHolds(canvas, problem.end, 2);
             drawHolds(canvas, problem.feet, 3);
-            if (climbB != null) drawClimber(canvas);
             if (beta != null) drawBeta(canvas);
         }
     }

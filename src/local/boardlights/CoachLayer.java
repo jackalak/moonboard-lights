@@ -75,9 +75,13 @@ final class CoachLayer extends View {
         }
     }
 
-    /** Where the climbing coach's head is, in the window; false when no coach is on the wall. */
+    /** The board, for the coach that climbs on it. */
     interface Wall {
-        boolean head(float[] xy);
+        /** Draws the climbing coach here, over everything, and says where its head is; false when no coach is on the wall. x, y: where this layer is in the window. */
+        boolean climb(Canvas canvas, int x, int y, float[] head);
+
+        /** How long that picture stays as it is, in ms. */
+        int pause();
     }
 
     /** The climb that is up, for the coach to go through on the ground. */
@@ -138,6 +142,8 @@ final class CoachLayer extends View {
     private final RectF hit = new RectF();
     private final int[] onScreen = new int[2];
     private boolean onWall;
+    // On the start screen there is no coach. One that was chosen there says its first line when the app itself is in front.
+    private boolean away, greetLater;
     private StaticLayout bubble;
     private String bubbleWords;
     private int bubbleWide;
@@ -163,14 +169,36 @@ final class CoachLayer extends View {
         coach = c;
         long now = SystemClock.uptimeMillis();
         talk.coach(c, now);
-        if (c != null && greet) talk.say(now);
+        greetLater = c != null && greet && away;
+        if (c != null && greet && !away) talk.say(now);
         placed = false;
         walking = false;
         mine = carried = down = false;
         act = NONE;
         nextAct = now + pause();
-        setVisibility(c == null ? GONE : VISIBLE);
+        setVisibility(c == null || away ? GONE : VISIBLE);
         invalidate();
+    }
+
+    /** The start screen is in front (true): no coach and no speech bubble on it. Back in the app the coach is at its usual place. */
+    void away(boolean start) {
+        if (start == away) return;
+        away = start;
+        long now = SystemClock.uptimeMillis();
+        home();
+        // Nothing half said, and no waiting line that is due at once.
+        talk.coach(coach, now);
+        bubbleWords = null;
+        cheerUntil = 0;
+        if (act != NONE) {
+            act = NONE;
+            nextAct = now + pause();
+        }
+        if (!away && greetLater) {
+            greetLater = false;
+            if (coach != null) talk.say(now);
+        }
+        setVisibility(coach == null || away ? GONE : VISIBLE);
     }
 
     Coach coach() {
@@ -199,14 +227,14 @@ final class CoachLayer extends View {
 
     /** The screen shows something else now (the list, the filters, the start screen, turned round): the coach is back at its usual place. */
     void home() {
-        boolean away = mine || carried || act >= TO_WALL;
+        boolean elsewhere = mine || carried || act >= TO_WALL;
         mine = carried = down = false;
         removeCallbacks(pick);
         if (act >= MIME) {
             act = NONE;
             nextAct = SystemClock.uptimeMillis() + pause();
         }
-        if (away) {
+        if (elsewhere) {
             placed = false;
             walking = false;
         }
@@ -661,22 +689,21 @@ final class CoachLayer extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (coach == null || getWidth() == 0) return;
+        if (coach == null || away || getWidth() == 0) return;
         long now = SystemClock.uptimeMillis();
         paint(canvas, now);
         // It moves: the next picture follows.
-        if (!fixed) postInvalidateDelayed(walking || carried || act != NONE || bubbleWords != null || now < cheerUntil ? 33 : 80);
+        if (!fixed) postInvalidateDelayed(onWall ? wall.pause() : walking || carried || act != NONE || bubbleWords != null || now < cheerUntil ? 33 : 80);
     }
 
     private void paint(Canvas canvas, long now) {
         String say = fixed ? fixedWords : talk.now(now);
         float t = fixed ? 1.3f : (now - born) / 1000f;
-        boolean climbing = wall != null && wall.head(head);
-        onWall = climbing;
-        if (climbing) {
+        getLocationInWindow(place);
+        onWall = wall != null && wall.climb(canvas, place[0], place[1], head);
+        if (onWall) {
             hit.setEmpty();
-            getLocationInWindow(place);
-            if (say != null) bubble(canvas, say, head[0] - place[0], head[1] - place[1]);
+            if (say != null) bubble(canvas, say, head[0], head[1]);
             else bubbleWords = null;
             return;
         }
@@ -797,7 +824,7 @@ final class CoachLayer extends View {
 
     /** A test's picture: the layer as it would lie over this screen of this size. */
     void drawFor(Canvas canvas, View over, int w, int h) {
-        if (coach == null) return;
+        if (coach == null || away) return;
         View was = scene;
         scene = over;
         layout(0, 0, w, h);
