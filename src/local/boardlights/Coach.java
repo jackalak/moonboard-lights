@@ -178,8 +178,8 @@ final class Coach {
                             l("Try harder!"), l("Stay psyched!")),
             new Coach("Ben Moon", false, 175, 64, 3, 2)
                     .looks(FAIR, SHORT, 0xFF8E6B3C, STUBBLE)
-                    .wears(TANK, 0xFFF3F3F0, TIGHTS, 0xFFE2388F, 0xFF2ECBD6, 0xFFF2D31F)
-                    .says("Lean and wiry, bright tights",
+                    .wears(TANK, 0xFFFFDD1A, TIGHTS, 0xFFF5C400, 0xFF26262B, 0xFF26262B)
+                    .says("Lean and wiry, all in yellow",
                             l("You are weak."), l("This is not soft."), l("Like my holds?"), l("Train hard, climb harder.")),
             // No height or weight of his is published: shorter than Daniel Woods and lighter than Alex Megos, by one who has seen them.
             new Coach("Hoseok Lee", false, 165, 54, 4, 3)

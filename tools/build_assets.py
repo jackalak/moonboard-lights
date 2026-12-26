@@ -16,11 +16,14 @@ Writes into assets/:
 """
 import gzip, os, re, sqlite3, sys
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
+from scipy import ndimage
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sharp
 
 CACHE = sys.argv[1]
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets')
-CELL = 56          # pixels per hold in the app pictures
+CELL = 96          # pixels per hold in the app pictures (the source has about 50)
 COLS = 'ABCDEFGHIJK'
 
 # board key -> (layout id, picture folder, rows)
@@ -66,30 +69,49 @@ def hold_name(hid, rows):
     return f"{COLS[c]}{r}" if 1 <= r <= rows else None
 
 
+def bolts(cover, rows):
+    """Colours and coverage of what shows through the small holes in the holds: the bolt in the
+    middle of each hold, and its screws. (The big holes of the ring-shaped holds stay open.)"""
+    h, w = cover.shape
+    holes, n = ndimage.label(cover < 0.5)
+    rgb, a = np.zeros((h, w, 3), np.float32), np.zeros((h, w), np.float32)
+    yy, xx = np.mgrid[0:h, 0:w]
+    sizes = np.bincount(holes.ravel())
+    for i, box in enumerate(ndimage.find_objects(holes), 1):
+        if box is None or not 2 < sizes[i] < 0.03 * CELL * CELL:
+            continue
+        cy, cx = (box[0].start + box[0].stop) / 2, (box[1].start + box[1].stop) / 2
+        r = max(box[0].stop - box[0].start, box[1].stop - box[1].start) / 2 + CELL * 0.02
+        s = (slice(max(0, int(cy - r - 2)), int(cy + r + 3)), slice(max(0, int(cx - r - 2)), int(cx + r + 3)))
+        d = np.hypot(yy[s] + 0.5 - cy, xx[s] + 0.5 - cx)
+        middle = np.hypot(cx / CELL - round(cx / CELL), cy / CELL - round(cy / CELL)) < 0.12 and r > CELL * 0.06
+        shade = np.full(d.shape, 60.0)
+        if middle:                                         # a steel bolt head with its socket
+            rim = 168 - 40 * (yy[s] + 0.5 - cy) / r
+            shade = np.interp(d / r, (0, 0.38, 0.55, 0.62), (34, 34, 96, 0)) + rim * np.interp(d / r, (0.55, 0.62), (0, 1))
+        rgb[s] = np.where((d < r)[..., None], np.dstack([shade, shade, shade + (4 if middle else 0)]), rgb[s])
+        a[s] = np.maximum(a[s], np.clip(r - d + 0.5, 0, 1))
+    return rgb, a
+
+
 def picture(folder, fname, rows):
     """One hold set, moved onto the app's frame: half a hold of margin round an 11 x rows grid."""
     im = Image.open(os.path.join(CACHE, 'sets', f'{folder}__{fname}.png')).convert('RGBA')
     W, H = im.size
     lm, rm, tm, bm = GRID[rows]
     cw, ch = W * (1 - lm - rm) / 11, H * (1 - tm - bm) / rows
-    ow, oh = (11 + 1) * CELL, (rows + 1) * CELL
-    # output (X, Y) -> source: x = W*lm + (X/CELL - 0.5) * cw
-    a = np.asarray(im).astype(np.float32)
-    a[..., :3] *= a[..., 3:4] / 255.0                      # premultiply, so edges don't go dark
-    pm = Image.fromarray(a.clip(0, 255).astype(np.uint8), 'RGBA')
-    out = pm.transform((ow, oh), Image.AFFINE,
-                       (cw / CELL, 0, W * lm - 0.5 * cw, 0, ch / CELL, H * tm - 0.5 * ch), Image.BICUBIC)
-    o = np.asarray(out).astype(np.float32)
-    alpha = o[..., 3]
-    # A soft dark edge round every hold, so yellow, white and wooden holds show on any background.
-    halo = np.asarray(Image.fromarray(alpha.astype(np.uint8)).filter(ImageFilter.MaxFilter(5))
-                      .filter(ImageFilter.GaussianBlur(2.2))).astype(np.float32) * 0.62
-    oa = alpha + halo * (1 - alpha / 255.0)
-    rgb = o[..., :3]                                       # premultiplied hold over black halo
-    with np.errstate(divide='ignore', invalid='ignore'):
-        rgb = np.where(oa[..., None] > 0, rgb * 255.0 / np.maximum(oa[..., None], 1), 0)
-    res = np.dstack([rgb.clip(0, 255), oa.clip(0, 255)]).astype(np.uint8)
-    return Image.fromarray(res, 'RGBA')
+    size = ((11 + 1) * CELL, (rows + 1) * CELL)
+    box = [2 * v for v in (W * lm - 0.5 * cw, H * tm - 0.5 * ch, W * lm + 11.5 * cw, H * tm + (rows + 0.5) * ch)]
+    big, over = sharp.twice(im)
+
+    def frame(a):
+        return np.asarray(Image.fromarray(a, 'F').resize(size, Image.LANCZOS, box=box))
+    rgb = np.dstack([frame(big[..., i].copy()) for i in range(3)])
+    cover = frame(over).clip(0, 1)
+    b_rgb, b_a = bolts(cover, rows)
+    full = cover + b_a * (1 - cover)
+    rgb = (rgb * cover[..., None] + b_rgb * (b_a * (1 - cover))[..., None]) / np.maximum(full, 1e-4)[..., None]
+    return sharp.to_image(rgb, full, sharp.shadow(full, CELL))
 
 
 def main():
@@ -102,7 +124,7 @@ def main():
                 f.write(f"{hold_name(hid, rows)}\t{sid}\t{SETS[sid][0]}\n")
         for sid in sorted(set(t.values())):
             p = os.path.join(OUT, f'holds_{key}_{sid}.webp')
-            picture(folder, SETS[sid][1], rows).save(p, 'WEBP', quality=84, method=6)
+            picture(folder, SETS[sid][1], rows).save(p, 'WEBP', quality=90, method=6)
             total += os.path.getsize(p)
     print('pictures', total // 1024, 'KB')
 

@@ -4,7 +4,7 @@
  * update shows at once) and from the copy kept here when there is none; the problem lists and
  * pictures, which only change with a release, come from the copy.
  */
-var VERSION = 'board-lights-web-1';
+var VERSION = 'board-lights-web-3';
 var SHELL = ['./', 'index.html', 'app.css', 'core.js', 'ble.js', 'app.js', 'manifest.webmanifest',
     'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 

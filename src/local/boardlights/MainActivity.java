@@ -199,7 +199,10 @@ public class MainActivity extends Activity {
         for (String k : prefs.getStringSet("unsynced", java.util.Collections.<String>emptySet())) unsynced.put(k, 1);
         setup = savedSetup();
 
+        Edges.back(this, this::onBackPressed);
         buildUi();
+        Edges.fit(findViewById(android.R.id.content));
+        barColor();
         loadSetup(setup);
         // A fresh start opens on the start screen; coming back to where you were doesn't.
         if (saved == null && !welcomed) showWelcome();
@@ -303,10 +306,16 @@ public class MainActivity extends Activity {
         Welcome.wall(wallName());
         addContentView(welcome, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         placeCoach();
+        barColor();
         newerNote();
         // The walkthrough's card stays on top of it.
         if (guide != null) guide.bringToFront();
         syncMusic();
+    }
+
+    /** Behind the status and navigation bars: black around the start screen, the app's own grey elsewhere. */
+    private void barColor() {
+        Edges.bars(this, welcome != null ? Color.BLACK : Color.rgb(245, 245, 247));
     }
 
     // ---- the coach: a cartoon climber that stands on the screen, says things, and climbs the beta (Coach, CoachLayer)
@@ -501,6 +510,9 @@ public class MainActivity extends Activity {
         };
     }
 
+    static final String COACH_FUN = "Just for fun! Any resemblance to the real climbers is all in good fun and doesn't reflect "
+            + "how awesome they are in real life.";
+
     /** Which coach, or none. */
     private void pickCoach() {
         final int n = Coach.ALL.length;
@@ -508,6 +520,14 @@ public class MainActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(8), dp(4), dp(8), dp(4));
+        // The first thing the list says.
+        TextView fun = new TextView(this);
+        fun.setText(COACH_FUN);
+        fun.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        fun.setTypeface(Typeface.DEFAULT_BOLD);
+        fun.setPadding(dp(8), dp(2), dp(8), dp(8));
+        fun.setTag("coachFun");
+        col.addView(fun);
         TextView note = new TextView(this);
         note.setText("Once you are in the app (not on the start screen), your coach stands where there is room and says something every 10 to 60 seconds. It cheers when "
                 + "you log a send, stretches, shakes out, walks about, climbs up the side of the board, and goes through the hand "
@@ -785,6 +805,7 @@ public class MainActivity extends Activity {
         if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
         Welcome.release(v);
         placeCoach();
+        barColor();
         syncMusic();
         askForBox();
     }
@@ -836,6 +857,17 @@ public class MainActivity extends Activity {
     //       [--ez menu true: then a tap on the Menu button] [--es board gym:mini2025] [--es do problem|edit|ai|message] [--ei wait 2500]
     // The picture goes to the app's folder under Android/data on the shared storage.
     private int testW, testH;
+    private int testDpi;            // the screen's own, while a test picture is drawn finer or coarser
+    private boolean testClean;      // a test picture without the notes about the lights
+
+    /** For a picture finer than this screen: the app's own sizes only, no setting of the device. 0 = as it was. */
+    private void testDensity(int dpi) {
+        Configuration c = new Configuration(getResources().getConfiguration());
+        if (testDpi == 0) testDpi = c.densityDpi;
+        c.densityDpi = dpi > 0 ? dpi : testDpi;
+        if (dpi <= 0) testDpi = 0;
+        getResources().updateConfiguration(c, getResources().getDisplayMetrics());
+    }
     private boolean testing;        // the filters chosen for a test aren't remembered
     private boolean testKeep;       // this test is about keeping an unsaved problem
     private boolean testUnsave;     // what this test saves is taken out again, and is not backed up
@@ -858,6 +890,8 @@ public class MainActivity extends Activity {
         if (in.getStringExtra("name") != null) prefs.edit().putString("userName", in.getStringExtra("name")).apply();
         testW = Math.min(2000, in.getIntExtra("w", 0));
         testH = Math.min(2000, in.getIntExtra("h", 0));
+        testClean = in.getBooleanExtra("clean", false);
+        if (in.hasExtra("dpi")) testDensity(Math.min(480, in.getIntExtra("dpi", 0)));
         String b = in.getStringExtra("board");
         if (b != null && b.contains(":")) {
             String key = b.substring(b.indexOf(':') + 1);
@@ -1054,7 +1088,7 @@ public class MainActivity extends Activity {
                 } else if (act.equals("kicker")) {
                     // the kicker's strip, with two of its holds marked for the feet
                     if (!shown.isEmpty()) select(shown.get(Math.min(3, shown.size() - 1)));
-                    board.setKicker(true, new java.util.HashSet<>(java.util.Arrays.asList("A1", "A2", "B6")));
+                    board.setKicker(true, new java.util.HashSet<>(java.util.Arrays.asList("A1", "A12", "B16")));
                 } else if (act.equals("dlg:album")) {
                     testDialogView = null;
                     pickAlbum();
@@ -1158,6 +1192,8 @@ public class MainActivity extends Activity {
                             refilterNow();
                         }
                         testW = testH = 0;
+                        testClean = false;
+                        if (testDpi != 0) testDensity(0);
                         rebuildUi();
                     }, in.getBooleanExtra("guess", false) ? 6000 : 700);
                 }, wait);
@@ -1169,7 +1205,8 @@ public class MainActivity extends Activity {
     private void drawScreen(String name) {
         if (destroyed) return;
         Configuration c = getResources().getConfiguration();
-        int w = dp(testW > 0 ? testW : c.screenWidthDp), h = dp(testH > 0 ? testH : c.screenHeightDp);
+        int[] room = Edges.room(this, c);
+        int w = dp(testW > 0 ? testW : room[0]), h = dp(testH > 0 ? testH : room[1]);
         final View root = welcome != null ? welcome : this.root;
         root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
@@ -1326,15 +1363,22 @@ public class MainActivity extends Activity {
     // phone:   a small upright screen: the rows of buttons are arranged to fit its width.
     // compact: not much height (a phone on its side): the top of the screen is one row.
 
-    private boolean phone, compact, twoPane, pages;
+    // tall:    an upright screen wider than a phone (a tablet held upright, an opened Fold): the board in the
+    //          middle and as large as the screen allows, the buttons at both sides of it or above and under it.
+    private boolean phone, compact, twoPane, pages, tall;
+    private int screenH;
+    private boolean builtTwoPane;       // the screen that is up was built with the list and the board side by side
 
     private void measureScreen(Configuration c) {
-        int w = testW > 0 ? testW : c.screenWidthDp, h = testH > 0 ? testH : c.screenHeightDp;
+        int[] room = Edges.room(this, c);
+        int w = testW > 0 ? testW : room[0], h = testH > 0 ? testH : room[1];
         screenW = w;
+        screenH = h;
         twoPane = w >= 560 && w > h;
         phone = !twoPane && Math.min(w, h) < 520;
         compact = h < 480;
         pages = !twoPane;
+        tall = !twoPane && !phone;
     }
 
     // ------------------------------------------------------------------------- UI
@@ -1363,6 +1407,12 @@ public class MainActivity extends Activity {
     private void buildUi() {
         measureScreen(getResources().getConfiguration());
         builtDpi = getResources().getConfiguration().densityDpi;
+        if (builtTwoPane && pages && (picking != 0 || betaMoves != null || betaEdit != null)) {
+            // Turned upright in the middle of a game, an endless climb or a beta: its board stays up, not the list.
+            showingProblem = true;
+            if (picking != 0) pickFromList = true;
+        }
+        builtTwoPane = twoPane;
         sentButtons.clear();
         favButtons.clear();
         root = new LinearLayout(this);
@@ -1516,9 +1566,14 @@ public class MainActivity extends Activity {
             actionRow = two;
             chrome.addView(two);
         } else {
-            if (!phone && screenW < 700) {
+            if (tall && screenW < 780) {
                 // A tablet upright: a little tighter and they all fit.
-                for (int i = 0; i < count; i++) actions.getChildAt(i).setPadding(dp(8), dp(8), dp(8), dp(8));
+                for (int i = 0; i < count; i++) {
+                    TextView b = (TextView) actions.getChildAt(i);
+                    b.setPadding(dp(6), dp(8), dp(6), dp(8));
+                    b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                    ((LinearLayout.LayoutParams) b.getLayoutParams()).setMargins(dp(2), dp(3), dp(2), dp(3));
+                }
             }
             HorizontalScrollView hs = new HorizontalScrollView(this);
             hs.setHorizontalScrollBarEnabled(false);
@@ -1589,7 +1644,7 @@ public class MainActivity extends Activity {
         infoText.setOnClickListener(v -> {
             if (current != null && !editing && messageText == null) onLongPress(current);
             else if (editing && editingOriginal == null && aiLast != null && !aiNote.isEmpty()) {
-                // A phone only has room for the first line: the hands and the feet are here.
+                // Above the board is only the first line: the hands and the feet are here.
                 new Dlg(this).setMessage(aiNote).setPositiveButton("OK", null).show();
             }
         });
@@ -1607,9 +1662,14 @@ public class MainActivity extends Activity {
         stopButton.setVisibility(View.GONE);
         boardCol.addView(stopButton, new LinearLayout.LayoutParams(-1, -2));
         board = new BoardView(this);
-        LinearLayout boardRow = new LinearLayout(this);
+        LinearLayout boardRow = new BoardRow();
         boardRow.setOrientation(LinearLayout.HORIZONTAL);
+        colL = column();
+        colR = column();
+        boardRow.addView(colL, new LinearLayout.LayoutParams(dp(COL_MIN), -1));
         boardRow.addView(board, new LinearLayout.LayoutParams(0, -1, 1));
+        boardRow.addView(colR, new LinearLayout.LayoutParams(dp(COL_MIN), -1));
+        problemColumns();
         // Beside the board when there's width to spare ...
         sideCol = new LinearLayout(this);
         sideCol.setOrientation(LinearLayout.VERTICAL);
@@ -1624,11 +1684,6 @@ public class MainActivity extends Activity {
             sideLegend.setLineSpacing(0, 1f);
         }
         sideCol.addView(sideLegend);
-        // The way to the list by itself: where it has its own screen (an unfolded Fold), and on a
-        // tablet upright, where the list under the board only shows a few problems.
-        sideBack = button("\u2039 Back to list", v -> toList());
-        sideBack.setContentDescription("Back to the list");
-        sideCol.addView(sideBack, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout prevNext = new LinearLayout(this);
         prevNext.addView(button("\u25B2 Prev", v -> step(-1)), new LinearLayout.LayoutParams(0, -2, 1));
         prevNext.addView(button("Next \u25BC", v -> step(1)), new LinearLayout.LayoutParams(0, -2, 1));
@@ -1648,7 +1703,7 @@ public class MainActivity extends Activity {
         legend.setTextColor(INK);
         sideLegend.setTextColor(INK);
         legend.setPadding(0, dp(2), 0, dp(2));
-        if (phone || compact || twoPane) legend.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        if (phone || compact || twoPane || tall) legend.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         boardCol.addView(legend);
         // ... or under it.
         LinearLayout nav = row();
@@ -2436,6 +2491,7 @@ public class MainActivity extends Activity {
     /** The letter being shown, on the board picture and in the line above it. */
     private void showMessageFrame() {
         if (messageText == null) return;
+        infoText.setVisibility(View.VISIBLE);
         int at = Math.min(messageAt, messageText.length() - 1);
         final int rows = Board.rows(setup);
         boolean[] lit = Letters.lit(messageText.charAt(at), rows);
@@ -2639,7 +2695,8 @@ public class MainActivity extends Activity {
                 + "\u2022 Holds for the feet only, on any board: the pill \"Feet only\" in + New. Such a hold is red with an F; the problem's hands "
                 + "then light blue. MoonBoard's own app has no such hold. Problems without them use green start, blue hand, red finish on a "
                 + "wall with nothing beside its lights (\u22EE \u2192 Standard colours changes that).\n\n"
-                + "\u2022 The kicker's holds for the feet show under the board in an endless climb with hands and feet, with \"ft\" where the feet go.\n\n"
+                + "\u2022 The kicker's holds for the feet show under the board in an endless climb with hands and feet, with \"ft\" where the feet go. "
+                + "On the mixed wall the offset sets have their own there, half a hold over like the sets themselves.\n\n"
                 + "\u2022 \u22EE \u2192 Share climbs with someone nearby: your problems (and their videos, if wanted) go to another device over "
                 + "the same Wi-Fi, found by itself, or as a file.\n\n"
                 + "\u2022 Games, on your own: Lights out (the problem shows for a few seconds, then the wall and the screen go dark), On the minute "
@@ -2801,26 +2858,32 @@ public class MainActivity extends Activity {
         detach(listPane);
         detach(editPane);
         detach(boardPane);
-        updateToolRow();        // not while editing
         boolean wall = isMixed();
         boolean onlyBoard = phone && (showingProblem || editing);
         // A phone showing the problem gives the search and the action buttons' room to the board.
-        boolean hideTools = onlyBoard || (compact && editing && !wideShort)
-                || (wideShort && !menuAsked && modeBox != null && modeBox.getChildCount() > 0);
         boolean pick = picking != 0;
+        // A tablet upright and an opened Fold do so too, unless the board can't use that room: two boards next
+        // to each other are as wide as the screen, and what is left under and over them is there for the buttons.
+        boolean open = tall && (showingProblem || editing || pick), beside = open && besideBoard();
+        boolean hideTools = onlyBoard || (compact && editing && !wideShort) || (open && (beside || !roomForTools()))
+                || (wideShort && !menuAsked && modeBox != null && modeBox.getChildCount() > 0);
+        columns = !beside || pick ? 0 : editing ? 2 : 1;
+        fillColumns();
+        updateToolRow();        // not while editing
         if (searchRow != search) searchRow.setVisibility(hideTools ? View.GONE : View.VISIBLE);
         actionRow.setVisibility(hideTools ? View.GONE : View.VISIBLE);
         backButton.setVisibility((pages || !twoPane) && !editing ? View.VISIBLE : View.GONE);
-        sideBack.setVisibility(!phone && !twoPane && !editing && !pick ? View.VISIBLE : View.GONE);
-        // Beside the board on a tablet upright showing one board, and on a phone on its side;
-        // underneath otherwise.
+        // Beside the board on a phone on its side; underneath otherwise (or in the columns: fillColumns).
         // ... and on a wide tablet on its side, where the board pane has width to spare but little height.
-        boolean side = !wall && (wideShort || (twoPane ? screenW >= 800 : !phone));
+        boolean side = !wall && twoPane && (wideShort || screenW >= 800);
         sideCol.setVisibility(side && !editing ? View.VISIBLE : View.GONE);
         // While holds are being picked no problem is on the board: nothing to light, log or step through.
-        navBar.setVisibility(!side && !editing && !pick ? View.VISIBLE : View.GONE);
+        navBar.setVisibility(!side && !editing && !pick && columns == 0 ? View.VISIBLE : View.GONE);
         for (View v : sideButtons) v.setVisibility(pick ? View.INVISIBLE : View.VISIBLE);
         legend.setVisibility(side && !editing ? View.GONE : View.VISIBLE);
+        // The bar over the board already says what is going on (the duel's has only the names).
+        infoText.setVisibility(pick && picking != 6 ? View.GONE : View.VISIBLE);
+        if (tall && board != null) updateLegend();
         if (pages) {
             body.setOrientation(LinearLayout.VERTICAL);
             if (editing) {
@@ -2877,6 +2940,227 @@ public class MainActivity extends Activity {
         arrangeBody();
     }
 
+    // ---- upright on a wide screen: the board in the middle
+
+    private static final int COL_MIN = 45, COL_BUTTON = 104;
+    private LinearLayout colL, colR, editTop, editButtons;
+    /** What the columns at the board's sides hold: 0 nothing (they are gone), 1 the open problem's buttons, 2 the editor's. */
+    private int columns;
+    private final List<View> colLeft = new ArrayList<>(), colRight = new ArrayList<>(), colTools = new ArrayList<>();
+
+    /** The board between its two columns: they are as wide as what the board can't use, so it is in the middle and as large as the height allows. */
+    private final class BoardRow extends LinearLayout {
+        BoardRow() {
+            super(MainActivity.this);
+        }
+
+        @Override
+        protected void onMeasure(int ws, int hs) {
+            boolean cols = colL.getVisibility() == VISIBLE;
+            board.setBetween(cols);
+            if (cols) {
+                int w = MeasureSpec.getSize(ws), h = MeasureSpec.getSize(hs), min = dp(COL_MIN);
+                int[] need = board.widthFor(h);
+                // The panel itself in the middle: the row numbers at its left take their room from the left column.
+                float half = (float) need[1] / need[0];
+                int wide = Math.min(need[0], Math.min(w - 2 * min, (int) ((w / 2f - min) / half)));
+                int left = Math.max(min, Math.min(w - wide - min, Math.round(w / 2f - wide * half)));
+                size(colL, left);
+                size(colR, w - wide - left);
+            }
+            super.onMeasure(ws, hs);
+        }
+
+        private void size(LinearLayout c, int width) {
+            c.getLayoutParams().width = width;
+            for (int i = 0; i < c.getChildCount(); i++) c.getChildAt(i).getLayoutParams().width = Math.min(width - dp(5), dp(COL_BUTTON));
+        }
+    }
+
+    private LinearLayout column() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(Gravity.CENTER);
+        c.setVisibility(View.GONE);
+        return c;
+    }
+
+    /** Height a step from hold to hold gets (dp), with the buttons at the board's sides or above and under it. */
+    private float stepFor(boolean beside) {
+        float[] u = BoardView.units(setup);
+        // The top row, the title and the colour key; the open problem's two rows of buttons.
+        float w = screenW - (beside ? 110 : 0), h = screenH - 114 - (beside ? 0 : 96);
+        return Math.min(w * 0.96f / u[0], h / u[1]);
+    }
+
+    private boolean besideBoard() {
+        return stepFor(true) > stepFor(false);
+    }
+
+    /** Whether the search and the action buttons fit over the board without making it smaller. */
+    private boolean roomForTools() {
+        float[] u = BoardView.units(setup);
+        return screenH - 210 - 96 >= screenW * 0.96f / u[0] * u[1];
+    }
+
+    /** A column button's text: the sign on the first line a size larger than the word under it. */
+    private static CharSequence signed(String text) {
+        SpannableStringBuilder s = new SpannableStringBuilder(text);
+        s.setSpan(new RelativeSizeSpan(1.4f), 0, Math.max(0, text.indexOf('\n')), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return s;
+    }
+
+    /** Whether the columns have room for the larger type: not where the board takes nearly all the width (a Mini on an opened Fold). */
+    private boolean wideColumns() {
+        return (screenW - stepFor(true) * BoardView.units(setup)[0]) / 2 >= 76;
+    }
+
+    private Button colLight;
+
+    private Button colButton(String text, View.OnClickListener l) {
+        Button b = button("", l);
+        b.setText(signed(text));
+        columnLook(b, false);
+        return b;
+    }
+
+    /** A button in a column at the board's side: its sign above its word. */
+    private void columnLook(TextView b, boolean filled) {
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, wideColumns() ? 14 : 12);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(1), dp(5), dp(1), dp(5));
+        b.setMinHeight(dp(50));
+        b.setMinimumHeight(dp(50));
+        b.setMaxLines(3);
+        if (b instanceof Button) {
+            b.setBackgroundTintList(null);
+            GradientDrawable g = new GradientDrawable();
+            g.setCornerRadius(dp(14));
+            g.setColor(filled ? ACCENT : Color.WHITE);
+            if (!filled) g.setStroke(dp(1), Color.rgb(205, 205, 212));
+            b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33000000), g, g));
+            b.setStateListAnimator(null);
+            b.setTextColor(filled ? Color.WHITE : Color.rgb(30, 30, 35));
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(COL_MIN - 6), -2);
+        lp.setMargins(0, dp(3), 0, dp(3));
+        b.setLayoutParams(lp);
+    }
+
+    /** The open problem's buttons for the columns: what can be done with it on the left, lighting it and stepping on the right. */
+    private void problemColumns() {
+        colLeft.clear();
+        colRight.clear();
+        colTools.clear();
+        if (!tall) return;
+        sideBack = colButton("\u2039\nList", v -> toList());
+        sideBack.setContentDescription("Back to the list");
+        colLeft.add(sideBack);
+        if (tool("rest")) colTools.add(colButton("\u23F1\nRest", v -> askRest()));
+        if (tool("beta")) colTools.add(colButton("\uD83D\uDD90\nBeta", v -> showBeta(current)));
+        if (tool("video")) colTools.add(colButton("\u25B6\nVideo", v -> showVideos(current)));
+        if (tool("queue")) colTools.add(colButton("+\nQueue", v -> queueAdd(current)));
+        if (tool("lists")) colTools.add(colButton("+\nLists", v -> addToList(current)));
+        if (tool("ai")) colTools.add(colButton(screenW >= 660 ? "\u2728\nLike this" : "\u2728\nLike", v -> likeThis(current)));
+        colLeft.addAll(colTools);
+        Button up = colButton("\u25B2\nPrev", v -> step(-1)), down = colButton("\u25BC\nNext", v -> step(1));
+        up.setContentDescription("Previous problem");
+        down.setContentDescription("Next problem");
+        Button light = colButton("Light\nit", v -> light(current, true));
+        light.setText("Light\nit");
+        light.setContentDescription("Light it");
+        columnLook(light, true);
+        light.setTypeface(Typeface.DEFAULT_BOLD);
+        colLight = light;
+        light.setMinHeight(dp(104));
+        light.setMinimumHeight(dp(104));
+        Button sent = sentButton(false), fav = favButton(false);
+        for (Button b : new Button[]{sent, fav}) {
+            b.setTag("col");
+            columnLook(b, false);
+        }
+        java.util.Collections.addAll(colRight, up, light, down, sent, fav);
+    }
+
+    /** Puts the open problem's or the editor's buttons at the board's sides, or the editor's back under the board. */
+    private void fillColumns() {
+        if (!tall || colL == null) return;
+        colL.removeAllViews();
+        colR.removeAllViews();
+        colL.setVisibility(columns == 0 ? View.GONE : View.VISIBLE);
+        colR.setVisibility(columns == 0 ? View.GONE : View.VISIBLE);
+        placeEditor();
+        if (columns != 1) return;
+        for (View v : colLeft) colL.addView(v);
+        for (View v : colRight) colR.addView(v);
+        boolean large = wideColumns();
+        for (LinearLayout c : new LinearLayout[]{colL, colR}) {
+            for (int i = 0; i < c.getChildCount(); i++) {
+                TextView b = (TextView) c.getChildAt(i);
+                b.setTextSize(TypedValue.COMPLEX_UNIT_SP, (large ? 14 : 12) + (b == colLight ? 3 : 0));
+            }
+        }
+    }
+
+    /** On a tall screen: the editor's switches and buttons, at the board's sides (one board) or in two rows under it. */
+    private void placeEditor() {
+        if (editTop == null) return;
+        boolean cols = columns == 2;
+        View[] switches = {jugsToggle, editBeta, redToggle};
+        for (View v : switches) detach(v);
+        for (Button b : editAll) detach(b);
+        // Two boards on an opened Fold: the wall needs the height, so the switches share the buttons' row.
+        packed = !cols && screenW >= 580 && !roomForTools();
+        editTop.setVisibility(cols || packed ? View.GONE : View.VISIBLE);
+        editButtons.setVisibility(cols ? View.GONE : View.VISIBLE);
+        for (Button b : editAll) {
+            CharSequence word = b.getText();
+            if (cols) {
+                columnLook(b, b == editAll.get(1));
+                if (b == editAll.get(1)) b.setMinHeight(dp(72));
+                if (b == optionsButton) b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+                (b == editAll.get(0) ? colL : colR).addView(b);
+            } else {
+                rowLook(b);
+                editButtons.addView(b);
+            }
+            b.setText(word);
+        }
+        for (View v : switches) {
+            TextView s = (TextView) v;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cols ? dp(COL_MIN - 6) : -2, -2);
+            if (cols) lp.setMargins(0, dp(3), 0, dp(3));
+            else if (packed) {
+                lp = new LinearLayout.LayoutParams(0, -2, v == redToggle ? 1.15f : 1);
+                lp.setMargins(dp(2), 0, dp(2), 0);
+            } else lp.setMargins(dp(6), 0, 0, 0);
+            s.setPadding(dp(cols || packed ? 2 : 10), dp(cols || packed ? 3 : 5), dp(cols || packed ? 2 : 10), dp(cols || packed ? 3 : 5));
+            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, packed || (cols && !wideColumns()) ? 12 : 13);
+            s.setMinHeight(dp(cols ? 50 : 40));
+            s.setMaxLines(cols ? 3 : packed ? 2 : 1);
+            s.setLayoutParams(lp);
+            (cols ? colL : packed ? editButtons : editTop).addView(s);
+        }
+    }
+
+    private boolean packed;
+    private final List<Button> editAll = new ArrayList<>();
+
+    /** An editor's button in the row under the board, where the buttons share the width. */
+    private void rowLook(Button x) {
+        android.graphics.drawable.Drawable plain = new Button(this).getBackground();
+        x.setBackground(plain);
+        x.setMinHeight(dp(48));
+        x.setMinimumHeight(dp(48));
+        x.setPadding(dp(6), 0, dp(6), 0);
+        x.setTextColor(Color.rgb(30, 30, 35));
+        if (x == editAll.get(1)) primary(x);
+        x.setLayoutParams(new LinearLayout.LayoutParams(0, -2, x == optionsButton ? 0.55f : 1));
+        x.setTextSize(TypedValue.COMPLEX_UNIT_SP, x == optionsButton ? 17 : 13);
+        x.setMaxLines(1);
+        if (packed) x.setPadding(dp(1), 0, dp(1), 0);
+    }
+
     private View scroll(View v) {
         detach(v);
         ScrollView sv = new ScrollView(this);
@@ -2913,6 +3197,7 @@ public class MainActivity extends Activity {
         bl.setMargins(dp(6), 0, 0, 0);
         top.addView(editBeta, bl);
         editHelp = help;
+        editTop = top;
         p.addView(top);
         showJugsToggle();
         // The mixed wall: what a red light means in this problem, on a line of its own (it is long).
@@ -2985,6 +3270,9 @@ public class MainActivity extends Activity {
             x.setMaxLines(1);
             x.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
+        editAll.clear();
+        for (int i = 0; i < b.getChildCount(); i++) editAll.add((Button) b.getChildAt(i));
+        editButtons = b;
         p.addView(b);
         return p;
     }
@@ -3517,7 +3805,7 @@ public class MainActivity extends Activity {
         SpannableStringBuilder lg = new SpannableStringBuilder();
         SpannableStringBuilder sl = new SpannableStringBuilder();
         // Two boards on a tablet on its side: the pane is wide and the height is the board's.
-        boolean oneLine = wall && twoPane && !compact && screenW >= 800;
+        boolean oneLine = tall || (wall && twoPane && !compact && screenW >= 800);
         // The key is the problem's: one with holds for the feet only is in the direction colours.
         final boolean feetNow = editing ? (redFeet && feetCan()) || (draft != null && !draft.feet.isEmpty())
                 : current != null && !current.feet.isEmpty();
@@ -3536,6 +3824,17 @@ public class MainActivity extends Activity {
                 boolean above = Board.isAbove(set);
                 String what = above ? "Blue = above" : wall ? "Green = beside"
                         : "Green = " + (Board.shiftX(set) < 0 ? "left" : "right");
+                if (picking == 4) {
+                    // An endless climb lights every hold in one shade: no start, no finish.
+                    int col = Board.color(set, 1, wall, false);
+                    if (lg.length() > 0) lg.append("   ");
+                    append(lg, "\u25CF", new ForegroundColorSpan(col));
+                    lg.append(" ").append(what);
+                    if (sl.length() > 0) sl.append("\n\n");
+                    append(sl, "\u25CF", new ForegroundColorSpan(col), new RelativeSizeSpan(1.3f));
+                    sl.append(above ? " Blue =\nhold above" : " Green =\nhold " + (wall ? "beside" : Board.shiftX(set) < 0 ? "left" : "right"));
+                    continue;
+                }
                 if (lg.length() > 0) lg.append(oneLine ? "      " : "\n");
                 lg.append(what).append(":  ");
                 if (sl.length() > 0) sl.append("\n\n");
@@ -3574,7 +3873,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (picking == 4 && endless != null && endless.feetShown()) {
-            lg.append("   L R = your hands \u00B7 ft = feet \u00B7 no letter = left behind");
+            lg.append(oneLine ? "   " : "\n").append("L R = your hands \u00B7 ft = feet \u00B7 no letter = left behind");
             sl.append("\n\nL R = your hands\nft = for the feet\nno letter =\nleft behind");
         }
         if (Board.jugs && jugSpots() > 0) {
@@ -3584,6 +3883,10 @@ public class MainActivity extends Activity {
             sl.append("\n\n");
             append(sl, "\u25CF", new ForegroundColorSpan(Board.JUG_COLOR), new RelativeSizeSpan(1.3f));
             sl.append(Board.gym ? " Jugs of my own" : " Our own jugs");
+        }
+        // With its buttons at the board's sides the editor has no line of its own for this.
+        if (columns == 2 && editing) {
+            lg.append("      Tap: start \u2192 hand \u2192 finish \u2192 ").append(redFeet && feetCan() ? "foot \u2192 off" : "off");
         }
         legend.setText(lg);
         sideLegend.setText(sl);
@@ -3599,13 +3902,15 @@ public class MainActivity extends Activity {
                 + (p.feet.isEmpty() ? "" : ". Feet " + holdNames(p.feet)));
         boolean sent = p != null && isSent(p), fav = p != null && isFav(p);
         for (Button b : sentButtons) {
-            b.setText(Boolean.TRUE.equals(b.getTag()) ? (sent ? "\u2713 Sent" : "\u2713 Log send") : "\u2713");
+            b.setText("col".equals(b.getTag()) ? signed(sent ? "\u2713\nSent" : "\u2713\nLog")
+                    : Boolean.TRUE.equals(b.getTag()) ? (sent ? "\u2713 Sent" : "\u2713 Log send") : "\u2713");
             b.setTextColor(sent ? GREEN : Color.rgb(90, 90, 95));
             b.setContentDescription(sent ? "Sent. Change it" : "Log a send");
             b.setTypeface(sent ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         }
         for (Button b : favButtons) {
-            b.setText((fav ? "\u2665" : "\u2661") + (Boolean.TRUE.equals(b.getTag()) ? " Favourite" : ""));
+            b.setText("col".equals(b.getTag()) ? signed((fav ? "\u2665" : "\u2661") + "\nFav")
+                    : (fav ? "\u2665" : "\u2661") + (Boolean.TRUE.equals(b.getTag()) ? " Favourite" : ""));
             b.setTextColor(fav ? Color.rgb(214, 40, 70) : Color.rgb(90, 90, 95));
             b.setContentDescription(fav ? "Remove from favourites" : "Add to favourites");
         }
@@ -3616,8 +3921,8 @@ public class MainActivity extends Activity {
         }
         SpannableStringBuilder s = new SpannableStringBuilder();
         // Sideways the height is the board's: the name and the grade share a line.
-        boolean tight = compact || twoPane;
-        append(s, p.name, new StyleSpan(Typeface.BOLD), new RelativeSizeSpan(compact ? 1.2f : 1.4f));
+        boolean tight = compact || twoPane || tall;
+        append(s, p.name, new StyleSpan(Typeface.BOLD), new RelativeSizeSpan(compact ? 1.2f : tall ? 1.3f : 1.4f));
         s.append(tight ? "   " : "\n");
         append(s, Grades.label(p.grade), new StyleSpan(Typeface.BOLD), new RelativeSizeSpan(1.2f),
                 new ForegroundColorSpan(Color.rgb(170, 60, 0)));
@@ -3628,7 +3933,9 @@ public class MainActivity extends Activity {
         }
         if (p.benchmark) {
             s.append("   ");
-            append(s, " BENCHMARK ", new StyleSpan(Typeface.BOLD), new BackgroundColorSpan(Color.rgb(255, 205, 0)));
+            // With a long name only the letter, as in the list: the line stays one line.
+            append(s, tall && p.name.length() > (screenW >= 660 ? 26 : 18) ? " B " : " BENCHMARK ", new StyleSpan(Typeface.BOLD),
+                    new BackgroundColorSpan(Color.rgb(255, 205, 0)));
         }
         s.append("\n");
         if (p.angle > 0) s.append(String.valueOf(p.angle)).append("°");
@@ -4233,12 +4540,21 @@ public class MainActivity extends Activity {
     private String aiNote = "";
 
     private void showEditTitle() {
-        String note = aiNote;
-        int cut = note.indexOf("\nHands: ");
-        // A phone keeps the room for the board: the first line, and a tap for the rest.
-        if (phone && cut > 0) note = note.substring(0, cut) + " \u00B7 tap for the moves";
-        infoText.setText(editingOriginal != null ? "Editing your problem"
-                : aiLast != null ? note : "New problem");
+        // The room is the board's, on every screen: one short line in small type, and a tap on it for the rest.
+        SpannableStringBuilder s = new SpannableStringBuilder();
+        String tap = tall && packed && columns == 0 ? "   \u00B7   tap a hold: start \u2192 hand \u2192 finish \u2192 off" : "";
+        if (editingOriginal != null) s.append("Editing your problem").append(tap);
+        else if (aiLast == null) s.append("New problem").append(tap);
+        else {
+            int cut = aiNote.indexOf('\n');
+            s.append((cut < 0 ? aiNote : aiNote.substring(0, cut)).replaceAll(" \u00B7 reach \\d+ this time", ""));
+            if (cut > 0) {
+                s.append(" \u00B7 ");
+                append(s, "moves \u203A", new StyleSpan(Typeface.BOLD), new ForegroundColorSpan(ACCENT));
+            }
+        }
+        if (!compact) s.setSpan(new RelativeSizeSpan(0.93f), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        infoText.setText(s);
     }
 
     /** off -> start -> hand -> finish -> for the feet (where a hold can light red) -> off */
@@ -5009,8 +5325,8 @@ public class MainActivity extends Activity {
         float[][] k = Kicker.of(mix ? Board.ROWS : Board.rows(target));
         if (!mix) return k;
         List<float[]> out = new ArrayList<>();
-        for (String set : Board.WALL_SETS) {
-            if (Board.isShifted(set)) continue;
+        // (wallX and wallY move an offset set's own foot holds with it.)
+        for (String set : Kicker.sets(Board.WALL_SETS)) {
             for (float[] h : k) out.add(new float[]{Board.wallX(set, 0) + h[0], Board.wallY(set, 1) - 1 + h[1]});
         }
         return out.toArray(new float[0][]);
@@ -5023,7 +5339,6 @@ public class MainActivity extends Activity {
     private java.util.Set<String> kickerFeet() {
         java.util.Set<String> on = new java.util.HashSet<>();
         int rows = Board.rows(setup), upper = Kicker.upper(rows);
-        float[][] k = Kicker.of(rows);
         List<float[]> hands = new ArrayList<>();         // {side, column, row}
         for (Endless.Lit l : endLit) {
             if (l.spot == null || l.role == Endless.FOOT || l.role == Endless.PAST || l.role == Endless.TRAIL) continue;
@@ -5041,17 +5356,26 @@ public class MainActivity extends Activity {
             if (gx < l[0] * 12 + l[1]) l = h;
             if (gx > r[0] * 12 + r[1]) r = h;
         }
-        boolean lowRow = upper < k.length && low <= 2;
+        boolean lowRow = upper < Kicker.OFFSET && low <= 2;
         for (int f = 0; f < 2; f++) {
             float[] h = f == 0 ? l : r;
             float want = h[1] + (f == 0 ? -1f : 1f);
-            int best = -1;
-            for (int i = lowRow ? upper : 0, n = lowRow ? k.length : upper; i < n; i++) {
-                String key = (h[0] > 0 ? "B" : "A") + i;
-                if (on.contains(key)) continue;
-                if (best < 0 || Math.abs(k[i][0] - want) < Math.abs(k[best][0] - want)) best = i;
+            char side = h[0] > 0 ? 'B' : 'A';
+            String best = null;
+            float off = 0;
+            for (String set : isMixed() ? Kicker.sets(Board.WALL_SETS) : new String[]{setup}) {
+                boolean shifted = isMixed() && Board.isShifted(set);
+                if (isMixed() && Board.side(set) != side) continue;
+                float[][] k = Kicker.of(rows, shifted ? Board.shiftX(set) : 0);
+                for (int i = lowRow ? upper : 0, n = lowRow ? k.length : upper; i < n; i++) {
+                    String key = Kicker.name(side, shifted, i);
+                    float d = Math.abs(k[i][0] - want);
+                    if (on.contains(key) || best != null && d >= off) continue;
+                    best = key;
+                    off = d;
+                }
             }
-            if (best >= 0) on.add((h[0] > 0 ? "B" : "A") + best);
+            if (best != null) on.add(best);
         }
         return on;
     }
@@ -5901,6 +6225,8 @@ public class MainActivity extends Activity {
     /** What you can do with the open problem, in a row that scrolls sideways. */
     private View buildToolRow() {
         LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setBaselineAligned(false);
         r.setPadding(dp(4), 0, dp(4), 0);
         if (tool("rest")) r.addView(smallPill("\u23F1 Rest", v -> askRest()));
         if (tool("beta")) r.addView(smallPill("\uD83D\uDD90 Beta", v -> showBeta(current)));
@@ -5928,6 +6254,9 @@ public class MainActivity extends Activity {
         hs.setHorizontalScrollBarEnabled(false);
         hs.setHorizontalFadingEdgeEnabled(true);
         hs.setFadingEdgeLength(dp(28));
+        // In the middle over the board where they all fit.
+        r.setGravity(Gravity.CENTER);
+        hs.setFillViewport(true);
         hs.addView(r);
         hs.setTag(r.getChildCount());
         return hs;
@@ -5936,12 +6265,17 @@ public class MainActivity extends Activity {
     private void updateToolRow() {
         if (toolRow == null) return;
         boolean any = toolRow.getTag() instanceof Integer && (Integer) toolRow.getTag() > 0;
-        toolRow.setVisibility(any && current != null && !editing && picking == 0 && messageText == null ? View.VISIBLE : View.GONE);
+        boolean on = any && current != null && !editing && picking == 0 && messageText == null;
+        toolRow.setVisibility(on && columns != 1 ? View.VISIBLE : View.GONE);
+        for (View v : colTools) v.setVisibility(on ? View.VISIBLE : View.GONE);
     }
 
     /** One line of the bar under the problem's name: what is going on, and its buttons. */
     private LinearLayout modeRow(CharSequence text, Object... buttons) {
-        return modeRow(phone && buttons.length >= 8, text, buttons);
+        // Buttons that leave the words no room of their own go under them.
+        float room = twoPane ? screenW * 0.32f : screenW, wide = 25;
+        for (int i = 0; i + 1 < buttons.length; i += 2) wide += Math.max(48, 7.3f * ((String) buttons[i]).length() + 22) + 6;
+        return modeRow((phone && buttons.length >= 8) || ((phone || (twoPane && !compact)) && buttons.length > 2 && room - wide < 140), text, buttons);
     }
 
     /** @param stack the words above and the buttons below, where there are too many for one line */
@@ -5960,7 +6294,8 @@ public class MainActivity extends Activity {
             r.setOrientation(LinearLayout.VERTICAL);
             r.addView(t, new LinearLayout.LayoutParams(-1, -2));
             to = new LinearLayout(this);
-            to.setGravity(Gravity.END);
+            to.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            to.setBaselineAligned(false);
             r.addView(to, new LinearLayout.LayoutParams(-1, -2));
         } else {
             r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
@@ -7683,6 +8018,7 @@ public class MainActivity extends Activity {
         });
         vv.setVideoURI(Uri.fromFile(f));
         d.setContentView(fl);
+        Edges.fit(fl);
         d.setOnDismissListener(x -> vv.stopPlayback());
         d.show();
     }
@@ -11119,15 +11455,17 @@ public class MainActivity extends Activity {
 
     private void showSetup() {
         String sound = prefs.getString("beginSound", "");
-        new Dlg(this)
-                .setTitle("Set up")
-                .setItems(new String[]{"Boards you have", "My wall: boards and layers of holds\u2026", "Buttons to show",
+        List<String> rows = new ArrayList<>(java.util.Arrays.asList("Boards you have", "My wall: boards and layers of holds\u2026", "Buttons to show",
                         "Holds on the wall\u2026", "Missing or broken holds",
                         "Light test: find a dead light", "Sound when you press Begin" + (sound.isEmpty() ? "" : "  \u2713"),
                         "Hooray when you log a send" + (prefs.getBoolean("cheer", true) ? "\u2026  \u2713" : ": off"),
                         "Tell me when a newer version is out" + (prefs.getBoolean("newerCheck", true) ? "  \u2713" : ": off"),
-                        "Your name and backup\u2026"}, (d, w) -> {
+                        "Your name and backup\u2026", "Privacy\u2026"));
+        new Dlg(this)
+                .setTitle("Set up")
+                .setItems(rows.toArray(new String[0]), (d, w) -> {
                     switch (w) {
+                        case 10: showPrivacy(); break;
                         case 0: pickBoardsOwned(); break;
                         case 1: showMyWall(); break;
                         case 2: pickTools(); break;
@@ -11148,6 +11486,20 @@ public class MainActivity extends Activity {
                     }
                 })
                 .setNegativeButton("Close", null)
+                .show();
+    }
+
+    /** What the app sends and keeps, in short; the whole policy is PRIVACY.md. */
+    private void showPrivacy() {
+        new Dlg(this)
+                .setTitle("Privacy")
+                .setMessage("No account, no ads, no trackers. The app's maker receives nothing about you.\n\n"
+                        + "Your problems, sends, lists, names and videos stay on this device, unless you send them somewhere yourself: "
+                        + "to a backup computer of your own, to somebody next to you, or with Share.\n\n"
+                        + "From the internet the app fetches new problems (Boardsesh), the climbing channels' newest videos (YouTube) "
+                        + "and the number of its newest version (GitHub). As with any web page, those sites see your internet address.")
+                .setPositiveButton("OK", null)
+                .setNeutralButton("Read it all", (d, w) -> Welcome.open(this, Welcome.PRIVACY))
                 .show();
     }
 
@@ -11798,11 +12150,14 @@ public class MainActivity extends Activity {
     }
 
     private View inTools(String start) {
-        return Dlg.find(toolRow, start, true);
+        return Dlg.find(columns == 1 ? colL : toolRow, start, true);
     }
 
     private View inEditor(String start) {
-        return Dlg.find(editPane, start, true);
+        View v = Dlg.find(editPane, start, true);
+        if (v == null && columns == 2) v = Dlg.find(colL, start, true);
+        if (v == null && columns == 2) v = Dlg.find(colR, start, true);
+        return v;
     }
 
     private View onStart(String tag) {
@@ -11819,12 +12174,12 @@ public class MainActivity extends Activity {
     }
 
     private View backView() {
-        return Guide.seen(sideBack) ? sideBack : backButton;
+        return columns == 1 && Guide.seen(sideBack) ? sideBack : backButton;
     }
 
     private String backName() {
         View v = backView();
-        return v instanceof TextView ? "*" + ((TextView) v).getText() + "*" : "*\u2039 List*";
+        return v instanceof TextView ? "*" + ((TextView) v).getText().toString().replace('\n', ' ') + "*" : "*\u2039 List*";
     }
 
     /** At the plain list, with nothing running. */
@@ -12134,7 +12489,7 @@ public class MainActivity extends Activity {
         ask("Choose the *grade* and the wall *angle*. The rest can stay as it is: how many holds, the style, the reach (6 is the "
                 + "middle), how hard for the grade, jugs of your own and foot holds. Then tap *Set a problem*.", null,
                 () -> editing && aiLast != null && editingOriginal == null && !Dlg.any()).auto(() -> Dlg.press(ok));
-        tell("The app set this problem and opened it in the editor. The line under the picture says how it reads the moves. "
+        tell("The app set this problem and opened it in the editor. The line above the board has the grade and the biggest move; a tap on it shows all the moves. "
                 + "You can change holds as in any problem of yours.", () -> infoText);
         ask("*Another* sets a new one with the same choices; *\u2699* changes the choices. Tap *Another*.", () -> inEditor("Another"),
                 () -> editing && draft != gWas && !Dlg.any()).enter(() -> gWas = draft);
@@ -12170,7 +12525,8 @@ public class MainActivity extends Activity {
 
         part("Rest timer, beta, videos");
         needProblem();
-        tell("The row under the picture is for the open problem. It scrolls sideways when it is longer than the screen.", () -> toolRow);
+        tell("These buttons are for the open problem. Where they are in a row that is longer than the screen, it scrolls sideways.",
+                () -> columns == 1 ? colL : toolRow);
         ask("Tap *\u23F1 Rest*.", () -> inTools("\u23F1 Rest"), () -> Dlg.open("\u23F1 Rest timer")).when(() -> tool("rest"));
         ask("The rest timer counts down *on the wall*: a column of lights that empties from the top, while the problem stays lit. "
                 + "Two climbers can each have one, and *On the wall* makes the column wider. Tap a time, say *30 s*.", null, this::resting).when(() -> tool("rest"))
@@ -12309,7 +12665,7 @@ public class MainActivity extends Activity {
                 + "lights, where jugs of your own are); *Holds on the wall*; *Missing or broken holds* (tap a lost hold and other "
                 + "people's problems that need it are hidden); *Light test*, which finds a dead light; the *sound when you press "
                 + "Begin*; the *hooray* for a send (clapping and whistles, a chime, or none); "
-                + "*Tell me when a newer version is out*, the switch for the note on the start screen; and *Your name and backup*.");
+                + "*Tell me when a newer version is out*, the switch for the note on the start screen; *Your name and backup*; and *Privacy*, what the app keeps and sends.");
         ask("Close Set up: tap *Close*.", null, () -> !Dlg.any()).when(Dlg::any).auto(() -> {
             for (int i = 0; i < 4 && Dlg.back(); i++) { }
         });
@@ -12544,7 +12900,7 @@ public class MainActivity extends Activity {
         s.add(new Tour.Step("The board shows the holds; the colour key says what each colour means. Pinch to zoom in.",
                 () -> board, null));
         s.add(new Tour.Step("\"Light it\" puts the problem on the wall. The arrows go to the next problem, \u2713 logs your send "
-                + "and \u2661 keeps a favourite.", () -> sideCol.isShown() ? sideCol : navBar, null));
+                + "and \u2661 keeps a favourite.", () -> columns == 1 ? colR : sideCol.isShown() ? sideCol : navBar, null));
         s.add(new Tour.Step("A tap on the line with the problem's name, or a long press on a problem in the list, opens everything "
                 + "else you can do with it: copy it into a problem of your own, see its twins and mirrors, edit or delete yours.",
                 () -> infoText, null));
@@ -12556,7 +12912,7 @@ public class MainActivity extends Activity {
         if (tool("lists")) with.add("your lists");
         if (tool("ai")) with.add("\"Like\" for a new problem much like it");
         if (!with.isEmpty()) {
-            s.add(new Tour.Step("For the open problem: " + android.text.TextUtils.join(", ", with) + ".", () -> toolRow, null));
+            s.add(new Tour.Step("For the open problem: " + android.text.TextUtils.join(", ", with) + ".", () -> columns == 1 ? colL : toolRow, null));
         }
         s.add(new Tour.Step("\u22EE has the rest: connecting the boards, your logbook, the backup, sharing climbs with someone "
                 + "nearby, Set up, the long Walkthrough, and Help, which has the whole app in writing.", () -> menuPill, null));
@@ -14150,10 +14506,10 @@ public class MainActivity extends Activity {
             boolean needA = isMixed() || Board.side(setup) == 'A', needB = isMixed() || Board.side(setup) == 'B';
             StringBuilder b = new StringBuilder();
             if (needA && !connA) b.append("Moonboard A: ").append(statusA);
-            if (needB && !connB) b.append(b.length() > 0 ? "\n" : "").append("Moonboard B: ").append(statusB);
+            if (needB && !connB) b.append(b.length() == 0 ? "" : phone ? "\n" : "   \u00B7   ").append("Moonboard B: ").append(statusB);
             if (b.length() > 0) say = b.toString();
         }
-        banner.setVisibility(say == null ? View.GONE : View.VISIBLE);
+        banner.setVisibility(say == null || testClean ? View.GONE : View.VISIBLE);
         if (say != null) banner.setText(say);
     }
 

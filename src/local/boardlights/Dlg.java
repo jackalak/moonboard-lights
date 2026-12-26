@@ -230,7 +230,8 @@ final class Dlg extends AlertDialog.Builder {
         if (v == null || v.getVisibility() != View.VISIBLE) return null;
         if (v instanceof TextView && (!clickable || v.isClickable())) {
             CharSequence t = ((TextView) v).getText();
-            if (t != null && t.toString().startsWith(start)) return v;
+            // (A button at the board's side has its sign on a line of its own.)
+            if (t != null && t.toString().replace('\n', ' ').startsWith(start)) return v;
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;

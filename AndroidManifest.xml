@@ -18,11 +18,12 @@
 
     <application
         android:label="Board Lights"
-        android:icon="@android:drawable/star_big_on"
+        android:icon="@mipmap/ic_launcher"
         android:allowBackup="true"
         android:largeHeap="true"
         android:usesCleartextTraffic="true"
         android:resizeableActivity="true"
+        android:enableOnBackInvokedCallback="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"

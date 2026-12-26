@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
@@ -51,14 +52,40 @@ public class BoardView extends View {
 
     // The hold pictures: one bitmap per board with the pictures of every hold set on the wall
     // stacked into it. Made on a background thread and kept for the few boards in use.
-    private static final int PICTURE_CELL = 56;
+    private static final int PICTURE_CELL = 96;
+    private static final int MOST = 8;             // the mixed wall needs six: four hold pictures, the plywood and its logo
     private static final java.util.LinkedHashMap<String, Bitmap> PICTURES =
             new java.util.LinkedHashMap<String, Bitmap>(8, 0.75f, true) {
                 @Override
                 protected boolean removeEldestEntry(java.util.Map.Entry<String, Bitmap> e) {
-                    return size() > 6;
+                    return size() > MOST;
                 }
             };
+    /** The same pictures at half the size, for a board that is drawn small: made smaller in one go they would flicker. */
+    private static final java.util.LinkedHashMap<String, Bitmap> HALVES =
+            new java.util.LinkedHashMap<String, Bitmap>(8, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, Bitmap> e) {
+                    return size() > MOST;
+                }
+            };
+
+    private static Bitmap halfOf(Bitmap b) {
+        try {
+            return b == null ? null : Bitmap.createScaledBitmap(b, Math.max(1, b.getWidth() / 2), Math.max(1, b.getHeight() / 2), true);
+        } catch (OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    /** The picture to draw so many pixels wide on the screen: the full one, or its half where that is enough. */
+    private static Bitmap forWidth(Bitmap b, String key, float pixels) {
+        if (b == null || pixels > b.getWidth() * 0.55f) return b;
+        synchronized (PICTURES) {
+            Bitmap h = HALVES.get(key);
+            return h == null ? b : h;
+        }
+    }
     private static final java.util.Set<String> LOADING = new java.util.HashSet<>();
     private static final java.util.Set<BoardView> VIEWS =
             java.util.Collections.newSetFromMap(new java.util.WeakHashMap<BoardView, Boolean>());
@@ -69,6 +96,7 @@ public class BoardView extends View {
     static void freePictures() {
         synchronized (PICTURES) {
             PICTURES.clear();
+            HALVES.clear();
         }
     }
 
@@ -88,8 +116,10 @@ public class BoardView extends View {
             } catch (java.io.IOException | OutOfMemoryError | RuntimeException e) {
                 android.util.Log.w("BoardLights", "photo " + name, e);
             }
+            Bitmap half = halfOf(out);
             synchronized (PICTURES) {
                 if (out != null) PICTURES.put(key, out);
+                if (half != null) HALVES.put(key, half);
                 LOADING.remove(key);
             }
             if (out == null) return;
@@ -132,9 +162,11 @@ public class BoardView extends View {
                 android.util.Log.w("BoardLights", "hold pictures for " + key, e);
                 out = null;
             }
+            Bitmap half = halfOf(out);
             synchronized (PICTURES) {
                 // A failure isn't kept: the next time the board is drawn it tries again.
                 if (out != null) PICTURES.put(key, out);
+                if (half != null) HALVES.put(key, half);
                 LOADING.remove(key);
             }
             if (out == null) return;
@@ -284,16 +316,15 @@ public class BoardView extends View {
     /** The kicker's footholds, where the coach's feet find them ({x, y}), and their names: side + number. */
     private void kickerPlaces(List<float[]> kick, List<String> names) {
         final int rows = rows();
-        float[][] k = Kicker.of(rows);
-        int upper = Kicker.upper(rows);
-        float high = rows == 12 ? 0.75f : 1.15f;
-        for (String set : mixed() ? Board.WALL_SETS : new String[]{setup}) {
-            if (mixed() && Board.isShifted(set)) continue;
+        for (String set : mixed() ? Kicker.sets(Board.WALL_SETS) : new String[]{setup}) {
+            boolean offset = mixed() && Board.isShifted(set);
+            float[][] k = Kicker.of(rows, offset ? Board.shiftX(set) : 0);
             char side = mixed() ? Board.side(set) : 'A';
             for (int i = 0; i < k.length; i++) {
-                kick.add(new float[]{(boardLeft(set) + k[i][0] + 0.5f) * Coach.HOLE,
-                        (rows + 0.6f + high * (upper == k.length ? 0.5f : i < upper ? 0.3f : 0.72f)) * Coach.HOLE});
-                names.add(side + String.valueOf(i));
+                String name = Kicker.name(side, offset, i);
+                if (names.contains(name)) continue;
+                kick.add(new float[]{(boardLeft(set) + k[i][0] + 0.5f) * Coach.HOLE, (rows + 0.6f + Kicker.down(rows, i, offset)) * Coach.HOLE});
+                names.add(name);
             }
         }
     }
@@ -471,6 +502,9 @@ public class BoardView extends View {
         canvas.translate(panX, panY);
         canvas.scale(zoom, zoom);
         climbPen.canvas = canvas;
+        climbPen.edge = 1.1f * s;             // about a centimetre on the wall
+        climber.draw(climbPen, p, ox, oy, s);
+        climbPen.edge = 0;
         climber.draw(climbPen, p, ox, oy, s);
         canvas.restore();
         head[0] = x + panX + zoom * (ox + p.x[Coach.HEAD] * s);
@@ -543,8 +577,7 @@ public class BoardView extends View {
     /** Where the board's panel is drawn inside this view, the kicker with it: its sides are what a coach climbs. False before the first draw. */
     public boolean panel(RectF out) {
         if (cell <= 0) return false;
-        float l = mixed() ? 0.7f : LABEL - 0.1f;
-        float r = mixed() ? mixLeft() + 11 + (Board.hasSide('B') ? gap() + 11 : 0) + mixRight() : LABEL + 11.1f;
+        float l = panelLeft(), r = panelRight();
         out.set(panX + zoom * (ox + cell * l), panY + zoom * oy, panX + zoom * (ox + cell * r), panY + zoom * (oy + cell * (rows() + 0.6f + kickerHigh())));
         return true;
     }
@@ -571,7 +604,7 @@ public class BoardView extends View {
 
     // Layout in hold units. Single board: label column, then 11 columns.
     // Wall: label column, left board, a gap, right board, half a hole spare.
-    private static final float LABEL = 1f;
+    private static final float LABEL = 0.72f, NUMBER = 0.3f;      // the row numbers' column, and the middle of the numbers in it
     /** Mixed wall: holes between the boards. Ours touch: the grid carries on across. */
     private static float gap() {
         return Board.gap();
@@ -665,7 +698,7 @@ public class BoardView extends View {
         // A slow press on a hold is a tap too.
         gestures.setIsLongpressEnabled(false);
         boardPaint.setColor(Color.rgb(38, 38, 42));
-        panelPaint.setColor(Color.rgb(232, 184, 40));       // MoonBoard yellow
+        panelPaint.setColor(Color.rgb(221, 194, 148));      // wood, until its picture is there
         dotPaint.setColor(Color.rgb(120, 92, 14));
         shiftDotPaint.setColor(Color.rgb(150, 110, 40));
         labelPaint.setColor(Color.rgb(90, 90, 95));
@@ -725,7 +758,40 @@ public class BoardView extends View {
     }
 
     private float unitsWide() {
-        return mixed() ? mixLeft() + 11 + (Board.hasSide('B') ? gap() + 11 : 0) + mixRight() : LABEL + 11;
+        return units(setup)[0];
+    }
+
+    private float panelLeft() {
+        return mixed() ? 0.7f : LABEL - 0.1f;
+    }
+
+    private float panelRight() {
+        return mixed() ? mixLeft() + 11 + (Board.hasSide('B') ? gap() + 11 : 0) + mixRight() : LABEL + 11.1f;
+    }
+
+    /** A board's size in steps from hold to hold, the row numbers and the letters with it: width, height (without the kicker). */
+    static float[] units(String setup) {
+        boolean m = Board.MIXED.equals(setup);
+        return new float[]{m ? mixLeft() + 11 + (Board.hasSide('B') ? gap() + 11 : 0) + mixRight()
+                // To the panel's edge and the rings of column K; a Mini's holds stand out over its edge.
+                : LABEL + (Board.rows(setup) < 18 ? 11.3f : 11.15f),
+                Board.rows(setup) + 1.1f + (m ? 0.8f : 0f)};
+    }
+
+    private boolean between;
+
+    /** Whether the board stands between two columns of buttons (then it needs no clear strip of its own). */
+    void setBetween(boolean on) {
+        if (between == on) return;
+        between = on;
+        invalidate();
+    }
+
+    /** Between two columns: the width the board uses at this height, and where the middle of its panel is in it. */
+    int[] widthFor(int h) {
+        float px = getResources().getDisplayMetrics().density;
+        float step = (h - 2 * Math.min(4 * px, h * 0.015f)) / unitsHigh();
+        return new int[]{(int) Math.ceil(step * unitsWide() + 4 * px), Math.round(2 * px + step * (panelLeft() + panelRight()) / 2f)};
     }
 
     private float unitsHigh() {
@@ -748,7 +814,13 @@ public class BoardView extends View {
 
     private float kickerHigh() {
         // A climbing coach needs the kicker to stand on.
-        return !kickerShown && climber == null ? 0f : rows() == 12 ? 0.75f : 1.15f;
+        return !kickerShown && climber == null ? 0f : Kicker.high(rows(), offsetKicker());
+    }
+
+    /** Whether the kicker has a second set of foot holds: those of a set that sits half a hole off, on the mixed wall. */
+    private boolean offsetKicker() {
+        if (mixed()) for (String set : Kicker.sets(Board.WALL_SETS)) if (Board.isShifted(set)) return true;
+        return false;
     }
 
     /** Whether the climbing coach has a foot on this hold of the kicker. */
@@ -760,21 +832,28 @@ public class BoardView extends View {
 
     private void drawKicker(Canvas canvas, String[] sets, int rows) {
         float top = oy + cell * (rows + 0.6f), high = cell * kickerHigh();
-        float[][] k = Kicker.of(rows);
-        int upper = Kicker.upper(rows);
+        if (mixed()) sets = Kicker.sets(sets);
         for (String set : sets) {
             if (mixed() && Board.isShifted(set)) continue;
             boolean a = Board.side(set) == 'A', last = !a || !Board.hasSide('B');
             float outL = !mixed() ? 0.1f : a ? mixLeft() - 0.7f : gap() > 0 ? 0.6f : 0f;
             float outR = !mixed() ? 0.1f : last ? mixRight() : gap() > 0 ? 0.6f : 0f;
             tmp.set(ox + cell * (boardLeft(set) - outL), top, ox + cell * (boardLeft(set) + 11 + outR), top + high);
-            fillPaint.setColor(Color.rgb(196, 178, 120));
+            fillPaint.setColor(Color.rgb(198, 170, 124));
             canvas.drawRect(tmp, fillPaint);
+        }
+        // Each set's own foot holds: the offset sets' sit half a hole over, like the sets themselves. The feet's go on top.
+        for (int n = 0; n < 2 * sets.length; n++) {
+            String set = sets[n % sets.length];
+            boolean offset = mixed() && Board.isShifted(set);
+            float[][] k = Kicker.of(rows, offset ? Board.shiftX(set) : 0);
             char side = mixed() ? Board.side(set) : 'A';
             for (int i = 0; i < k.length; i++) {
                 float x = ox + cell * (boardLeft(set) + k[i][0] + 0.5f);
-                float y = top + high * (upper == k.length ? 0.5f : i < upper ? 0.3f : 0.72f);
-                boolean on = kickerOn.contains(side + String.valueOf(i)) || climbOn(side + String.valueOf(i));
+                float y = top + cell * Kicker.down(rows, i, offset);
+                String name = Kicker.name(side, offset, i);
+                boolean on = kickerOn.contains(name) || climbOn(name);
+                if (on != n >= sets.length) continue;
                 fillPaint.setColor(on ? Board.FOOT_RED : Color.rgb(96, 84, 50));
                 canvas.drawCircle(x, y, cell * (on ? 0.3f : 0.12f), fillPaint);
                 if (!on) continue;
@@ -788,7 +867,7 @@ public class BoardView extends View {
         }
         float size = labelPaint.getTextSize();
         labelPaint.setTextSize(cell * 0.3f);
-        canvas.drawText("kick", ox + cell * (mixed() ? 0.35f : LABEL / 2f), top + high / 2 + cell * 0.1f, labelPaint);
+        canvas.drawText("kick", ox + cell * (mixed() ? 0.35f : NUMBER), top + high / 2 + cell * 0.1f, labelPaint);
         labelPaint.setTextSize(size);
     }
 
@@ -839,8 +918,14 @@ public class BoardView extends View {
 
     private void drawBoard(Canvas canvas) {
         int w = getWidth(), h = getHeight();
-        cell = Math.min(w / unitsWide(), h / unitsHigh());
-        ox = (w - cell * unitsWide()) / 2f;
+        // Never right up against the edge: a clear strip stays at both sides (wider on a wide screen), a narrow one above and below.
+        float px = getResources().getDisplayMetrics().density;
+        // (With a column of buttons at each side the screen's edge is not next to it.)
+        float side = between ? 2 * px : Math.min(Math.max(8 * px, w * 0.02f), w * 0.03f), end = Math.min(4 * px, h * 0.015f);
+        cell = Math.min((w - 2 * side) / unitsWide(), (h - 2 * end) / unitsHigh());
+        // The panel in the middle, not the panel with its row numbers, as far as the width allows.
+        float spare = w - cell * unitsWide(), in = Math.min(side, spare / 2);
+        ox = Math.max(in, Math.min(spare - in, w / 2f - cell * (panelLeft() + panelRight()) / 2f));
         oy = (h - cell * unitsHigh()) / 2f + cell * topSpace();
 
         String[] sets = mixed() ? Board.WALL_SETS : new String[]{setup};
@@ -848,52 +933,21 @@ public class BoardView extends View {
         // Board panels, with a dot at every bolt hole.
         for (String set : sets) {
             if (Board.isShifted(set) && mixed()) continue;
-            // The panel takes the yellow of the photo or the artwork on it, so its edges don't show.
-            panelPaint.setColor(Color.rgb(238, 223, 80));
             drawPanel(canvas, set, rows, panelPaint);
-            // A photo covers the grid: no use drawing the dots under it.
-            String photo = Board.photoName(set);
-            if (photo != null && photo(photo) != null) continue;
-            if (photo == null) {
-                // No photo of the board with these holds: its artwork, and the hold pictures on it.
-                Bitmap art = photo(Board.artName(set));
-                if (art != null) {
-                    float left = ox + cell * (u(set, 0) - 0.5f), top = oy + cell * (v(set, rows) - 0.5f);
-                    photoRect.set(left, top, left + cell * Board.COLS, top + cell * rows);
-                    canvas.drawBitmap(art, null, photoRect, photoPaint);
-                }
-            }
-            float dot = cell * 0.07f;
-            for (int c = 0; c < Board.COLS; c++) {
-                for (int row = 1; row <= rows; row++) {
-                    canvas.drawCircle(ox + cell * u(set, c), oy + cell * v(set, row), dot, dotPaint);
-                }
-            }
+            drawWood(canvas, set, rows);
         }
         // The holds: each set's pictures, the offset sets half a hole over on the mixed wall.
         // A picture has half a hold of margin all round.
-        // Where we have a photo of the board with exactly these hold sets, the photo is used
-        // (and, for an offset set, its holds cut out of its photo). The boards first, then the
-        // offset sets on top of them.
+        // The boards first, then the offset sets on top of them.
         for (int pass = 0; pass < 2; pass++) {
             for (String set : sets) {
                 boolean offset = mixed() && Board.isShifted(set);
                 if (offset != (pass == 1)) continue;
-                String name = offset ? Board.cutoutName(set) : Board.photoName(set);
-                if (name != null) {
-                    Bitmap b = photo(name);
-                    if (b == null) continue;
-                    // A photo covers the grid exactly.
-                    float left = ox + cell * (u(set, 0) - 0.5f), top = oy + cell * (v(set, rows) - 0.5f);
-                    photoRect.set(left, top, left + cell * Board.COLS, top + cell * rows);
-                    canvas.drawBitmap(b, null, photoRect, photoPaint);
-                } else {
-                    Bitmap b = pictureFor(set);
-                    if (b == null) continue;
-                    float left = ox + cell * (u(set, 0) - 1f), top = oy + cell * (v(set, rows) - 1f);
-                    photoRect.set(left, top, left + cell * (Board.COLS + 1), top + cell * (rows + 1));
-                    canvas.drawBitmap(b, null, photoRect, photoPaint);
-                }
+                Bitmap b = forWidth(pictureFor(set), set + ":" + Board.onSetIds(set), cell * zoom * (Board.COLS + 1));
+                if (b == null) continue;
+                float left = ox + cell * (u(set, 0) - 1f), top = oy + cell * (v(set, rows) - 1f);
+                photoRect.set(left, top, left + cell * (Board.COLS + 1), top + cell * (rows + 1));
+                canvas.drawBitmap(b, null, photoRect, photoPaint);
             }
         }
 
@@ -907,7 +961,7 @@ public class BoardView extends View {
             }
         }
         for (int r = 1; r <= rows; r++) {
-            canvas.drawText(String.valueOf(r), ox + cell * (mixed() ? 0.35f : LABEL / 2f),
+            canvas.drawText(String.valueOf(r), ox + cell * (mixed() ? 0.35f : NUMBER),
                     oy + cell * (rows - r + 0.5f) + textDy, labelPaint);
         }
         if (mixed()) {
@@ -934,6 +988,49 @@ public class BoardView extends View {
             if (beta != null) drawBeta(canvas);
         }
     }
+
+    private final Rect woodPart = new Rect();
+    private final android.graphics.Path woodEdge = new android.graphics.Path();
+    private final Paint woodHole = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** A board of plywood: the sheets, the logo painted on them, and the bolt holes that have no hold. */
+    private void drawWood(Canvas canvas, String set, int rows) {
+        float left = ox + cell * (u(set, 0) - 0.5f), top = oy + cell * (v(set, rows) - 0.5f);
+        float wide = cell * Board.COLS, high = cell * rows;
+        Bitmap b = forWidth(photo("wood.webp"), "photo:wood.webp", wide * zoom);
+        if (b != null) {
+            // The low boards take the upper sheets; the right-hand board is turned over, so the two don't look alike.
+            // They cover the whole panel (tmp, as drawPanel just left it), to its round corners.
+            woodPart.set(0, 0, b.getWidth(), Math.min(b.getHeight(), b.getHeight() * rows / Board.ROWS));
+            photoRect.set(tmp);
+            canvas.save();
+            if (!mixed()) {
+                woodEdge.rewind();
+                woodEdge.addRoundRect(tmp, cell * 0.25f, cell * 0.25f, android.graphics.Path.Direction.CW);
+                canvas.clipPath(woodEdge);
+            }
+            if (Board.side(set) == 'B') canvas.scale(-1, 1, photoRect.centerX(), 0);
+            canvas.drawBitmap(b, woodPart, photoRect, photoPaint);
+            canvas.restore();
+        }
+        b = photo("wood_logo.webp");
+        if (b != null) {
+            float h = high * LOGO_HIGH, w = h * b.getWidth() / b.getHeight(), x = left + (wide - w) / 2, y = top + high * LOGO_AT - h / 2;
+            photoRect.set(x, y, x + w, y + h);
+            canvas.drawBitmap(forWidth(b, "photo:wood_logo.webp", w * zoom), null, photoRect, photoPaint);
+        }
+        woodHole.setColor(Color.rgb(64, 46, 30));
+        for (int c = 0; c < Board.COLS; c++) {
+            for (int row = 1; row <= rows; row++) {
+                // (Beside a hold that is smaller than its bolt hole the dot would peep out.)
+                if (Board.hasHold(set, (char) ('A' + c) + "" + row)) continue;
+                canvas.drawCircle(ox + cell * u(set, c), oy + cell * v(set, row), cell * 0.07f, woodHole);
+            }
+        }
+    }
+
+    /** The logo on the plywood: its height and where its middle is, as parts of the board's height. */
+    private static final float LOGO_HIGH = 10f / 18, LOGO_AT = 0.47f;
 
     /** A cross on each hold marked as missing, and a dot where one of our own jugs is. */
     private void drawSpots(Canvas canvas, String[] sets, int rows) {
@@ -1043,7 +1140,7 @@ public class BoardView extends View {
             ringPaint.setColor(color);
             ringPaint.setStrokeWidth(cell * 0.12f);
             fillPaint.setColor((color & 0x00ffffff) | (dim ? 0x00000000 : 0x40000000));
-            // A dark edge round each ring, so it shows on any hold colour and on the yellow.
+            // A dark edge round each ring, so it shows on any hold colour and on the red logo.
             outlinePaint.setStyle(Paint.Style.STROKE);
             outlinePaint.setColor(dim ? 0x40000000 : 0xE6000000);
             outlinePaint.setStrokeWidth(cell * 0.24f);

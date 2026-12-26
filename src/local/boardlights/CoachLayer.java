@@ -44,6 +44,12 @@ final class CoachLayer extends View {
     /** Draws a coach on a canvas. */
     static final class CanvasPen implements Coach.Pen {
         Canvas canvas;
+        /**
+         * Above 0, everything is drawn in one dark colour and this much larger all round. Drawn like that first and
+         * then as it is, a coach has a thin dark edge: skin and light clothes hardly show on plywood without one.
+         */
+        float edge;
+        private static final int EDGE = 0xFF2B211A;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
 
@@ -51,16 +57,16 @@ final class CoachLayer extends View {
         public void line(float x1, float y1, float x2, float y2, float width, int color) {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeWidth(width);
-            paint.setColor(color);
+            paint.setStrokeWidth(width + 2 * edge);
+            paint.setColor(edge > 0 ? EDGE : color);
             canvas.drawLine(x1, y1, x2, y2, paint);
         }
 
         @Override
         public void dot(float x, float y, float r, int color) {
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(color);
-            canvas.drawCircle(x, y, r, paint);
+            paint.setColor(edge > 0 ? EDGE : color);
+            canvas.drawCircle(x, y, r + edge, paint);
         }
 
         @Override
@@ -69,8 +75,10 @@ final class CoachLayer extends View {
             path.moveTo(xy[0], xy[1]);
             for (int i = 1; i < n; i++) path.lineTo(xy[2 * i], xy[2 * i + 1]);
             path.close();
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(color);
+            paint.setStyle(edge > 0 ? Paint.Style.FILL_AND_STROKE : Paint.Style.FILL);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStrokeWidth(2 * edge);
+            paint.setColor(edge > 0 ? EDGE : color);
             canvas.drawPath(path, paint);
         }
     }
@@ -769,6 +777,12 @@ final class CoachLayer extends View {
             b = Math.max(b, pose.y[i]);
         }
         top = Math.min(top, pose.y[Coach.HEAD] - coach.headRy * 1.5f);
+        if (ground) {
+            // An arm that reaches out stays on the screen: the coach stands that much further in.
+            float hand = 0.035f * coach.cm * s, over = px + r * s + hand - getWidth(), under = px + l * s - hand;
+            if (over > 0) px -= over;
+            else if (under < 0) px -= under;
+        }
         float pad = coach.headRx * s + 6 * dp;
         hit.set(px + l * s - pad, py + top * s - pad * 0.4f, px + r * s + pad, py + b * s + pad);
         pen.canvas = canvas;
@@ -776,9 +790,12 @@ final class CoachLayer extends View {
         if (ground) {
             // A shadow under the feet, so that it stands on something.
             fill.setColor(0x38000000);
-            box.set(x - wide() * 0.42f, y - 3.5f * s, x + wide() * 0.42f, y + 3.5f * s);
+            box.set(px - wide() * 0.42f, y - 3.5f * s, px + wide() * 0.42f, y + 3.5f * s);
             canvas.drawOval(box, fill);
         }
+        pen.edge = 1.1f * s;
+        coach.draw(pen, pose, px, py, s);
+        pen.edge = 0;
         coach.draw(pen, pose, px, py, s);
         if (layer >= 0) canvas.restoreToCount(layer);
         if (say != null) bubble(canvas, say, px + pose.x[Coach.HEAD] * s, py + top * s);

@@ -1,12 +1,16 @@
 # Build output and APKs (attach APKs to a GitHub release instead)
 build/
 *.apk
+*.aab
 *.idsig
 serve/
 
 # Uncompressed copies of the problem files (the app uses assets/*.tsv.gz)
 data/*.tsv
 data/*.tsv.gz
+
+# The hold list as a spreadsheet with pictures: made by tools/hold_sheet.py
+hold_labels*.xlsx
 
 # Signing key: keep it out of git, but back it up
 *.keystore

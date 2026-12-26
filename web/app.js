@@ -18,7 +18,7 @@
         community: 'https://www.moonboard.com/',
         shop: 'https://moonclimbing.com/'
     };
-    var NOT_MOONBOARD = 'This app is inspired by MoonBoard but is not affiliated with MoonBoard or Moon Climbing.';
+    var NOT_MOONBOARD = 'This app is free fan material inspired by MoonBoard. It is not affiliated with, or approved by, MoonBoard or Moon Climbing.';
     /** Height of a row of the list, px (app.css has the same). */
     var ROW = 60;
     /** Space left of the board for the row numbers, in holds. */
@@ -459,7 +459,7 @@
         g.fillStyle = colour;
         g.fill();
         g.globalAlpha = 0.9;
-        g.lineWidth = cell * 0.24;         // a dark edge, so the ring shows on any hold and on the yellow
+        g.lineWidth = cell * 0.24;         // a dark edge, so the ring shows on any hold and on the red logo
         g.strokeStyle = '#000';
         g.stroke();
         g.globalAlpha = 1;
@@ -486,13 +486,15 @@
 
         var key = S.setup, rows = Core.rows(key), b = boards[key];
         var wide = LABEL + Core.COLS + 0.2, high = rows + 1.2;
-        var cell = Math.min(w / wide, h / high);
+        // A clear strip stays at both sides, and a narrow one above and below: never right up against the edge.
+        var side = Math.min(Math.max(8, w * 0.02), w * 0.03), end = Math.min(4, h * 0.015);
+        var cell = Math.min((w - 2 * side) / wide, (h - 2 * end) / high);
         var ox = (w - cell * wide) / 2, oy = (h - cell * high) / 2;
         geo = {cell: cell, ox: ox, oy: oy, rows: rows};
         var left = ox + cell * LABEL;
 
-        // The panel, in the yellow of the photos, so their edges do not show.
-        g.fillStyle = 'rgb(238,223,80)';
+        // The panel, in the colour of the wood, until its picture is there.
+        g.fillStyle = 'rgb(221,194,148)';
         g.beginPath();
         var px = left - cell * 0.1, pw = cell * (Core.COLS + 0.2), ph = cell * (rows + 0.6), pr = cell * 0.25;
         g.moveTo(px + pr, oy);
@@ -502,34 +504,41 @@
         g.arcTo(px, oy, px + pw, oy, pr);
         g.fill();
 
-        // A photo of the board with exactly these hold sets where there is one; if not, the
-        // board's artwork and on it a picture of each hold set (each has half a hold of margin).
-        var off = offSets(), photo = Core.photoName(key, off), drewPhoto = false;
-        if (photo) {
-            var ph2 = image(photo);
-            if (ph2) {
-                g.drawImage(ph2, left, oy, cell * Core.COLS, cell * rows);
-                drewPhoto = true;
+        // The plywood over all of it. The low boards take the upper sheets; the two boards that hang
+        // on the right of our own wall have it turned over, as in the Android app.
+        g.imageSmoothingQuality = 'high';
+        var wood = image('wood.webp'), logo = image('wood_logo.webp');
+        if (wood) {
+            g.save();
+            g.clip();
+            if (key === '2017' || key === '2019') {
+                g.translate(2 * px + pw, 0);
+                g.scale(-1, 1);
             }
-        } else {
-            var art = image(Core.artName(key));
-            if (art) g.drawImage(art, left, oy, cell * Core.COLS, cell * rows);
+            g.drawImage(wood, 0, 0, wood.naturalWidth, wood.naturalHeight * rows / 18, px, oy, pw, ph);
+            g.restore();
         }
-        if (!drewPhoto) {
-            g.fillStyle = 'rgba(0,0,0,0.35)';
-            for (var c = 0; c < Core.COLS; c++) {
-                for (var r = 1; r <= rows; r++) {
-                    g.beginPath();
-                    g.arc(left + cell * (c + 0.5), oy + cell * (rows - r + 0.5), cell * 0.07, 0, Math.PI * 2);
-                    g.fill();
-                }
+        if (logo) {
+            var lh = cell * rows * 10 / 18, lw = lh * logo.naturalWidth / logo.naturalHeight;
+            g.drawImage(logo, left + (cell * Core.COLS - lw) / 2, oy + cell * rows * 0.47 - lh / 2, lw, lh);
+        }
+        // A dot where a bolt hole has no hold, and on it a picture of each hold set (each has half a hold of margin).
+        var off = offSets();
+        g.fillStyle = 'rgb(64,46,30)';
+        for (var c = 0; c < Core.COLS; c++) {
+            for (var r = 1; r <= rows; r++) {
+                var its = b && b.sets.setOf[String.fromCharCode(65 + c) + r];
+                if (its && !off[its]) continue;
+                g.beginPath();
+                g.arc(left + cell * (c + 0.5), oy + cell * (rows - r + 0.5), cell * 0.07, 0, Math.PI * 2);
+                g.fill();
             }
-            if (!photo && b) {
-                Core.setPictures(key, b.sets, off).forEach(function (name) {
-                    var im = image(name);
-                    if (im) g.drawImage(im, left - cell * 0.5, oy - cell * 0.5, cell * (Core.COLS + 1), cell * (rows + 1));
-                });
-            }
+        }
+        if (b) {
+            Core.setPictures(key, b.sets, off).forEach(function (name) {
+                var im = image(name);
+                if (im) g.drawImage(im, left - cell * 0.5, oy - cell * 0.5, cell * (Core.COLS + 1), cell * (rows + 1));
+            });
         }
 
         g.fillStyle = '#c3ccd6';

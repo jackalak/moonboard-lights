@@ -44,7 +44,9 @@ final class Welcome {
     /** MoonBoard's own site (problems, logbook, rankings) and Moon Climbing's shop. */
     static final String COMMUNITY = "https://www.moonboard.com/";
     static final String SHOP = "https://moonclimbing.com/";
-    static final String NOT_MOONBOARD = "This app is inspired by MoonBoard but is not affiliated with MoonBoard or Moon Climbing.";
+    static final String NOT_MOONBOARD = "This app is free fan material inspired by MoonBoard. It is not affiliated with, or approved by, MoonBoard or Moon Climbing.";
+    /** The privacy policy (Google Play wants it in the app too). */
+    static final String PRIVACY = APP_REPO + "/blob/main/PRIVACY.md";
     private static final int ORANGE = 0xFFF2A33A;
 
     private Welcome() {

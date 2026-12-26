@@ -186,24 +186,6 @@
         return true;
     }
 
-    /** The photo of a board with exactly these hold sets taken off, if we have one. */
-    function photoName(setupKey, off) {
-        var gone = [];
-        for (var k in off) if (off[k]) gone.push(k);
-        var n = gone.sort().join('|');
-        if (setupKey === '2016' || setupKey === '2019') return n === '' ? 'bg_' + setupKey + '.jpg' : null;
-        if (setupKey === '2017') return n === 'Wooden Holds' ? 'bg_2017.jpg' : null;
-        if (setupKey === '2024') {
-            if (n === '') return 'bg_2024_all.jpg';
-            return n === 'Wooden Holds|Wooden Holds B|Wooden Holds C' ? 'bg_2024.jpg' : null;
-        }
-        return null;
-    }
-
-    function artName(setupKey) {
-        return rows(setupKey) === 12 ? 'art_mini.jpg' : 'art_full.jpg';
-    }
-
     /** The pictures of the hold sets that are on the wall, lowest number first. */
     function setPictures(setupKey, sets, off) {
         var out = [];
@@ -343,7 +325,7 @@
         setup: setup, rows: rows, step: step, gradeName: gradeName, gradeLabel: gradeLabel,
         canonical: canonical, col: col, row: row, holdName: holdName, holdsOf: holdsOf, holdCount: holdCount,
         key: key, fromTsv: fromTsv, parseProblems: parseProblems, parseHoldSets: parseHoldSets,
-        canClimb: canClimb, photoName: photoName, artName: artName, setPictures: setPictures,
+        canClimb: canClimb, setPictures: setPictures,
         ledIndex: ledIndex, ledMessage: ledMessage, ledFlags: ledFlags, choose: choose, angles: angles, stars: stars
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;

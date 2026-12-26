@@ -54,7 +54,7 @@ Android 10 (API 29) or newer.
 
 | A problem on a phone | A message on the board | The AI setter on our mixed wall |
 |---|---|---|
-| <img src="docs/v4-phone.jpg" width="230" alt="A 2024 problem on a phone: the board with its holds, the problem's holds ringed"> | <img src="docs/v4-message.jpg" width="230" alt="The message SEND IT: the board is dimmed and the letter N is shown in lit LEDs"> | <img src="docs/v4-ai-mixed.jpg" width="400" alt="A tablet on its side: an AI problem on the mixed wall, going from board A to board B"> |
+| <img src="docs/v4-phone.jpg" width="230" alt="A 2024 problem on a phone: the board with its holds, the problem's holds ringed"> | <img src="docs/v4-message.jpg" width="230" alt="The message SEND IT: the board is dimmed and the letter E is shown in lit LEDs"> | <img src="docs/v4-ai-mixed.jpg" width="400" alt="A tablet on its side: an AI problem on the mixed wall, both boards next to each other"> |
 
 ## Install the app
 
@@ -62,7 +62,7 @@ Android 10 (API 29) or newer.
    - **From GitHub:** open the **[latest release](https://github.com/jackalak/moonboard-lights/releases/latest)**
      and tap the `.apk` file under *Assets*.
    - **At the wall:** join the D-Link Wi-Fi, open <http://192.168.0.10> in Chrome and tap
-     **Download the app**. The Pi always has the newest build.
+     **Download the app**. The page there stays at version 4.15; the newest one is on GitHub.
 2. **Open the downloaded file.** Use Chrome or the Files app, not a link inside Messenger or
    another app's built-in browser (those often won't download APKs).
 3. **Allow the install.** Android asks to allow installs from that app (Chrome or Files): tap
@@ -103,6 +103,7 @@ to it.
   the latest release's version when it opens, at most once in 20 hours, and shows a green note
   when that is newer than yours; a tap on the note opens the page with the download. The request
   says nothing about you or the device. Off, the app asks nothing.
+- **Privacy:** what the app keeps and sends, in short, with a link to [the whole policy](PRIVACY.md).
 
 **? Tutorial** walks through the app in about a minute: a pointer goes to each thing on the real
 screen and taps it. It starts by itself the first time and after each update, and has a Skip
@@ -315,7 +316,7 @@ in the app.
 | Chris Sharma | 183 cm, 75 kg, muscular, bare chest | Alex Megos | 173 cm, 57 kg, lean |
 | Magnus Midtbø | 173 cm, 70 kg, very muscular | Brooke Raboutou | 158 cm, 50 kg, long braid |
 | Janja Garnbret | 164 cm, 50 kg, long ponytail | Daniel Woods | 170 cm, 61 kg, beard, tattoos |
-| Adam Ondra | 186 cm, 70 kg, thin, long neck, glasses | Ben Moon | 175 cm, 64 kg, bright tights |
+| Adam Ondra | 186 cm, 70 kg, thin, long neck, glasses | Ben Moon | 175 cm, 64 kg, all in yellow |
 | Jakob Schubert | 176 cm, 63 kg, wiry | Hoseok Lee | 165 cm, 54 kg (estimated) |
 | Paul Robinson | 178 cm, 59 kg, very thin, beanie | Ravioli Biceps | 178 cm, 72 kg, hood and mask |
 
@@ -385,6 +386,7 @@ in the app.
   Where that doesn't do, the leg **flags**: it swings smoothly down from the hold it left and
   hangs straight under its hip. On an endless climb with nothing lit for the feet they stay on
   the kicker while they reach it.
+- **A thin dark edge** round every coach (since 4.26), so that arms and legs stand out on the plywood.
 - **To scale.** A hold step is 20 cm, as on a real MoonBoard, whose board is 12 ft (3.66 m) high;
   every coach stands exactly its height against it (Chris Sharma's 183 cm is half the board).
   Only the head is drawn larger than life.
@@ -393,9 +395,11 @@ in the app.
 - They are **fan cartoons**, drawn by the app's own code from height, weight, hair and clothes
   (no pictures of anyone are in the app). The climbers have nothing to do with this app and have
   not approved it. What the cartoons say are jokes written for the app, not the climbers' words.
-  Heights and weights are from public sources, some estimated.
+  Heights and weights are from public sources, some estimated. The list to choose from opens with:
+  "Just for fun! Any resemblance to the real climbers is all in good fun and doesn't reflect how
+  awesome they are in real life."
 
-Board Lights is inspired by MoonBoard but is not affiliated with MoonBoard or Moon Climbing.
+Board Lights is free fan material inspired by MoonBoard. It is not affiliated with, or approved by, MoonBoard or Moon Climbing.
 
 ### Pick your wall
 Tap **Wall** on the start screen, beside **Begin** (since 4.24; before, the board name in the app).
@@ -438,8 +442,11 @@ themselves once one has been found or its address typed in.
 2. Tap **Light it**. (**⋮ → Light a problem when I tap it** lights every problem you tap.)
 3. **◀ ▶** step through the list. On an upright screen (phones, an opened-up Galaxy Fold, a
    tablet held upright) the list and the problem each have the whole screen: **☰** (phones) or
-   **‹ Back to list** goes back to the list. On its side, the screen shows the list on the left
-   and the board on the right.
+   **‹ List** goes back to the list. On an opened Fold and a tablet held upright, one board stands in
+   the middle, as large as the screen allows, with the buttons at its left and right; the mixed wall
+   is as wide as the screen, with the buttons above and under it. The search and the row with
+   **+ New** are on the list's screen (**☰ Menu**). On its side, the screen shows the list on the
+   left and the board on the right.
 4. Pinch the board to zoom, drag to move around, double-tap to zoom in or out.
 5. **🎲 Random** picks a problem from the list for you.
 6. Tap the text above the board for more: copy the problem, log a send, or edit and delete one of
@@ -563,7 +570,8 @@ the feet red. Problems without them keep whatever colours the board is set to (s
   board names them. A foot hold lights like any hand hold, so one is only added where the hands
   would gain nothing by grabbing it, and never right next to another hold of the problem.
   The setter knows the **kicker**: where its holds would serve (a full board has two rows of
-  five under columns B, D, F, H and J; a Mini one row of ten), no hold is lit for the feet. That
+  five under columns B, D, F, H and J; a Mini one row of ten; on the mixed wall each offset set
+  has its own ten as well, half a hold over), no hold is lit for the feet. That
   halves the foot holds low on the board (on the 2024 board at 40°: 1.1 a problem before, 0.6 now).
   On the mixed wall a foot hold can be on any of the four sets, and a problem with foot holds
   can still use both holds of one light.
@@ -866,7 +874,7 @@ in words, **there to be corrected by someone who knows the holds**:
 | harder from | what the real problems say about its two sides: **left 0.5** = half a grade harder when you come to it from the left, **right 0.3**, **neither** = the same from both sides, empty = they don't tell (the two columns before it decide) |
 | two hands | **yes**, **tight** or **no**: can both hands be on it |
 | how good | **easy** (a jug), **medium**, or **hard** (small or slippery) |
-| arrow from | setup list, picture (matched by eye where MoonBoard has no list) or unknown |
+| arrow from | setup list, picture (matched by eye where MoonBoard has no list), unknown, or you (corrected in the spreadsheet) |
 | note | anything you like |
 
 How the two "from" columns follow from the arrow, when nobody has said otherwise. The arrow
@@ -894,8 +902,18 @@ of the beta.
 what the hold adds to the grades of the real problems it is in (a third of the holds each way;
 the top row is a guess, since every problem ends there).
 
-**To correct a hold:** open the file in a spreadsheet program (it is tab-separated) or on
-GitHub, change the words in its row, and save it as it was (tab-separated text). An empty
+**To correct holds with their pictures beside them** (since 4.26):
+
+1. `python3 tools/hold_sheet.py make <cache-dir>` writes `hold_labels.xlsx`: a tab for each board, a row
+   for each hold with its picture the way it sits on the wall, and lists to choose the words from.
+2. Open it in Google Sheets, Excel or LibreOffice and change the columns with a blue heading. When you
+   change an arrow, the two "from" words follow by themselves. Filter as you like, but don't sort: in Google
+   Sheets the pictures may stay behind.
+3. Save it as .xlsx (Google Sheets: File, Download) and run `python3 tools/hold_sheet.py back <file.xlsx>`.
+   It lists every change and writes `hold_labels.tsv`; with `--look` it only lists them.
+
+**To correct one hold by hand:** open the file in a text editor or on GitHub, change the words in its
+row, and save it as it was (tab-separated text). An empty
 "from" cell is filled in from the arrow, so after changing an arrow either correct the two
 cells beside it or empty them. Then `python3 tools/hold_data.py` writes the app's
 `assets/holds.tsv` from it: what the file says wins over what was worked out. It prints how
@@ -960,7 +978,9 @@ them the ones you left last, six in all:
     The next hold is the first one up.
   - The kicker is drawn under the board while the route runs, with its holds where MoonBoard's
     template puts them, and **ft** on the two your feet go to whenever no hold is lit for them
-    (at the start and at the bottom of every way down).
+    (at the start and at the bottom of every way down). On the mixed wall it shows both sets of
+    foot holds on each board: those under the holds on the grid, and those of the offset set, half
+    a hold to its side and half a hold lower (since 4.26). The coach uses both.
 - **Any feet:** only hand holds are lit, the last six, and the hands lead all the way. The way
   down ends when both hands are on rows 4 to 6.
 
@@ -1373,15 +1393,22 @@ loginctl enable-linger $USER
 No Gradle: `build.sh` calls the Android SDK tools directly.
 
 Needs:
-- the Android SDK at `~/Android/Sdk` (or `$ANDROID_HOME`), with build-tools 35.0.0 and the
-  android-34 platform;
-- a JDK 21 at `~/Android/jdk-21*`.
+- the Android SDK at `~/Android/Sdk` (or `$ANDROID_HOME`), with build-tools 36.0.0 and the
+  android-36 platform;
+- a JDK 21 at `~/Android/jdk-21*`;
+- for the Google Play file only: [bundletool](https://github.com/google/bundletool) 1.18.1 and the
+  libraries it needs, as .jar files in `~/Android/bundletool/lib`.
 
 ```bash
 ./build.sh
 ```
 
-The script writes `BoardLights.apk`, signed with `~/.android/boardlights.keystore`. If that key
+Each run makes two files from the same code (since 4.26):
+- **`BoardLights.apk`**, the one to install by hand (Android 10 and newer);
+- **`BoardLights.aab`**, the same app in the form Google Play takes. What to paste and tick there is in [`play/GOOGLE-PLAY.md`](play/GOOGLE-PLAY.md); the
+  privacy policy is [`PRIVACY.md`](PRIVACY.md).
+
+Both are signed with `~/.android/boardlights.keystore`. If that key
 doesn't exist it makes one. **Keep a backup of that keystore**: Android only installs an update
 over the app if it's signed with the same key. A new key means uninstalling first, which loses
 saved problems.
@@ -1395,12 +1422,14 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `src/local/boardlights/` | The app. `MainActivity` (screens), `BoardView` (the board), `BleLink` (Bluetooth), `Board` (boards, LEDs, colours, hold sets), `Problem`, `ProblemStore` (files, sends, favourites), `ProblemSetter` and `SetterModel` (the AI setter), `Letters` (the message font), `Updater` (new problem lists), `Sync` (backup), `Grades` |
 | `assets/problems_*.tsv.gz` | Problems per board: name, grade, setter, repeats, benchmark, angle, start, moves, end, date, stars |
 | `assets/holdsets_*.txt` | The hold set of each position on each board |
-| `assets/bg_<board>.jpg`, `assets/cut_<board>.png` | Photos of our four home boards, and the holds of 2016 and 2019 cut out for the mixed wall. Used when the hold sets on the wall are the ones in the photo |
+| `assets/wood.webp`, `assets/wood_logo.webp` | The plywood the boards are drawn on, and the Real World Climbing logo painted on it. Made by `tools/build_wood.py`: the wood is computed, not a photo; the logo is cut out of `art/rwc-logo-original.jpg` |
 | `assets/holds_<board>_<set>.webp` | A see-through picture of each hold set, stacked in the app to draw any other board or combination of hold sets |
 | `assets/setter_<board>_<angle>.bin`, `setter_mix_<angle>.bin` | The AI setter's trained networks |
 | `hold_labels.tsv` | Every hold in words, to read and to correct: arrow, how it is held from the left and from the right, two hands or not, easy / medium / hard (see [The hold labels](#the-hold-labels)) |
 | `assets/holds.tsv` | The same for the app, in numbers: every hold's arrow, its usual grade at 40° and 25°, its room for two hands, how hard it is to hold, how it is held from each side, and how many problems start on it (the AI's start holds on the mixed wall). Made by `tools/hold_data.py` |
-| `tools/build_assets.py` | Makes the problem lists, hold sets and hold pictures from the Boardsesh data |
+| `tools/build_assets.py`, `tools/sharp.py` | Makes the problem lists, hold sets and hold pictures from the Boardsesh data. The pictures there have about 50 pixels a hold, and no sharper ones exist (the MoonBoard app shows the same ones, enlarged): `sharp.py` enlarges them once, to 96, without blurring them |
+| `tools/icon.py`, `res/`, `play/` | The icons of the app and of the browser version, and Google Play's pictures, from the logo; and the texts and answers for Google Play |
+| `tools/hold_sheet.py` | The hold list as a spreadsheet with a picture of every hold, and back |
 | `tools/train_setter.py` | Trains the AI setter's networks (PyTorch) on the benchmarks and the problems climbed by more than 100 people, 5+ to 7A |
 | `tools/hold_arrows.tsv`, `tools/hold_data.py` | The holds' arrows and where each came from; makes `assets/holds.tsv`, adds missing rows to `hold_labels.tsv` and lets what that file says win |
 | `tools/fit_extras.py` | Asks the real problems what a cross, two gastons at once and a tight match are worth (very little: those weights are set by feel) |
@@ -1410,7 +1439,6 @@ Install with `adb install -r BoardLights.apk`, or download the APK on the phone 
 | `tools/fit_grade_net.py`, `assets/gradenet.txt` | The small network behind **Guess** up to 4.16, still what a problem with our own jugs gets: fitted on the same problems, and compared with the straight-line fit on problems left out of both |
 | `tools/fit_window_nets.py`, `assets/windownets.txt`, `src/local/boardlights/WindowNet.java`, `tools/WinCheck.java` | The networks behind **Guess** since 4.17 (a board's own, and one for all four boards for the mixed wall): fitting them and testing how far the second can be trusted, the numbers the app reads, the Java that works them out, and the check of that Java against the PC |
 | `src/local/boardlights/Kicker.java` | Where the kicker's foot holds are, from MoonBoard's template guides |
-| `assets/art_mini.jpg`, `assets/art_full.jpg` | The board's own artwork (circle, logo, words), redrawn from the outlines in MoonBoard's Mini template guide and placed as on the photos of the full boards |
 | `src/local/boardlights/Nearby.java`, `ShareProvider.java` | Sharing climbs between two devices: the text that is sent, the little server and its finder on the Wi-Fi, and the file for the share sheet |
 | `src/local/boardlights/Eliminate.java` | The eliminate game's order: which hold goes next so the rest stay evenly spread |
 | `src/local/boardlights/Games.java` | The rules of the other games that need no screen: a problem's twins and mirrors on the wall as it is built, the handicap dice, the duel's points, H-O-R-S-E's turns and letters, the endurance duel's pace |
@@ -1517,6 +1545,7 @@ clears the board.
 | `release-1.28` | 4.23 (code 51) | **Coaches that move like climbers.** On the wall the coach is seen from behind, so an arm that crosses its body is now hidden by the body; elbows hang under the shoulder and an arm straightens on its hold; a hand keeps its hold while the other reaches and lets go last, with the arm still straight; on a really big move the feet cut loose and swing; with only one foothold in reach the other leg is held out for balance. Every coach stands exactly its height against the board. **More life on the ground:** it speaks every 10 to 60 seconds, cheers, stretches, shakes out, climbs up the side of the board and waves, and goes through the hand moves of the open problem. **Touch and hold** carries it to a place you choose; five minutes later it takes a trip up the board's side and comes back; a change of view sends it back to its own place. English lines for Hoseok Lee, and lines in their own language for Midtbø, Garnbret, Ondra, Schubert and Megos. **Music: Shuffle / In order**, a button after the track's name and **♪ Shuffle** in the ⋮ menu. **Hooray:** people clapping with a few whistles, no voices any more (they sounded creepy); a chime or none in Set up. **A note when a newer version is out**, on the start screen, from one small request to GitHub a day, with a switch in Set up. **Tutorials:** the Walkthrough has you tap Shuffle / In order and move the coach, and tells of the features it had left out (the editor's Feet only, Jugs on and Beta, Copy onto the mixed wall, the endless route's Go now, Slower and Faster, and more); the Tutorial names Sort, the menu behind a problem's name, the ⋮ menu, the Walkthrough and Help. |
 | `release-1.29` | 4.24 (code 52) | **The coach's knees.** The legs bend as a climber's do on a steep wall, the knees close under the body; the hand goes first and the feet step up after it. A foot takes a hold only where the knee is in a natural place; for a high foothold the coach leans over to its other side, and where that doesn't do, the leg swings down smoothly and hangs straight (a flag). **☰ Menu** is now the button at the top left: from an AI problem, a game, the endless climb or a problem it goes back to all the tools, with the list of climbs under them; it asks first where something would be lost. **The wall is chosen on the start screen**, with the Wall button beside Begin, and the AI setter builds on the wall you are on. **Walkthrough:** it could go on with its steps while the start screen stayed up (after Skip, or Begin tapped early); now the app goes to the screen each step is about |
 | `release-1.30` | 4.25 (code 53) | **The climbing coach is in front of everything:** on a beta and on an endless climb it covers the row numbers, legend and buttons it leans over, where before it went behind them. **No coach and no speech bubbles on the start screen;** the coach comes, and greets you, with **Begin**. **∞ Climb:** across the top a hand goes four columns a move, twice as far as before, so it takes about 3 hand holds instead of 5 on one board and 7 instead of 13 on the mixed wall |
+| `release-1.31` | 4.26 (code 54) | **Plywood boards:** the boards are drawn on grainy plywood with the Real World Climbing logo on it, in the Android app and in the browser and desktop versions; MoonBoard's yellow boards with its logo are gone. **Sharper holds:** drawn anew from the best pictures there are, at 96 pixels a hold instead of 56, with crisp edges and their bolts, so they stay sharp when you zoom in. **Coaches** have a thin dark edge, which shows their arms and legs on the wood, and Ben Moon climbs in yellow. **Kickboard of the mixed wall:** it shows the foot holds of the offset sets too, half a hold over, and the coach, the endless climb and the AI's foot holds use them. **A larger board on a tablet held upright and on an opened Fold:** one board stands exactly in the middle with its buttons in a column at each side, and the search and the action buttons stay on the list's screen; the mixed wall uses the whole width. An AI problem has one short line above the board, and a tap on it shows the moves; before, a tablet had up to six lines there. **The board never touches the edge of the screen** any more, on any device: a clear strip stays on every side, and a single board on a narrow screen is no longer cut off at its right. Turning the device upright in the middle of an endless climb, a game or a beta keeps the board up instead of the list. **A new icon,** the same logo with its climber. **Made for the newest Android too** (15 and 16); Android 10 is still the oldest it runs on. **Set up → Privacy** says what the app keeps and sends. The start screen says that the app is free fan material inspired by MoonBoard. **For correcting the holds:** a spreadsheet with a picture of every hold |
 
 The newest version is the `.apk` on the
 [latest GitHub release](https://github.com/jackalak/moonboard-lights/releases/latest). The releases
